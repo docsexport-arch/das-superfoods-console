@@ -67,6 +67,23 @@ function kit(docx) {
     })],
   });
 
+  // Cells side by side; boxed[i] draws a thin line round cell i (the proforma's parties, its bank box).
+  const boxes = (cells, widths, o = {}) => new Table({
+    width: { size: CONTENT, type: WidthType.DXA }, columnWidths: widths, layout: TableLayoutType.FIXED,
+    borders: { ...all(none), insideHorizontal: none, insideVertical: none },
+    rows: [new TableRow({
+      cantSplit: true,
+      children: cells.map((children, i) => {
+        const boxed = !o.boxed || o.boxed[i];
+        return new TableCell({
+          width: { size: widths[i], type: WidthType.DXA }, borders: all(boxed ? line : none), children,
+          verticalAlign: o.bottom ? VerticalAlign.BOTTOM : undefined,
+          margins: boxed ? { top: px(8), bottom: px(8), left: px(10), right: px(10) } : { top: 0, bottom: 0, left: px(16), right: 0 },
+        });
+      }),
+    })],
+  });
+
   // The letterhead, the document's name and number, and the rule under them.
   const letterhead = (m, headLines) => [
     sideBySide(
@@ -89,11 +106,12 @@ function kit(docx) {
   // the PDF's, in px, and the column without one takes what is left. lines:
   // one array of texts per product. totals: rows of cells
   // [{ text, span?, strong?, bare? }], right-aligned as on the PDF.
-  const priceTable = (columns, lines, totals) => {
+  const priceTable = (columns, lines, totals, o = {}) => {
+    const caps = o.caps !== false;
     // A little wider than the PDF: Word keeps a column to its width where the
     // browser lets a heading push it out.
     // And never narrower than its own heading ("TAXABLE VALUE"), so a heading stays on its line.
-    const heading = (c) => px(Math.max(...(c.lines || [c.label]).map((l) => wordText(l).length)) * 9.2 + 18);
+    const heading = (c) => px(Math.max(...(c.lines || [c.label]).map((l) => wordText(l).length)) * (caps ? 9.2 : 6.4) + 18);
     const fit = (c) => Math.max(Math.round(px(c.width) * 1.1), heading(c));
     const fixed = columns.reduce((sum, c) => sum + (c.width ? fit(c) : 0), 0);
     const widths = columns.map((c) => (c.width ? fit(c) : CONTENT - fixed));
@@ -103,7 +121,7 @@ function kit(docx) {
       margins: { top: px(6), bottom: px(6), left: px(8), right: px(8) },
       shading: o.head ? { type: ShadingType.CLEAR, fill: FILL, color: "auto" } : undefined,
       // A heading can run over several lines ("Price (USD)" / "(Case/Box)" / "FOB"): a paragraph each.
-      children: [].concat(text).map((t) => para(run(t, o.head ? { bold: true, size: SMALL, caps: true, tracking: 10 } : { bold: o.bold }), { right: o.right })),
+      children: [].concat(text).map((t) => para(run(t, o.head ? { bold: true, size: SMALL, caps, tracking: caps ? 10 : 0 } : { bold: o.bold }), { right: o.right })),
     });
     return new Table({
       width: { size: CONTENT, type: WidthType.DXA }, columnWidths: widths, layout: TableLayoutType.FIXED,
@@ -143,7 +161,9 @@ function kit(docx) {
     }],
   });
 
-  return { run, para, spacer, label, filled, sideBySide, letterhead, priceTable, signature, document };
+  const rule = () => spacer({ before: px(8), after: px(14), border: { bottom: { style: BorderStyle.SINGLE, size: 12, color: INK, space: 1 } } });
+
+  return { run, para, spacer, label, filled, sideBySide, boxes, rule, letterhead, priceTable, signature, document };
 }
 
 export function buildQuotationDocx(docx, m) {
@@ -173,38 +193,47 @@ export function buildQuotationDocx(docx, m) {
 }
 
 export function buildProformaDocx(docx, m) {
-  const { run, para, spacer, label, filled, sideBySide, letterhead, priceTable, signature, document } = kit(docx);
-  const block = (b) => [label(b.label), ...b.lines.map((t, i) => para(run(t), { before: i === 0 ? px(3) : 0 }))];
-  const party = (p) => [
-    label(p.label),
-    para(run(p.name, { bold: true }), { before: px(3) }),
-    ...filled([p.address]).map((t) => para(run(t, { muted: true }))),
-  ];
-  const small = (text, o) => para(run(text, { muted: true, size: SMALL }), o);
+  const { run, para, spacer, filled, sideBySide, boxes, rule, priceTable, signature, document } = kit(docx);
+  // Sentence case: a heading is small, bold and grey, never put in capitals (decisions/038).
+  const heading = (text, o = {}) => para(run(text, { muted: true, bold: true, size: SMALL }), { after: px(3), ...o });
+  const third = Math.round(CONTENT / 3);
   return document(m, [
-    ...letterhead(m, m.headLines),
-    sideBySide(party(m.parties[0]), party(m.parties[1]), HALF, px(16)),
-    spacer({ before: px(6), after: px(6) }),
-    // Ports beside the terms when there are ports; the terms alone when not.
-    ...(m.ports ? [sideBySide(block(m.ports), block(m.terms), HALF, px(16))] : block(m.terms)),
-    spacer({ before: px(5), after: px(5) }),
-    priceTable(m.columns, m.lines, m.totals),
-    para(run(m.words, { italics: true }), { before: px(8) }),
-    ...(m.conditions ? [
-      label(m.conditions.label, { before: px(16), keepNext: true }),
-      ...m.conditions.lines.map((t, i) => para(run(t), { before: i === 0 ? px(3) : px(2) })),
-    ] : []),
-    ...(m.additional ? [small(m.additional, { before: px(6) })] : []),
-    spacer({ before: px(14), after: px(14) }),
-    // The bank details on the left, the signature on the right, their feet level — as printed.
     sideBySide(
       [
-        para(run(m.bank.title, { bold: true })),
-        ...m.bank.rows.map(([name, value], i) => para([run(name, { bold: true }), run(` ${value}`)], { before: i === 0 ? px(3) : 0 })),
+        para(run(m.companyName, { bold: true, size: NAME })),
+        ...(m.companyAddress ? [para(run(m.companyAddress, { muted: true }), { before: px(2) })] : []),
+        ...(m.companyIds ? [para(run(m.companyIds, { muted: true }), { before: px(2) })] : []),
       ],
-      signature(m),
-      LETTERHEAD, 0, { bottom: true },
+      [
+        para(run(m.title, { size: TITLE + 3 }), { right: true }),
+        ...m.details.map(([name, value], i) => para([run(`${name}  `, { muted: true }), run(value, { bold: i === 0 })], { right: true, before: i === 0 ? px(6) : 0 })),
+      ],
+      LETTERHEAD,
     ),
+    rule(),
+    boxes([
+      ...m.parties.map((p) => [
+        heading(p.label),
+        para(run(p.name, { bold: true })),
+        ...filled([p.address]).map((t) => para(run(t, { muted: true }))),
+      ]),
+      [heading(m.shipment.label), ...m.shipment.rows.map(([name, value]) => para([run(`${name}: `, { muted: true }), run(value)]))],
+    ], [third, third, CONTENT - 2 * third]),
+    // Two tables with nothing between them would be joined into one by Word.
+    spacer({ before: px(5), after: px(5) }),
+    priceTable(m.columns, m.lines, m.totals, { caps: false }),
+    para(run(m.words, { italics: true }), { before: px(8) }),
+    ...(m.conditions ? [
+      heading(m.conditions.label, { before: px(16), keepNext: true }),
+      ...m.conditions.lines.map((t, i) => para(run(t), { before: i === 0 ? 0 : px(2) })),
+    ] : []),
+    ...(m.additional ? [para(run(m.additional, { muted: true }), { before: px(10) })] : []),
+    spacer({ before: px(14), after: px(14) }),
+    // The bank details boxed on the left, the signature on the right, their feet level — as printed.
+    boxes([
+      [heading(m.bank.title), ...m.bank.rows.map(([name, value]) => para([run(`${name} `, { muted: true }), run(value)]))],
+      signature(m),
+    ], [Math.round(CONTENT * 0.6), CONTENT - Math.round(CONTENT * 0.6)], { boxed: [true, false], bottom: true }),
   ]);
 }
 

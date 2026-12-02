@@ -48,16 +48,22 @@ const dom = proformaFromRow(row({
   items: [{ id: "l1", name: "Private Label PB 1kg", hsn: "20081100", boxQty: 1600, rate: 0, mrp: 1068, packsPerBox: 12 }],
 }));
 
-// Every piece of wording in a model, in reading order.
+// Every piece of wording in a model, in reading order (decisions/038 layout).
 const said = (m) => [
-  m.companyName, m.companyAddress, m.companyIds, m.title, m.docNoLine, ...m.headLines,
+  m.companyName, m.companyAddress, m.companyIds, m.title, ...m.details.flat(),
   ...m.parties.flatMap((p) => [p.label, p.name, p.address]),
-  ...(m.ports ? [m.ports.label, ...m.ports.lines] : []), m.terms.label, ...m.terms.lines,
+  m.shipment.label, ...m.shipment.rows.flat(),
   ...m.columns.map((c) => c.label), ...m.lines.flat(), ...m.totals.flatMap((r) => r.map((c) => c.text)),
   m.words,
   ...(m.conditions ? [m.conditions.label, ...m.conditions.lines] : []),
-  m.additional, m.bank.title, ...m.bank.rows.map(([name, value]) => `${name} ${value}`), m.signFor, m.signatory,
+  m.additional, m.bank.title, ...m.bank.rows.flat(), m.signFor, m.signatory,
 ].filter((s) => String(s).trim() !== "");
+// How Word joins a label and its value into one paragraph.
+const joined = (m) => [
+  ...m.details.map(([l, v]) => `${l}  ${v}`),
+  ...m.shipment.rows.map(([l, v]) => `${l}: ${v}`),
+  ...m.bank.rows.map(([l, v]) => `${l} ${v}`),
+];
 
 const unescape = (s) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;|&#39;|&#x27;/g, "'").replace(/&amp;/g, "&");
 const opened = async (pi, c = company) => {
@@ -73,25 +79,33 @@ const pdfText = (pi, c = company) => unescape(renderToString(<ProformaDocument p
   .replace(/<!-- -->/g, "").replace(/<\/?(?:b|i)>/g, "").replace(/<[^>]+>/g, "\n"));
 
 describe("what a proforma says", () => {
-  it("international: consignee, ports, rate and amount, no tax line, the currency in the terms", () => {
+  it("international: consignee, ports in the shipment details, rate and amount in USD, no tax line, no currency line", () => {
     const m = proformaModel(intl, company);
     expect(m.parties.map((p) => p.label)).toEqual(["Buyer", "Consignee"]);
-    expect(m.ports.lines).toEqual(["Loading: Mundra", "Destination: Manila South"]);
-    expect(m.terms.lines).toEqual(["Shipment: FOB · Currency: USD", "Payment: 100% Advance"]);
-    expect(m.columns.slice(5).map((c) => c.label)).toEqual(["Rate / box", "Amount"]);
+    expect(m.shipment.rows).toEqual([["Port of loading", "Mundra"], ["Destination port", "Manila South"], ["Shipment terms", "FOB"], ["Payment terms", "100% Advance"]]);
+    expect(m.columns.map((c) => c.label)).toEqual(["Sr. no.", "Description of goods", "HSN code", "Boxes", "Units", "Rate / box (USD)", "Amount (USD)"]);
     expect(m.totals.map((r) => r[0].text)).toEqual(["Total", "Grand total (USD)"]);
     expect(m.lines[0]).toEqual(["1", "Peanut Butter Creamy 340g", "20081100", "3200", "19200", "17.77", "56,864.00"]);
-    expect(m.headLines).toEqual(["PI Date: 09/10/2026", "Buyer Order No: PO-77", "Buyer Order Date: 01/10/2026"]);
+    expect(m.details).toEqual([["PI No.", "PI/26-27/014"], ["PI date", "09/10/2026"], ["Buyer order no.", "PO-77"], ["Buyer order date", "01/10/2026"]]);
+    expect(JSON.stringify(m)).not.toContain("Currency");
   });
 
-  it("private label: Ship to (never Consignee), no ports, MRP and taxable value, the tax line, no Currency: INR", () => {
+  it("private label: Ship to (never Consignee), no ports, MRP and taxable value in INR, the tax line", () => {
     const m = proformaModel(dom, company);
     expect(m.parties.map((p) => p.label)).toEqual(["Buyer", "Ship to"]);
-    expect(m.ports).toBeNull();
-    expect(m.terms.lines[0]).toBe("Shipment: FOB");
-    expect(m.columns.slice(5).map((c) => c.label)).toEqual(["MRP / box", "Taxable value"]);
+    expect(m.shipment.rows).toEqual([["Shipment terms", "FOB"], ["Payment terms", "100% Advance"]]);
+    expect(m.columns.slice(5).map((c) => c.label)).toEqual(["MRP / box (INR)", "Taxable value (INR)"]);
     expect(m.totals.map((r) => r[0].text)).toEqual(["Total", "Tax @ 5.00%", "Grand total (INR)"]);
-    expect(m.headLines).toEqual(["PI Date: 09/10/2026"]);
+    expect(m.details).toEqual([["PI No.", "PL/26-27/003"], ["PI date", "09/10/2026"]]);
+  });
+
+  it("a line is described by the product's secondary name when it has one, else by its name", () => {
+    const m = proformaModel({ ...intl, items: [
+      { id: "a", name: "PEANUT BUTTER CREAMY", secondaryName: "Classic Peanut Butter Creamy 510g X 12 Jar", hsn: "1", boxQty: 1, rate: 1, packsPerBox: 12 },
+      { id: "b", name: "PEANUT BUTTER CRUNCHY", secondaryName: "  ", hsn: "1", boxQty: 1, rate: 1, packsPerBox: 12 },
+      { id: "c", name: "Typed by hand", hsn: "1", boxQty: 1, rate: 1, packsPerBox: 12 },
+    ] }, company);
+    expect(m.lines.map((l) => l[1])).toEqual(["Classic Peanut Butter Creamy 510g X 12 Jar", "PEANUT BUTTER CRUNCHY", "Typed by hand"]);
   });
 
   it("one condition prints on one line; several print numbered", () => {
@@ -129,7 +143,7 @@ describe("the Word file says what the PDF says", () => {
     it(`${name}: Word adds nothing of its own`, async () => {
       const pieces = said(proformaModel(pi, company));
       const extra = (await opened(pi)).paragraphs.filter((t) => t.trim() !== "")
-        .filter((t) => !pieces.includes(t) && t !== `For ${company.name}`);
+        .filter((t) => !pieces.includes(t) && !joined(proformaModel(pi, company)).includes(t) && t !== `For ${company.name}`);
       expect(extra).toEqual([]);
     });
   }
@@ -143,12 +157,12 @@ describe("the Word file says what the PDF says", () => {
 
   it("the bank details for transfer are in the Word file exactly as in the company profile", async () => {
     const { paragraphs } = await opened(intl);
-    for (const line of ["BANK DETAILS FOR TRANSFER", "Account Name: SAMPLE FOODS PRIVATE LIMITED", "Bank: Sample Bank", "Branch: Sample Branch, Sample Town", "Account Number: ACC-SAMPLE-01", "Swift Code: SAMPLEINBB"]) {
+    for (const line of ["Bank details for transfer", "Account name: SAMPLE FOODS PRIVATE LIMITED", "Bank: Sample Bank", "Branch: Sample Branch, Sample Town", "Account number: ACC-SAMPLE-01", "Swift code: SAMPLEINBB"]) {
       expect(paragraphs, line).toContain(line);
     }
     // a profile with no bank details prints dashes, not "undefined"
     const bare = (await opened(intl, { name: "X" })).all;
-    expect(bare).toContain("Account Number: —");
+    expect(bare).toContain("Account number: —");
     expect(bare).not.toMatch(/undefined|null/);
   });
 });

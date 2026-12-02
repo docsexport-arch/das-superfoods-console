@@ -182,17 +182,17 @@ describe("the proforma document", () => {
 
   it("prints the ports when the proforma has them", () => {
     const html = draw(<ProformaDocument pi={pi({ portOfLoading: "Mundra", destinationPort: "New York" })} company={{}} />);
-    expect(html).toContain("Loading: Mundra");
-    expect(html).toContain("Destination: New York");
+    expect(html).toContain('<span class="muted">Port of loading:</span> Mundra');
+    expect(html).toContain('<span class="muted">Destination port:</span> New York');
     expect(proformaSheetRows(pi({ portOfLoading: "Mundra", destinationPort: "New York" }), {}))
       .toContainEqual(["Port of loading", "Mundra", "", "Destination port", "New York"]);
   });
 
   it("says nothing about ports when there are none, instead of printing dashes", () => {
     const html = draw(<ProformaDocument pi={pi()} company={{}} />);
-    expect(html).not.toContain("Loading:");
-    expect(html).not.toContain("Destination:");
-    expect(html).toContain("Shipment: FOB");
+    expect(html).not.toContain("Port of loading:");
+    expect(html).not.toContain("Destination port:");
+    expect(html).toContain('<span class="muted">Shipment terms:</span> FOB');
     expect(proformaSheetRows(pi(), {}).some((r) => r[0] === "Port of loading")).toBe(false);
   });
 
@@ -214,7 +214,7 @@ describe("the proforma document", () => {
 
   it("with only one of the two, shows it and marks the other as missing", () => {
     const html = draw(<ProformaDocument pi={pi({ portOfLoading: "Mundra" })} company={{}} />);
-    expect(html).toContain("Loading: Mundra");
-    expect(html).toContain("Destination: —");
+    expect(html).toContain('<span class="muted">Port of loading:</span> Mundra');
+    expect(html).toContain('<span class="muted">Destination port:</span> —');
   });
 });

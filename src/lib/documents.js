@@ -23,42 +23,52 @@ export const quotationFileName = (q) =>
 
 export const PROFORMA_SHEET_WIDTHS = [18, 38, 14, 18, 14, 16, 18];
 
-/* The proforma as a sheet: letterhead, the parties, the terms, the lines, the
-   totals, the bank. Seven columns wide; every row is an array of cells.     */
+// The currency a proforma is priced in. It is never printed as a line of its
+// own (decisions/038) — it is shown where it means something: in the price
+// and amount headings, the grand total and the amount in words.
+export const proformaCurrency = (pi) => quoteCurrencyOf(pi.currency) || (pi.type === "international" ? "USD" : "INR");
+
+// What a line is called on the proforma: the product's secondary name — the
+// full pack description, "Classic Peanut Butter Creamy 510g X 12 Jar" — when
+// it has one, else its name (decisions/038).
+export const proformaDescription = (line) => String((line && line.secondaryName) || "").trim() || String((line && line.name) ?? "");
+
+/* The proforma as a sheet: letterhead, the parties, the shipment details, the
+   lines, the totals, the terms, the bank. Seven columns wide; every row is an
+   array of cells. Sentence case, as the printed proforma (decisions/038).    */
 export function proformaSheetRows(pi, company = {}) {
   const intl = pi.type === "international";
+  const cur = proformaCurrency(pi);
   const lines = pi.items || [];
   const rows = [
     [company.name || "Das Superfoods"],
     [company.address || ""],
     [[company.gstNo ? `GST ${company.gstNo}` : "", company.iecCode ? `IEC ${company.iecCode}` : ""].filter(Boolean).join("   ")],
     [],
-    ["PROFORMA INVOICE"],
-    ["PI No", pi.docNo, "", "PI Date", fmtDate(pi.date)],
-    ["Buyer Order No", pi.buyerOrderNo || "", "", "Buyer Order Date", fmtDate(pi.buyerOrderDate)],
+    ["Proforma invoice"],
+    ["PI No.", pi.docNo, "", "PI date", fmtDate(pi.date)],
+    ...(pi.buyerOrderNo ? [["Buyer order no.", pi.buyerOrderNo, "", "Buyer order date", fmtDate(pi.buyerOrderDate)]] : []),
     [],
     ["Buyer", pi.buyerName, "", intl ? "Consignee" : "Ship to", pi.consigneeName || ""],
-    ["Buyer address", pi.buyerAddress || "", "", "Address", pi.consigneeAddress || ""],
+    ["Address", pi.buyerAddress || "", "", "Address", pi.consigneeAddress || ""],
+    [],
+    ["Shipment details"],
     // Ports are typed on the proforma; a proforma with neither says nothing about them.
     ...(pi.portOfLoading || pi.destinationPort
       ? [["Port of loading", pi.portOfLoading || "", "", "Destination port", pi.destinationPort || ""]] : []),
-    ["Shipment term", pi.shipmentTerm || "", "", "Payment term", pi.paymentTerm || ""],
-    // A rupee proforma does not announce its currency (decisions/015); the
-    // grand total and the amount in words already say it.
-    ...(pi.currency === "INR" ? [] : [["Currency", pi.currency]]),
+    ["Shipment terms", pi.shipmentTerm || "", "", "Payment terms", pi.paymentTerm || ""],
     [],
-    ["#", "Product", "HSN", "Boxes", "Units", intl ? "Rate / box" : "MRP / box", intl ? "Amount" : "Taxable value"],
+    ["Sr. no.", "Description of goods", "HSN code", "Boxes", "Units",
+      intl ? `Rate / box (${cur})` : `MRP / box (${cur})`, intl ? `Amount (${cur})` : `Taxable value (${cur})`],
     ...lines.map((line, i) => [
-      i + 1, line.name, line.hsn || "", toNumber(line.boxQty), unitsFromBoxes(line.boxQty, line.packsPerBox),
+      i + 1, proformaDescription(line), line.hsn || "", toNumber(line.boxQty), unitsFromBoxes(line.boxQty, line.packsPerBox),
       toNumber(intl ? line.rate : line.mrp), proformaLineAmount(pi, line),
     ]),
     ["", "", "Total", toNumber(pi.totalBoxes), proformaUnits(pi), "", toNumber(intl ? pi.totalValue : pi.taxableValue)],
   ];
-  if (!intl) {
-    rows.push(["", "", "", "", "", `Tax @ ${toNumber(pi.taxRate)}%`, toNumber(pi.taxAmount)]);
-    rows.push(["", "", "", "", "", "Grand total", toNumber(pi.grandTotal)]);
-  }
-  rows.push([], ["Amount in words", amountInWords(pi.grandTotal, pi.currency)]);
+  if (!intl) rows.push(["", "", "", "", "", `Tax @ ${toNumber(pi.taxRate)}%`, toNumber(pi.taxAmount)]);
+  rows.push(["", "", "", "", "", `Grand total (${cur})`, toNumber(pi.grandTotal)]);
+  rows.push([], ["Amount in words", docAmountInWords(pi.grandTotal, cur)]);
   // One row per condition, numbered, under the heading the printed page uses.
   const conditions = conditionsFromText(pi.conditions);
   conditions.forEach((line, i) => rows.push([i === 0 ? "Terms & conditions" : "", `${i + 1}. ${line}`]));
@@ -67,12 +77,12 @@ export function proformaSheetRows(pi, company = {}) {
     [],
     // The five lines a buyer needs to send a transfer, in the order the desk
     // gives them. The account number stays text so Excel keeps every digit.
-    ["BANK DETAILS FOR TRANSFER"],
-    ["Account Name", company.accountName || ""],
+    ["Bank details for transfer"],
+    ["Account name", company.accountName || ""],
     ["Bank", company.bankName || ""],
     ["Branch", company.bankBranch || ""],
-    ["Account Number", String(company.accountNo || "")],
-    ["Swift Code", company.swift || ""],
+    ["Account number", String(company.accountNo || "")],
+    ["Swift code", company.swift || ""],
   );
   return rows;
 }
@@ -131,10 +141,12 @@ export function quotationModel(q, company = {}) {
 }
 
 // What a proforma invoice says, piece by piece — the printed page (PDF) and
-// the Word download are both drawn from this (decisions/033). The totals are
-// the stored ones; only a line's own amount and its units are worked out.
+// the Word download are both drawn from this (decisions/033), and laid out as
+// decisions/038 arranged it. The totals are the stored ones; only a line's own
+// amount and its units are worked out.
 export function proformaModel(pi, company = {}) {
   const isIntl = pi.type === "international";
+  const cur = proformaCurrency(pi);
   const companyName = company.name || "Das Superfoods";
   const conditions = conditionsFromText(pi.conditions);
   const text = (value) => (value === null || value === undefined ? "" : String(value));
@@ -146,56 +158,56 @@ export function proformaModel(pi, company = {}) {
     { text: fmtNum(isIntl ? pi.totalValue : pi.taxableValue), strong: true },
   ]];
   if (!isIntl) totals.push([{ text: `Tax @ ${fmtNum(pi.taxRate, 2)}%`, span: 6 }, { text: fmtNum(pi.taxAmount) }]);
-  totals.push([{ text: `Grand total (${pi.currency})`, span: 6, strong: true }, { text: fmtNum(pi.grandTotal), strong: true }]);
+  totals.push([{ text: `Grand total (${cur})`, span: 6, strong: true }, { text: fmtNum(pi.grandTotal), strong: true }]);
   return {
     companyName,
     companyAddress: company.address || "",
     companyIds: [company.gstNo ? `GST ${company.gstNo}` : "", company.iecCode ? `IEC ${company.iecCode}` : ""].filter(Boolean).join(" · "),
     title: "Proforma invoice",
     docNo: pi.docNo || "",
-    docNoLine: `PI No: ${pi.docNo || ""}`,
-    headLines: [
-      `PI Date: ${fmtDate(pi.date)}`,
-      ...(pi.buyerOrderNo ? [`Buyer Order No: ${pi.buyerOrderNo}`, `Buyer Order Date: ${fmtDate(pi.buyerOrderDate)}`] : []),
+    // Under the title: label and value, the number first.
+    details: [
+      ["PI No.", pi.docNo || ""],
+      ["PI date", fmtDate(pi.date)],
+      ...(pi.buyerOrderNo ? [["Buyer order no.", pi.buyerOrderNo], ["Buyer order date", fmtDate(pi.buyerOrderDate)]] : []),
     ],
     parties: [
       { label: "Buyer", name: pi.buyerName || "", address: pi.buyerAddress || "" },
       // A private-label proforma heads this party "Ship to", never "Consignee" (decisions/014).
       { label: isIntl ? "Consignee" : "Ship to", name: pi.consigneeName || "—", address: pi.consigneeAddress || "" },
     ],
-    ports: pi.portOfLoading || pi.destinationPort
-      ? { label: "Ports", lines: [`Loading: ${pi.portOfLoading || "—"}`, `Destination: ${pi.destinationPort || "—"}`] }
-      : null,
-    terms: {
-      label: "Terms",
-      // A rupee proforma prints no Currency line (decisions/015).
-      lines: [
-        `Shipment: ${pi.shipmentTerm || "—"}${pi.currency === "INR" ? "" : ` · Currency: ${pi.currency}`}`,
-        `Payment: ${pi.paymentTerm || "—"}`,
+    // Ports (when typed) and the terms of the deal, in the third box beside the parties.
+    // No "Currency" line: the currency is in the headings and the totals (decisions/038).
+    shipment: {
+      label: "Shipment details",
+      rows: [
+        ...(pi.portOfLoading || pi.destinationPort
+          ? [["Port of loading", pi.portOfLoading || "—"], ["Destination port", pi.destinationPort || "—"]] : []),
+        ["Shipment terms", pi.shipmentTerm || "—"],
+        ["Payment terms", pi.paymentTerm || "—"],
       ],
     },
     // width in px on the printed page; the column without one takes the rest
     columns: [
-      { label: "#", width: 28 }, { label: "Product" }, { label: "HSN", width: 80 },
-      { label: "Boxes", width: 60, num: true }, { label: "Units", width: 60, num: true },
-      { label: isIntl ? "Rate / box" : "MRP / box", width: 86, num: true },
-      { label: isIntl ? "Amount" : "Taxable value", width: 100, num: true },
+      { label: "Sr. no.", width: 40 }, { label: "Description of goods" }, { label: "HSN code", width: 72 },
+      { label: "Boxes", width: 56, num: true }, { label: "Units", width: 56, num: true },
+      { label: isIntl ? `Rate / box (${cur})` : `MRP / box (${cur})`, width: 96, num: true },
+      { label: isIntl ? `Amount (${cur})` : `Taxable value (${cur})`, width: 110, num: true },
     ],
     lines: (pi.items || []).map((it, i) => [
-      String(i + 1), text(it.name), text(it.hsn), text(it.boxQty), text(unitsFromBoxes(it.boxQty, it.packsPerBox)),
+      String(i + 1), proformaDescription(it), text(it.hsn), text(it.boxQty), text(unitsFromBoxes(it.boxQty, it.packsPerBox)),
       fmtNum(isIntl ? it.rate : it.mrp), fmtNum(proformaLineAmount(pi, it)),
     ]),
     totals,
-    words: `Amount in words: ${amountInWords(pi.grandTotal, pi.currency)}`,
-    // The party's conditions, every one, numbered under "Terms & conditions"
-    // below the amount in words (decisions/036). None — no heading.
+    words: `Amount in words: ${docAmountInWords(pi.grandTotal, cur)}`,
+    // The party's conditions as they stand on this proforma (decisions/036), numbered.
     conditions: conditions.length ? { label: "Terms & conditions", lines: conditions.map((c, i) => `${i + 1}. ${c}`) } : null,
     additional: pi.additionalDetails || "",
     bank: {
-      title: "BANK DETAILS FOR TRANSFER",
+      title: "Bank details for transfer",
       rows: [
-        ["Account Name:", company.accountName || "—"], ["Bank:", company.bankName || "—"], ["Branch:", company.bankBranch || "—"],
-        ["Account Number:", company.accountNo || "—"], ["Swift Code:", company.swift || "—"],
+        ["Account name:", company.accountName || "—"], ["Bank:", company.bankName || "—"], ["Branch:", company.bankBranch || "—"],
+        ["Account number:", company.accountNo || "—"], ["Swift code:", company.swift || "—"],
       ],
     },
     signFor: companyName,

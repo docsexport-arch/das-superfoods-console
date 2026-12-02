@@ -39,13 +39,14 @@ const draw = (node, co = company) => renderToString(
     store: { ...emptyStore(), company: co, users: [admin] }, user: admin, loading: false, refresh: async () => {}, isAdmin: true, can: () => true,
   }}>{node}</AppCtx.Provider>).replace(/<!-- -->/g, "");
 
-// The five lines, in the order the desk gives them to a buyer.
+// The five lines, in the order the desk gives them to a buyer — in sentence
+// case since the proforma was rearranged (decisions/038).
 const FIVE = [
-  ["Account Name", "EXAMPLE FOODS PRIVATE LIMITED"],
+  ["Account name", "EXAMPLE FOODS PRIVATE LIMITED"],
   ["Bank", "Sample Bank"],
   ["Branch", "Sample Bank Main Branch, Testville, Gujarat, India"],
-  ["Account Number", "00123456789012"],
-  ["Swift Code", "SAMPINBBXXX"],
+  ["Account number", "00123456789012"],
+  ["Swift code", "SAMPINBBXXX"],
 ];
 
 describe("the company profile holds everything a transfer needs", () => {
@@ -90,10 +91,10 @@ describe("the company profile holds everything a transfer needs", () => {
 describe("the proforma tells the buyer where to send the money", () => {
   it("the printed page carries the heading and the five lines, in order", () => {
     const html = draw(<ProformaDocument pi={pi} company={company} />);
-    expect(html).toContain("BANK DETAILS FOR TRANSFER");
-    let from = html.indexOf("BANK DETAILS FOR TRANSFER");
+    expect(html).toContain(">Bank details for transfer</p>");
+    let from = html.indexOf("Bank details for transfer");
     for (const [label, value] of FIVE) {
-      const at = html.indexOf(`<b>${label}:</b> ${value}`, from);
+      const at = html.indexOf(`<span class="muted">${label}:</span> ${value}`, from);
       expect(at, `${label} should follow the previous line`).toBeGreaterThan(from);
       from = at;
     }
@@ -101,7 +102,7 @@ describe("the proforma tells the buyer where to send the money", () => {
 
   it("the Excel sheet carries the same heading and the same five lines, in the same order", () => {
     const rows = proformaSheetRows(pi, company);
-    const at = rows.findIndex((r) => r[0] === "BANK DETAILS FOR TRANSFER");
+    const at = rows.findIndex((r) => r[0] === "Bank details for transfer");
     expect(at).toBeGreaterThan(0);
     expect(rows.slice(at + 1, at + 6)).toEqual(FIVE);
     expect(rows).toHaveLength(at + 6);
@@ -109,7 +110,7 @@ describe("the proforma tells the buyer where to send the money", () => {
 
   it("the account number survives Excel as text, leading zeros and all", () => {
     const rows = defangRows(proformaSheetRows(pi, company));
-    const account = rows.find((r) => r[0] === "Account Number")[1];
+    const account = rows.find((r) => r[0] === "Account number")[1];
     expect(account).toBe("00123456789012");
     expect(typeof account).toBe("string");
   });
@@ -117,12 +118,12 @@ describe("the proforma tells the buyer where to send the money", () => {
   it("a detail that has not been filled in shows as missing, rather than being guessed", () => {
     const partial = { ...company, accountName: "", bankBranch: "" };
     const html = draw(<ProformaDocument pi={pi} company={partial} />);
-    expect(html).toContain("<b>Account Name:</b> —");
-    expect(html).toContain("<b>Branch:</b> —");
+    expect(html).toContain('<span class="muted">Account name:</span> —');
+    expect(html).toContain('<span class="muted">Branch:</span> —');
     // The beneficiary name is never filled in from the company name: for a
     // transfer the two must match the bank's record, and only the owner knows it.
-    expect(html).not.toContain("<b>Account Name:</b> Example Foods");
-    expect(proformaSheetRows(pi, partial).find((r) => r[0] === "Account Name")).toEqual(["Account Name", ""]);
+    expect(html).not.toContain('<span class="muted">Account name:</span> Example Foods');
+    expect(proformaSheetRows(pi, partial).find((r) => r[0] === "Account name")).toEqual(["Account name", ""]);
   });
 
   it("IFSC stays off the proforma even though the row still carries one", () => {

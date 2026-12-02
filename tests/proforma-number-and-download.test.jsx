@@ -89,19 +89,21 @@ describe("the proforma as rows — what the Excel download contains", () => {
   it("carries the letterhead, the number as typed, both parties and the terms", () => {
     expect(rows[0]).toEqual(["Das Superfoods Pvt. Ltd."]);
     expect(rows[2][0]).toBe("GST 24AAAAA0000A1Z5   IEC 0312345678");
-    expect(find("PI No")).toEqual(["PI No", "PI/25-26/014", "", "PI Date", "05/10/2026"]);
-    expect(find("Buyer Order No")).toEqual(["Buyer Order No", "PO-77", "", "Buyer Order Date", "01/10/2026"]);
+    expect(find("PI No.")).toEqual(["PI No.", "PI/25-26/014", "", "PI date", "05/10/2026"]);
+    expect(find("Buyer order no.")).toEqual(["Buyer order no.", "PO-77", "", "Buyer order date", "01/10/2026"]);
     expect(find("Buyer")).toEqual(["Buyer", "Crosschannel Imports Inc.", "", "Consignee", "Crosschannel Logistics"]);
     expect(find("Port of loading")).toEqual(["Port of loading", "Mundra", "", "Destination port", "New York"]);
-    expect(find("Shipment term")).toEqual(["Shipment term", "FOB", "", "Payment term", "30% advance"]);
+    expect(find("Shipment terms")).toEqual(["Shipment terms", "FOB", "", "Payment terms", "30% advance"]);
+    expect(find("Currency")).toBeUndefined();
   });
 
   it("lists every line with boxes AND units, as numbers", () => {
-    const head = rows.findIndex((r) => r[0] === "#");
-    expect(rows[head]).toEqual(["#", "Product", "HSN", "Boxes", "Units", "Rate / box", "Amount"]);
+    const head = rows.findIndex((r) => r[0] === "Sr. no.");
+    expect(rows[head]).toEqual(["Sr. no.", "Description of goods", "HSN code", "Boxes", "Units", "Rate / box (USD)", "Amount (USD)"]);
     expect(rows[head + 1]).toEqual([1, "Peanut Butter Creamy 340g", "20081100", 2000, 12000, 17.77, 35540]);
     expect(rows[head + 2]).toEqual([2, "Peanut Butter Crunchy 340g", "20081100", 1200, 7200, 17.77, 21324]);
     expect(rows[head + 3]).toEqual(["", "", "Total", 3200, 19200, "", 56864]);
+    expect(rows[head + 4]).toEqual(["", "", "", "", "", "Grand total (USD)", 56864]);
   });
 
   it("the lines add up to the stored total — the sheet never disagrees with the proforma", () => {
@@ -111,24 +113,24 @@ describe("the proforma as rows — what the Excel download contains", () => {
   });
 
   it("ends with the amount in words and the bank; the account number stays text", () => {
-    expect(find("Amount in words")[1]).toBe("US Dollars fifty six thousand eight hundred sixty four only");
+    expect(find("Amount in words")[1]).toBe("U.S. DOLLARS Fifty-Six Thousand Eight Hundred Sixty-Four Only.");
     expect(find("Terms & conditions")).toEqual(["Terms & conditions", "1. Subject to Ahmedabad jurisdiction"]);
     expect(find("Bank")).toEqual(["Bank", "HDFC Bank"]);
-    expect(find("Account Number")[1]).toBe("50200012345678");
-    expect(typeof find("Account Number")[1]).toBe("string");
-    expect(find("Swift Code")).toEqual(["Swift Code", "HDFCINBB"]);
+    expect(find("Account number")[1]).toBe("50200012345678");
+    expect(typeof find("Account number")[1]).toBe("string");
+    expect(find("Swift code")).toEqual(["Swift code", "HDFCINBB"]);
   });
 
   it("a private-label proforma is priced by MRP and shows tax and grand total", () => {
     const d = proformaSheetRows(domestic, company);
-    const head = d.findIndex((r) => r[0] === "#");
-    expect(d[head].slice(5)).toEqual(["MRP / box", "Taxable value"]);
+    const head = d.findIndex((r) => r[0] === "Sr. no.");
+    expect(d[head].slice(5)).toEqual(["MRP / box (INR)", "Taxable value (INR)"]);
     expect(d[head + 1]).toEqual([1, "Private Label PB 1kg", "20081100", 100, 600, 1500, 150000]);
     expect(d).toContainEqual(["", "", "", "", "", "Tax @ 5%", 7500]);
-    expect(d).toContainEqual(["", "", "", "", "", "Grand total", 157500]);
+    expect(d).toContainEqual(["", "", "", "", "", "Grand total (INR)", 157500]);
     expect(d.find((r) => r[0] === "Buyer")[3]).toBe("Ship to");
     expect(d.find((r) => r[0] === "Additional details")).toEqual(["Additional details", "Buyer's label supplied"]);
-    expect(d.find((r) => r[0] === "Amount in words")[1]).toMatch(/^Rupees one lakh fifty seven thousand five hundred/);
+    expect(d.find((r) => r[0] === "Amount in words")[1]).toMatch(/^INDIAN RUPEES One Lakh Fifty-Seven Thousand Five Hundred/);
   });
 
   it("no company profile on hand still produces a sheet", () => {
@@ -146,7 +148,7 @@ describe("the proforma as rows — what the Excel download contains", () => {
     const hostile = proformaSheetRows({ ...intl, buyerName: "=HYPERLINK(\"http://x\")", items: [line("+cmd", 1, 2)] }, company);
     const safe = defangRows(hostile);
     expect(safe.find((r) => r[0] === "Buyer")[1]).toBe("'=HYPERLINK(\"http://x\")");
-    expect(safe[safe.findIndex((r) => r[0] === "#") + 1].slice(0, 2)).toEqual([1, "'+cmd"]);
+    expect(safe[safe.findIndex((r) => r[0] === "Sr. no.") + 1].slice(0, 2)).toEqual([1, "'+cmd"]);
     expect(defangRows([[-5, null, undefined, "ok"]])).toEqual([[-5, "", "", "ok"]]);
   });
 
@@ -169,12 +171,14 @@ describe("the proforma on screen and on paper", () => {
   it("the printed page says the same as the sheet: number, parties, lines, totals, words, bank", () => {
     const html = draw(<ProformaDocument pi={intl} company={company} />);
     for (const s of [
-      "Proforma invoice", "<b>PI No: PI/25-26/014</b>", "PI Date: 05/10/2026", "Buyer Order No: PO-77", "Buyer Order Date: 01/10/2026",
+      "Proforma invoice", '<td class="muted">PI No.</td><td><b>PI/25-26/014</b></td>', '<td class="muted">PI date</td><td>05/10/2026</td>',
+      '<td class="muted">Buyer order no.</td><td>PO-77</td>', '<td class="muted">Buyer order date</td><td>01/10/2026</td>',
       "Das Superfoods Pvt. Ltd.", "GST 24AAAAA0000A1Z5", "Crosschannel Imports Inc.", "Crosschannel Logistics",
-      "Loading: Mundra", "Destination: New York", "Shipment: FOB", "Payment: 30% advance",
+      '<span class="muted">Port of loading:</span> Mundra', '<span class="muted">Destination port:</span> New York',
+      '<span class="muted">Shipment terms:</span> FOB', '<span class="muted">Payment terms:</span> 30% advance',
       "Peanut Butter Crunchy 340g", "12000", "35,540.00", "19200", "56,864.00",
-      "US Dollars fifty six thousand eight hundred sixty four only",
-      "<b>Bank:</b> HDFC Bank", "<b>Account Number:</b> 50200012345678", "<b>Swift Code:</b> HDFCINBB", "Authorised signatory",
+      "U.S. DOLLARS Fifty-Six Thousand Eight Hundred Sixty-Four Only.",
+      '<span class="muted">Bank:</span> HDFC Bank', '<span class="muted">Account number:</span> 50200012345678', '<span class="muted">Swift code:</span> HDFCINBB', "Authorised signatory",
     ]) expect(html, s).toContain(s);
     // No IFSC on any document, even though this company fixture still carries one.
     expect(html).not.toMatch(/IFSC/i);

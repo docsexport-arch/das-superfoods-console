@@ -123,3 +123,16 @@ html, body {
 /* A shipment prints three documents; each starts on its own page. */
 #print-portal .doc + .doc { break-before: page; page-break-before: always; }
 #print-portal .doc .rule { border-bottom: 2px solid var(--print-ink); margin: 10px 0 14px; }
+
+/* The proforma (decisions/038): sentence case throughout — nothing is put in
+   capitals by style — the parties and the shipment in one boxed row, the
+   bank details in a box. */
+#print-portal .doc.pi p { margin: 0; }
+#print-portal .doc.pi h1 { text-transform: none; letter-spacing: 0.02em; font-size: 22px; }
+#print-portal .doc.pi th { text-transform: none; letter-spacing: 0; font-size: 11px; white-space: nowrap; }
+#print-portal .doc.pi .pi-label { margin: 0 0 3px; font-size: 11px; font-weight: bold; color: var(--print-muted); }
+#print-portal .doc.pi .pi-details { width: auto; margin: 6px 0 0 auto; }
+#print-portal .doc.pi .pi-details td { border: 0; padding: 1px 0 1px 14px; text-align: right; }
+#print-portal .doc.pi .pi-boxes { margin-top: 0; }
+#print-portal .doc.pi .pi-boxes td { vertical-align: top; width: 33.33%; padding: 8px 10px; }
+#print-portal .doc.pi .pi-box { border: 1px solid var(--print-rule); padding: 8px 10px; max-width: 62%; }

@@ -117,8 +117,8 @@ describe("where the conditions are shown (decisions/036)", () => {
     const words = html.indexOf("Amount in words:");
     const heading = html.indexOf(">Terms &amp; conditions</p>");
     expect(heading).toBeGreaterThan(words);
-    expect(html).toContain('<p style="margin:3px 0 0">1. Goods once sold will not be taken back</p>');
-    expect(html).toContain('<p style="margin:2px 0 0">2. Subject to Ahmedabad jurisdiction</p>');
+    expect(html).toContain('<p style="margin-top:0">1. Goods once sold will not be taken back</p>');
+    expect(html).toContain('<p style="margin-top:2px">2. Subject to Ahmedabad jurisdiction</p>');
     expect(html).toContain("3. Inspection at buyer&#x27;s cost");
     // in the body type, not the small grey print it used to be
     expect(html.slice(heading)).not.toMatch(/^[^]*?<div class="muted" style="margin-top:10px;font-size:11px">/);

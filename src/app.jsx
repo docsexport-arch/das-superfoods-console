@@ -2045,44 +2045,51 @@ function ProformaForm({ type, draft, editing, onSave, onSaveDraft, onCancel }) {
 /* The proforma as a printed page. The browser's "Save as PDF" makes the file;
    the Excel download says the same thing from lib/documents.js.            */
 // Drawn from proformaModel, as the Word download is (lib/word.js) — one
-// description of the proforma, two files.
+// description of the proforma, two files. Laid out as decisions/038: the
+// letterhead and the proforma's numbers; the buyer, the consignee and the
+// shipment details side by side in boxes; the lines; the amount in words; the
+// terms; the bank details in a box beside the signature. Sentence case: the
+// "pi" class in tokens.css forces no capitals.
 function ProformaDocument({ pi, company }) {
   const m = proformaModel(pi, company);
-  const small = { margin: 0, fontSize: 11, textTransform: "uppercase", letterSpacing: ".06em" };
   return (
-    <div className="doc">
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
+    <div className="doc pi">
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 24 }}>
         <div>
-          <p style={{ fontSize: 18, fontWeight: "bold", margin: 0 }}>{m.companyName}</p>
-          <p className="muted" style={{ margin: "2px 0 0", maxWidth: 320 }}>{m.companyAddress}</p>
-          <p className="muted" style={{ margin: "2px 0 0" }}>{m.companyIds}</p>
+          <p style={{ fontSize: 18, fontWeight: "bold" }}>{m.companyName}</p>
+          <p className="muted" style={{ marginTop: 2, maxWidth: 340 }}>{m.companyAddress}</p>
+          <p className="muted" style={{ marginTop: 2 }}>{m.companyIds}</p>
         </div>
         <div style={{ textAlign: "right" }}>
           <h1>{m.title}</h1>
-          <p style={{ margin: "6px 0 0" }}><b>{m.docNoLine}</b></p>
-          {m.headLines.map((line) => <p key={line} className="muted" style={{ margin: 0 }}>{line}</p>)}
+          <table className="pi-details">
+            <tbody>
+              {m.details.map(([name, value], i) => (
+                <tr key={name}><td className="muted">{name}</td><td>{i === 0 ? <b>{value}</b> : value}</td></tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       </div>
       <div className="rule" />
 
-      <div style={{ display: "flex", gap: 32 }}>
-        {m.parties.map((p) => (
-          <div key={p.label} style={{ flex: 1 }}>
-            <p className="muted" style={small}>{p.label}</p>
-            <p style={{ margin: "3px 0 0", fontWeight: "bold" }}>{p.name}</p>
-            <p className="muted" style={{ margin: 0 }}>{p.address}</p>
-          </div>
-        ))}
-      </div>
-
-      <div style={{ display: "flex", gap: 32, marginTop: 12 }}>
-        {[m.ports, m.terms].filter(Boolean).map((block) => (
-          <div key={block.label} style={{ flex: 1 }}>
-            <p className="muted" style={small}>{block.label}</p>
-            {block.lines.map((line, i) => <p key={i} style={{ margin: i === 0 ? "3px 0 0" : 0 }}>{line}</p>)}
-          </div>
-        ))}
-      </div>
+      <table className="pi-boxes">
+        <tbody>
+          <tr>
+            {m.parties.map((p) => (
+              <td key={p.label}>
+                <p className="pi-label">{p.label}</p>
+                <p style={{ fontWeight: "bold" }}>{p.name}</p>
+                <p className="muted">{p.address}</p>
+              </td>
+            ))}
+            <td>
+              <p className="pi-label">{m.shipment.label}</p>
+              {m.shipment.rows.map(([name, value]) => <p key={name}><span className="muted">{name}:</span> {value}</p>)}
+            </td>
+          </tr>
+        </tbody>
+      </table>
 
       <table>
         <thead>
@@ -2109,24 +2116,23 @@ function ProformaDocument({ pi, company }) {
       </table>
 
       <p style={{ marginTop: 8, fontStyle: "italic" }}>{m.words}</p>
+
       {m.conditions && (
         <div style={{ marginTop: 16 }}>
-          <p className="muted" style={{ margin: 0, fontSize: 11, textTransform: "uppercase", letterSpacing: ".06em" }}>{m.conditions.label}</p>
-          {m.conditions.lines.map((line, i) => <p key={i} style={{ margin: i === 0 ? "3px 0 0" : "2px 0 0" }}>{line}</p>)}
+          <p className="pi-label">{m.conditions.label}</p>
+          {m.conditions.lines.map((line, i) => <p key={i} style={{ marginTop: i === 0 ? 0 : 2 }}>{line}</p>)}
         </div>
       )}
-      {m.additional && <p className="muted" style={{ marginTop: 6, fontSize: 11 }}>{m.additional}</p>}
+      {m.additional && <p className="muted" style={{ marginTop: 10 }}>{m.additional}</p>}
 
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginTop: 28 }}>
-        <div>
-          <p style={{ margin: 0, fontWeight: "bold" }}>{m.bank.title}</p>
-          {m.bank.rows.map(([name, value], i) => (
-            <p key={name} style={{ margin: i === 0 ? "3px 0 0" : 0 }}><b>{name}</b> {value}</p>
-          ))}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: 24, marginTop: 24 }}>
+        <div className="pi-box">
+          <p className="pi-label">{m.bank.title}</p>
+          {m.bank.rows.map(([name, value]) => <p key={name}><span className="muted">{name}</span> {value}</p>)}
         </div>
         <div style={{ textAlign: "right" }}>
-          <p style={{ margin: 0 }}>For <b>{m.signFor}</b></p>
-          <p className="muted" style={{ margin: "44px 0 0" }}>{m.signatory}</p>
+          <p>For <b>{m.signFor}</b></p>
+          <p className="muted" style={{ marginTop: 44 }}>{m.signatory}</p>
         </div>
       </div>
     </div>
