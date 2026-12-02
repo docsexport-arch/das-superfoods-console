@@ -195,3 +195,36 @@ describe("the heading row's colour (decisions/040)", () => {
     expect(ratio).toBeGreaterThan(4.5);
   });
 });
+
+describe("the letterhead band (decisions/040)", () => {
+  const css = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "src", "tokens.css"), "utf8");
+  const word = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "src", "lib", "word.js"), "utf8");
+
+  it("the whole header — company on the left, PI No. and dates on the right — sits on the light band", () => {
+    const html = print(pi());
+    expect(html).toContain('<div class="pi-head">');
+    const band = html.slice(html.indexOf('<div class="pi-head">'), html.indexOf('<div class="rule">'));
+    for (const s of ["Das Superfoods", "Proforma invoice", "PI No.", "PI date"]) expect(band, s).toContain(s);
+    const at = css.indexOf("#print-portal .doc.pi .pi-head {");
+    const rule = css.slice(at, css.indexOf("}", at));
+    expect(rule).toContain("background: var(--print-accent-fill);");
+    expect(rule).toContain("padding: 14px 16px;");
+  });
+
+  it("the dark rule sits flush under the band, with no white gap", () => {
+    expect(css).toMatch(/#print-portal \.doc\.pi \.pi-head \+ \.rule \{ margin-top: 0; \}/);
+    expect(word).toContain("rule({ before: 0 })");
+  });
+
+  it("the Word letterhead is shaded the same colour as the table heading", () => {
+    const builder = word.slice(word.indexOf("export function buildProformaDocx("), word.indexOf("export const quotationWordName"));
+    expect(builder).toContain("LETTERHEAD, 0, { fill: ACCENT_FILL },");
+  });
+
+  it("the quotation's letterhead is left plain — only the proforma was asked for", () => {
+    const builder = word.slice(word.indexOf("export function buildQuotationDocx("), word.indexOf("export function buildProformaDocx("));
+    expect(builder).toContain("letterhead(m, [m.date])");
+    expect(builder).not.toMatch(/fill:/);
+    expect(css).not.toMatch(/\.doc(?!\.pi)[^{]*\.pi-head/);
+  });
+});

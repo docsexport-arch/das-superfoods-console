@@ -57,7 +57,8 @@ function kit(docx) {
   const line = { style: BorderStyle.SINGLE, size: 6, color: RULE };
   const all = (b) => ({ top: b, bottom: b, left: b, right: b });
 
-  // Two things side by side, with nothing drawn around them.
+  // Two things side by side, with nothing drawn around them — on a coloured
+  // band when a fill is given (the proforma's letterhead, decisions/040).
   const sideBySide = (left, right, widths, gap = 0, o = {}) => new Table({
     width: { size: CONTENT, type: WidthType.DXA }, columnWidths: widths, layout: TableLayoutType.FIXED,
     borders: { ...all(none), insideHorizontal: none, insideVertical: none },
@@ -66,7 +67,10 @@ function kit(docx) {
       children: [left, right].map((children, i) => new TableCell({
         width: { size: widths[i], type: WidthType.DXA }, borders: all(none), children,
         verticalAlign: o.bottom ? VerticalAlign.BOTTOM : undefined,
-        margins: { top: 0, bottom: 0, left: i === 1 ? gap : 0, right: i === 0 ? gap : 0 },
+        shading: o.fill ? { type: ShadingType.CLEAR, fill: o.fill, color: "auto" } : undefined,
+        margins: o.fill
+          ? { top: px(12), bottom: px(12), left: i === 0 ? px(12) : gap, right: i === 0 ? gap : px(12) }
+          : { top: 0, bottom: 0, left: i === 1 ? gap : 0, right: i === 0 ? gap : 0 },
       })),
     })],
   });
@@ -168,7 +172,7 @@ function kit(docx) {
     }],
   });
 
-  const rule = () => spacer({ before: px(8), after: px(14), border: { bottom: { style: BorderStyle.SINGLE, size: 12, color: INK, space: 1 } } });
+  const rule = (o = {}) => spacer({ before: o.before === undefined ? px(8) : o.before, after: px(14), border: { bottom: { style: BorderStyle.SINGLE, size: 12, color: INK, space: 1 } } });
 
   return { run, para, spacer, label, filled, sideBySide, boxes, rule, letterhead, priceTable, signature, document };
 }
@@ -214,9 +218,9 @@ export function buildProformaDocx(docx, m) {
         para(run(m.title, { size: TITLE + 3 }), { right: true }),
         ...m.details.map(([name, value], i) => para([run(`${name}  `, { muted: true }), run(value, { bold: i === 0 })], { right: true, before: i === 0 ? px(6) : 0 })),
       ],
-      LETTERHEAD,
+      LETTERHEAD, 0, { fill: ACCENT_FILL },
     ),
-    rule(),
+    rule({ before: 0 }),
     // Buyer and consignee: two open columns, no box lines (decisions/039).
     sideBySide(
       ...m.parties.map((p) => [

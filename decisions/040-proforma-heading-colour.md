@@ -27,3 +27,15 @@ to, so the grey heading the PI had was most likely coming out blank in the
 PDF. `#print-portal .doc` now carries `print-color-adjust: exact`, so the
 heading prints as designed — on the proforma and on the quotation and shipment
 documents too, which were always drawn with a filled heading row.
+
+## The letterhead too
+
+**Added 2026-12-02, same sitting, on the owner's instruction** ("also in this
+header part kindly add light background color", with the letterhead marked):
+the whole header — company name, address and GST · IEC on the left; Proforma
+invoice with PI No., PI date and the buyer's order details on the right — sits
+on a band of the same `--print-accent-fill`, padded 14 × 16 px, with the dark
+rule flush beneath it. The Word file shades the same two cells the same
+colour (`sideBySide` takes a `fill`).
+
+The quotation's letterhead stays plain.

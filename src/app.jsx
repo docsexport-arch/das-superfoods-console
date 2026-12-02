@@ -2054,7 +2054,9 @@ function ProformaDocument({ pi, company }) {
   const m = proformaModel(pi, company);
   return (
     <div className="doc pi">
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 24 }}>
+      {/* The letterhead sits on a light band of the same colour as the table's
+          heading row, with the rule flush beneath it (decisions/040). */}
+      <div className="pi-head">
         <div>
           <p style={{ fontSize: 18, fontWeight: "bold" }}>{m.companyName}</p>
           <p className="muted" style={{ marginTop: 2, maxWidth: 340 }}>{m.companyAddress}</p>
