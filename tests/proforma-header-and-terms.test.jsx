@@ -107,3 +107,43 @@ describe("sentence case throughout (decisions/038)", () => {
     expect(labels.some((l) => l === l.toUpperCase() && /[A-Z]{3}/.test(l))).toBe(false);
   });
 });
+
+describe("the arrangement the owner asked for (decisions/039)", () => {
+  const css = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "src", "tokens.css"), "utf8");
+  const html = print(usd({ portOfLoading: "Mundra", destinationPort: "Manila South", conditions: "One\nTwo" }));
+  const at = (s) => html.indexOf(s);
+
+  it("buyer and consignee sit side by side as two open columns — no table, no box lines", () => {
+    expect(html).toMatch(/<div class="pi-two"><div><p class="pi-label">Buyer<\/p>/);
+    expect(html).not.toContain("pi-boxes");
+    expect(css).toMatch(/\.doc\.pi \.pi-two \{ display: grid; grid-template-columns: 1fr 1fr;/);
+    expect(css).not.toMatch(/\.pi-two[^}]*border/);
+  });
+
+  it("shipment details are their own section under the parties: the ports on the left, the terms on the right", () => {
+    expect(at(">Shipment details</p>")).toBeGreaterThan(at(">Consignee</p>"));
+    expect(at(">Shipment details</p>")).toBeLessThan(at('<table class="pi-lines">'));
+    const m = proformaModel(usd({ portOfLoading: "Mundra", destinationPort: "Manila South" }), {});
+    expect(m.shipment.columns).toEqual([
+      [["Port of loading", "Mundra"], ["Destination port", "Manila South"]],
+      [["Shipment terms", "FOB"], ["Payment terms", "50% advance and rest 50% against goods received."]],
+    ]);
+    // no ports: the terms alone, not an empty column
+    expect(proformaModel(pi(), {}).shipment.columns).toEqual([[["Shipment terms", "Ex- Factory"], ["Payment terms", "50% advance and rest 50% against goods received."]]]);
+  });
+
+  it("space separates the sections: the table, the terms and the bank details each stand apart", () => {
+    expect(css).toMatch(/\.doc\.pi \.pi-section \{ margin-top: 22px; \}/);
+    expect(css).toMatch(/\.doc\.pi \.pi-lines \{ margin-top: 22px; \}/);
+    expect(html).toContain('<table class="pi-lines">');
+    expect(html).toMatch(/<div class="pi-section"><p class="pi-label">Terms &amp; conditions<\/p>/);
+    expect(html).toMatch(/<div class="pi-section" style="[^"]*"><div class="pi-box"><p class="pi-label">Bank details for transfer/);
+  });
+
+  it("the order of the page: header, parties, shipment details, lines, words, terms, bank", () => {
+    const order = [">Proforma invoice</h1>", ">Buyer</p>", ">Consignee</p>", ">Shipment details</p>", '<table class="pi-lines">',
+      "Amount in words:", ">Terms &amp; conditions</p>", ">Bank details for transfer</p>", "Authorised signatory"].map(at);
+    expect(order.every((i) => i > -1), JSON.stringify(order)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+  });
+});

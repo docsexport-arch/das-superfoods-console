@@ -178,15 +178,14 @@ export function proformaModel(pi, company = {}) {
     ],
     // Ports (when typed) and the terms of the deal, in the third box beside the parties.
     // No "Currency" line: the currency is in the headings and the totals (decisions/038).
-    shipment: {
-      label: "Shipment details",
-      rows: [
-        ...(pi.portOfLoading || pi.destinationPort
-          ? [["Port of loading", pi.portOfLoading || "—"], ["Destination port", pi.destinationPort || "—"]] : []),
-        ["Shipment terms", pi.shipmentTerm || "—"],
-        ["Payment terms", pi.paymentTerm || "—"],
-      ],
-    },
+    shipment: (() => {
+      const ports = pi.portOfLoading || pi.destinationPort
+        ? [["Port of loading", pi.portOfLoading || "—"], ["Destination port", pi.destinationPort || "—"]] : [];
+      const terms = [["Shipment terms", pi.shipmentTerm || "—"], ["Payment terms", pi.paymentTerm || "—"]];
+      // Its own section under the parties (decisions/039): the ports on the left,
+      // the terms on the right; with no ports, the terms alone.
+      return { label: "Shipment details", rows: [...ports, ...terms], columns: [ports, terms].filter((c) => c.length) };
+    })(),
     // width in px on the printed page; the column without one takes the rest
     columns: [
       { label: "Sr. no.", width: 40 }, { label: "Description of goods" }, { label: "HSN code", width: 72 },

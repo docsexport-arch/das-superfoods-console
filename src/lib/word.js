@@ -196,7 +196,6 @@ export function buildProformaDocx(docx, m) {
   const { run, para, spacer, filled, sideBySide, boxes, rule, priceTable, signature, document } = kit(docx);
   // Sentence case: a heading is small, bold and grey, never put in capitals (decisions/038).
   const heading = (text, o = {}) => para(run(text, { muted: true, bold: true, size: SMALL }), { after: px(3), ...o });
-  const third = Math.round(CONTENT / 3);
   return document(m, [
     sideBySide(
       [
@@ -211,24 +210,30 @@ export function buildProformaDocx(docx, m) {
       LETTERHEAD,
     ),
     rule(),
-    boxes([
+    // Buyer and consignee: two open columns, no box lines (decisions/039).
+    sideBySide(
       ...m.parties.map((p) => [
         heading(p.label),
         para(run(p.name, { bold: true })),
         ...filled([p.address]).map((t) => para(run(t, { muted: true }))),
       ]),
-      [heading(m.shipment.label), ...m.shipment.rows.map(([name, value]) => para([run(`${name}: `, { muted: true }), run(value)]))],
-    ], [third, third, CONTENT - 2 * third]),
+      HALF, px(20),
+    ),
+    // Shipment details: its own section — the ports, then the terms.
+    heading(m.shipment.label, { before: px(22), keepNext: true }),
+    ...(m.shipment.columns.length > 1
+      ? [sideBySide(...m.shipment.columns.map((col) => col.map(([name, value]) => para([run(`${name}: `, { muted: true }), run(value)]))), HALF, px(20))]
+      : m.shipment.columns[0].map(([name, value]) => para([run(`${name}: `, { muted: true }), run(value)]))),
     // Two tables with nothing between them would be joined into one by Word.
-    spacer({ before: px(5), after: px(5) }),
+    spacer({ before: px(11), after: px(11) }),
     priceTable(m.columns, m.lines, m.totals, { caps: false }),
     para(run(m.words, { italics: true }), { before: px(8) }),
     ...(m.conditions ? [
-      heading(m.conditions.label, { before: px(16), keepNext: true }),
+      heading(m.conditions.label, { before: px(22), keepNext: true }),
       ...m.conditions.lines.map((t, i) => para(run(t), { before: i === 0 ? 0 : px(2) })),
     ] : []),
     ...(m.additional ? [para(run(m.additional, { muted: true }), { before: px(10) })] : []),
-    spacer({ before: px(14), after: px(14) }),
+    spacer({ before: px(11), after: px(11) }),
     // The bank details boxed on the left, the signature on the right, their feet level — as printed.
     boxes([
       [heading(m.bank.title), ...m.bank.rows.map(([name, value]) => para([run(`${name} `, { muted: true }), run(value)]))],

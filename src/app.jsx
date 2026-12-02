@@ -2073,25 +2073,28 @@ function ProformaDocument({ pi, company }) {
       </div>
       <div className="rule" />
 
-      <table className="pi-boxes">
-        <tbody>
-          <tr>
-            {m.parties.map((p) => (
-              <td key={p.label}>
-                <p className="pi-label">{p.label}</p>
-                <p style={{ fontWeight: "bold" }}>{p.name}</p>
-                <p className="muted">{p.address}</p>
-              </td>
-            ))}
-            <td>
-              <p className="pi-label">{m.shipment.label}</p>
-              {m.shipment.rows.map(([name, value]) => <p key={name}><span className="muted">{name}:</span> {value}</p>)}
-            </td>
-          </tr>
-        </tbody>
-      </table>
+      {/* Buyer and consignee: two open columns under small headings — no box lines (decisions/039). */}
+      <div className="pi-two">
+        {m.parties.map((p) => (
+          <div key={p.label}>
+            <p className="pi-label">{p.label}</p>
+            <p style={{ fontWeight: "bold" }}>{p.name}</p>
+            <p className="muted">{p.address}</p>
+          </div>
+        ))}
+      </div>
 
-      <table>
+      {/* Shipment details: a section of its own — the ports, then the terms. */}
+      <div className="pi-section">
+        <p className="pi-label">{m.shipment.label}</p>
+        <div className="pi-two">
+          {m.shipment.columns.map((col, i) => (
+            <div key={i}>{col.map(([name, value]) => <p key={name}><span className="muted">{name}:</span> {value}</p>)}</div>
+          ))}
+        </div>
+      </div>
+
+      <table className="pi-lines">
         <thead>
           <tr>
             {m.columns.map((c) => (
@@ -2118,14 +2121,14 @@ function ProformaDocument({ pi, company }) {
       <p style={{ marginTop: 8, fontStyle: "italic" }}>{m.words}</p>
 
       {m.conditions && (
-        <div style={{ marginTop: 16 }}>
+        <div className="pi-section">
           <p className="pi-label">{m.conditions.label}</p>
           {m.conditions.lines.map((line, i) => <p key={i} style={{ marginTop: i === 0 ? 0 : 2 }}>{line}</p>)}
         </div>
       )}
       {m.additional && <p className="muted" style={{ marginTop: 10 }}>{m.additional}</p>}
 
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: 24, marginTop: 24 }}>
+      <div className="pi-section" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: 24 }}>
         <div className="pi-box">
           <p className="pi-label">{m.bank.title}</p>
           {m.bank.rows.map(([name, value]) => <p key={name}><span className="muted">{name}</span> {value}</p>)}
