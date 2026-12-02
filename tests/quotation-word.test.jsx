@@ -33,13 +33,15 @@ const exportQ = {
 };
 const indiaQ = { ...exportQ, id: "q2", docNo: "Q/26-27/002", country: "India", igstRate: 5, igstAmt: 620.1, grandTotal: 13022.1 };
 
-// Every piece of wording in a model, in reading order.
+// Every piece of wording in a model, in reading order (decisions/041 layout).
 const said = (m) => [
-  m.companyName, m.companyAddress, m.companyIds, m.title, m.docNoLine, m.date,
+  m.companyName, m.companyAddress, m.companyIds, m.title, ...m.details.flat(),
   m.toLabel, m.buyerName, m.buyerAddress, m.country, m.termsLabel, ...m.terms,
   ...m.columns.flatMap((c) => c.lines || [c.label]), ...m.lines.flat(), ...m.totals.flatMap((t) => [t.label, t.value]),
   m.words, ...(m.conditions.length ? [m.conditionsLabel, ...m.conditions] : []), m.signFor, m.signatory,
 ].filter((s) => String(s).trim() !== "");
+// How Word joins a label and its value into one paragraph.
+const joined = (m) => m.details.map(([l, v]) => `${l}  ${v}`);
 
 const unescape = (s) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;|&#39;|&#x27;/g, "'").replace(/&amp;/g, "&");
 // Opens the .docx the way Word does: unzip it, read the main part.
@@ -74,8 +76,8 @@ describe("what a quotation says", () => {
     expect(quotationModel(exportQ, company).toLabel).toBe("Quotation to");
   });
 
-  it("the number is labelled: Quotation No.", () => {
-    expect(quotationModel(exportQ, company).docNoLine).toBe("Quotation No.: Q/26-27/001");
+  it("the number and the date are labelled rows, the number first and in bold", () => {
+    expect(quotationModel(exportQ, company).details).toEqual([["Quotation no.", "Q/26-27/001"], ["Date", "09/10/2026"]]);
   });
 
   it("the standing validity line is gone from every quotation, export or Indian (decisions/030)", async () => {
@@ -114,7 +116,7 @@ describe("the Word file says what the PDF says", () => {
     it(`${name}: Word adds nothing of its own`, async () => {
       const pieces = said(quotationModel(q, company));
       const extra = (await opened(q)).paragraphs.filter((t) => t.trim() !== "")
-        .filter((t) => !pieces.includes(t) && t !== `For ${company.name}`);
+        .filter((t) => !pieces.includes(t) && !joined(quotationModel(q, company)).includes(t) && t !== `For ${company.name}`);
       expect(extra).toEqual([]);
     });
   }

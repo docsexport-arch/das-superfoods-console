@@ -50,7 +50,8 @@ function kit(docx) {
   });
   // A paragraph that only holds space (or a rule): its own line is made as small as Word allows.
   const spacer = (o) => para(run("", { size: 2 }), { ...o, mark: { size: 2 } });
-  const label = (text, o = {}) => para(run(text, { muted: true, size: SMALL, caps: true, tracking: 10 }), o);
+  // A small bold grey heading — never capitals (decisions/038, 041).
+  const heading = (text, o = {}) => para(run(text, { muted: true, bold: true, size: SMALL }), { after: px(3), ...o });
   const filled = (list) => list.filter((t) => wordText(t).trim() !== "");
 
   const none = { style: BorderStyle.NONE, size: 0, color: "FFFFFF" };
@@ -91,24 +92,6 @@ function kit(docx) {
       }),
     })],
   });
-
-  // The letterhead, the document's name and number, and the rule under them.
-  const letterhead = (m, headLines) => [
-    sideBySide(
-      [
-        para(run(m.companyName, { bold: true, size: NAME })),
-        ...(m.companyAddress ? [para(run(m.companyAddress, { muted: true }), { before: px(2) })] : []),
-        ...(m.companyIds ? [para(run(m.companyIds, { muted: true }), { before: px(2) })] : []),
-      ],
-      [
-        para(run(m.title, { size: TITLE, caps: true, tracking: 36 }), { right: true }),   // not bold: the printed heading is not
-        para(run(m.docNoLine, { bold: true }), { right: true, before: px(6) }),
-        ...headLines.map((t) => para(run(t, { muted: true }), { right: true })),
-      ],
-      LETTERHEAD,
-    ),
-    spacer({ before: px(8), after: px(14), border: { bottom: { style: BorderStyle.SINGLE, size: 12, color: INK, space: 1 } } }),
-  ];
 
   // The price table. columns: [{ label, lines?, width?, num? }] — a width is
   // the PDF's, in px, and the column without one takes what is left. lines:
@@ -174,39 +157,51 @@ function kit(docx) {
 
   const rule = (o = {}) => spacer({ before: o.before === undefined ? px(8) : o.before, after: px(14), border: { bottom: { style: BorderStyle.SINGLE, size: 12, color: INK, space: 1 } } });
 
-  return { run, para, spacer, label, filled, sideBySide, boxes, rule, letterhead, priceTable, signature, document };
+  return { run, para, spacer, heading, filled, sideBySide, boxes, rule, priceTable, signature, document };
 }
 
 export function buildQuotationDocx(docx, m) {
-  const { run, para, spacer, label, filled, sideBySide, letterhead, priceTable, signature, document } = kit(docx);
+  const { run, para, spacer, heading, filled, sideBySide, rule, priceTable, signature, document } = kit(docx);
   const last = m.columns.length - 1;
   return document(m, [
-    ...letterhead(m, [m.date]),
+    // The same house style as the proforma (decisions/041).
     sideBySide(
       [
-        label(m.toLabel),
-        para(run(m.buyerName, { bold: true }), { before: px(3) }),
+        para(run(m.companyName, { bold: true, size: NAME })),
+        ...(m.companyAddress ? [para(run(m.companyAddress, { muted: true }), { before: px(2) })] : []),
+        ...(m.companyIds ? [para(run(m.companyIds, { muted: true }), { before: px(2) })] : []),
+      ],
+      [
+        para(run(m.title, { size: TITLE + 3 }), { right: true }),
+        ...m.details.map(([name, value], i) => para([run(`${name}  `, { muted: true }), run(value, { bold: i === 0 })], { right: true, before: i === 0 ? px(6) : 0 })),
+      ],
+      LETTERHEAD, 0, { fill: ACCENT_FILL },
+    ),
+    rule({ before: 0 }),
+    sideBySide(
+      [
+        heading(m.toLabel),
+        para(run(m.buyerName, { bold: true })),
         ...filled([m.buyerAddress, m.country]).map((t) => para(run(t, { muted: true }))),
       ],
-      [label(m.termsLabel), ...m.terms.map((t, i) => para(run(t), { before: i === 0 ? px(3) : 0 }))],
-      HALF, px(16),
+      [heading(m.termsLabel), ...m.terms.map((t) => para(run(t)))],
+      HALF, px(20),
     ),
     // Two tables with nothing between them would be joined into one by Word.
-    spacer({ before: px(5), after: px(5) }),
-    priceTable(m.columns, m.lines, m.totals.map((t) => [{ text: t.label, span: last, strong: t.strong }, { text: t.value, strong: t.strong }])),
+    spacer({ before: px(11), after: px(11) }),
+    priceTable(m.columns, m.lines, m.totals.map((t) => [{ text: t.label, span: last, strong: t.strong }, { text: t.value, strong: t.strong }]),
+      { caps: false, fill: ACCENT_FILL, headRule: ACCENT_RULE }),
     para(run(m.words, { italics: true }), { before: px(8) }),
     ...(m.conditions.length ? [
-      label(m.conditionsLabel, { before: px(16), keepNext: true }),
-      ...m.conditions.map((t, i) => para(run(t), { before: i === 0 ? px(3) : px(2) })),
+      heading(m.conditionsLabel, { before: px(22), keepNext: true }),
+      ...m.conditions.map((t, i) => para(run(t), { before: i === 0 ? 0 : px(2) })),
     ] : []),
-    ...signature(m, { before: px(48) }),
+    ...signature(m, { before: px(44) }),
   ]);
 }
 
 export function buildProformaDocx(docx, m) {
-  const { run, para, spacer, filled, sideBySide, boxes, rule, priceTable, signature, document } = kit(docx);
-  // Sentence case: a heading is small, bold and grey, never put in capitals (decisions/038).
-  const heading = (text, o = {}) => para(run(text, { muted: true, bold: true, size: SMALL }), { after: px(3), ...o });
+  const { run, para, spacer, heading, filled, sideBySide, boxes, rule, priceTable, signature, document } = kit(docx);
   return document(m, [
     sideBySide(
       [

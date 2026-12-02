@@ -1137,35 +1137,43 @@ function QuotationDocument({ q, company }) {
   const m = quotationModel(q, company);
   const last = m.columns.length - 1;
   return (
-    <div className="doc">
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
+    <div className="doc house">
+      {/* The same house style as the proforma (decisions/041): the letterhead on
+          a light band, the rule flush under it, sentence case throughout. */}
+      <div className="house-head">
         <div>
-          <p style={{ fontSize: 18, fontWeight: "bold", margin: 0 }}>{m.companyName}</p>
-          <p className="muted" style={{ margin: "2px 0 0", maxWidth: 320 }}>{m.companyAddress}</p>
-          <p className="muted" style={{ margin: "2px 0 0" }}>{m.companyIds}</p>
+          <p style={{ fontSize: 18, fontWeight: "bold" }}>{m.companyName}</p>
+          <p className="muted" style={{ marginTop: 2, maxWidth: 340 }}>{m.companyAddress}</p>
+          <p className="muted" style={{ marginTop: 2 }}>{m.companyIds}</p>
         </div>
         <div style={{ textAlign: "right" }}>
           <h1>{m.title}</h1>
-          <p style={{ margin: "6px 0 0" }}><b>{m.docNoLine}</b></p>
-          <p className="muted" style={{ margin: 0 }}>{m.date}</p>
+          <table className="house-details">
+            <tbody>
+              {m.details.map(([name, value], i) => (
+                <tr key={name}><td className="muted">{name}</td><td>{i === 0 ? <b>{value}</b> : value}</td></tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       </div>
       <div className="rule" />
 
-      <div style={{ display: "flex", gap: 32 }}>
-        <div style={{ flex: 1 }}>
-          <p className="muted" style={{ margin: 0, fontSize: 11, textTransform: "uppercase", letterSpacing: ".06em" }}>{m.toLabel}</p>
-          <p style={{ margin: "3px 0 0", fontWeight: "bold" }}>{m.buyerName}</p>
-          <p className="muted" style={{ margin: 0 }}>{m.buyerAddress}</p>
-          <p className="muted" style={{ margin: 0 }}>{m.country}</p>
+      {/* Quotation to and Terms: two open columns, no lines. */}
+      <div className="house-two">
+        <div>
+          <p className="house-label">{m.toLabel}</p>
+          <p style={{ fontWeight: "bold" }}>{m.buyerName}</p>
+          <p className="muted">{m.buyerAddress}</p>
+          <p className="muted">{m.country}</p>
         </div>
-        <div style={{ flex: 1 }}>
-          <p className="muted" style={{ margin: 0, fontSize: 11, textTransform: "uppercase", letterSpacing: ".06em" }}>{m.termsLabel}</p>
-          {m.terms.map((t, i) => <p key={t} style={{ margin: i === 0 ? "3px 0 0" : 0 }}>{t}</p>)}
+        <div>
+          <p className="house-label">{m.termsLabel}</p>
+          {m.terms.map((t) => <p key={t}>{t}</p>)}
         </div>
       </div>
 
-      <table>
+      <table className="house-lines">
         <thead>
           <tr>
             {m.columns.map((c) => (
@@ -1193,15 +1201,15 @@ function QuotationDocument({ q, company }) {
       <p style={{ marginTop: 8, fontStyle: "italic" }}>{m.words}</p>
 
       {m.conditions.length > 0 && (
-        <div style={{ marginTop: 16 }}>
-          <p className="muted" style={{ margin: 0, fontSize: 11, textTransform: "uppercase", letterSpacing: ".06em" }}>{m.conditionsLabel}</p>
-          {m.conditions.map((t, i) => <p key={i} style={{ margin: i === 0 ? "3px 0 0" : "2px 0 0" }}>{t}</p>)}
+        <div className="house-section">
+          <p className="house-label">{m.conditionsLabel}</p>
+          {m.conditions.map((t, i) => <p key={i} style={{ marginTop: i === 0 ? 0 : 2 }}>{t}</p>)}
         </div>
       )}
 
-      <div style={{ marginTop: 48, textAlign: "right" }}>
-        <p style={{ margin: 0 }}>For <b>{m.signFor}</b></p>
-        <p className="muted" style={{ margin: "44px 0 0" }}>{m.signatory}</p>
+      <div className="house-section" style={{ marginTop: 40, textAlign: "right" }}>
+        <p>For <b>{m.signFor}</b></p>
+        <p className="muted" style={{ marginTop: 44 }}>{m.signatory}</p>
       </div>
     </div>
   );
@@ -2053,10 +2061,10 @@ function ProformaForm({ type, draft, editing, onSave, onSaveDraft, onCancel }) {
 function ProformaDocument({ pi, company }) {
   const m = proformaModel(pi, company);
   return (
-    <div className="doc pi">
+    <div className="doc house">
       {/* The letterhead sits on a light band of the same colour as the table's
           heading row, with the rule flush beneath it (decisions/040). */}
-      <div className="pi-head">
+      <div className="house-head">
         <div>
           <p style={{ fontSize: 18, fontWeight: "bold" }}>{m.companyName}</p>
           <p className="muted" style={{ marginTop: 2, maxWidth: 340 }}>{m.companyAddress}</p>
@@ -2064,7 +2072,7 @@ function ProformaDocument({ pi, company }) {
         </div>
         <div style={{ textAlign: "right" }}>
           <h1>{m.title}</h1>
-          <table className="pi-details">
+          <table className="house-details">
             <tbody>
               {m.details.map(([name, value], i) => (
                 <tr key={name}><td className="muted">{name}</td><td>{i === 0 ? <b>{value}</b> : value}</td></tr>
@@ -2076,10 +2084,10 @@ function ProformaDocument({ pi, company }) {
       <div className="rule" />
 
       {/* Buyer and consignee: two open columns under small headings — no box lines (decisions/039). */}
-      <div className="pi-two">
+      <div className="house-two">
         {m.parties.map((p) => (
           <div key={p.label}>
-            <p className="pi-label">{p.label}</p>
+            <p className="house-label">{p.label}</p>
             <p style={{ fontWeight: "bold" }}>{p.name}</p>
             <p className="muted">{p.address}</p>
           </div>
@@ -2087,16 +2095,16 @@ function ProformaDocument({ pi, company }) {
       </div>
 
       {/* Shipment details: a section of its own — the ports, then the terms. */}
-      <div className="pi-section">
-        <p className="pi-label">{m.shipment.label}</p>
-        <div className="pi-two">
+      <div className="house-section">
+        <p className="house-label">{m.shipment.label}</p>
+        <div className="house-two">
           {m.shipment.columns.map((col, i) => (
             <div key={i}>{col.map(([name, value]) => <p key={name}><span className="muted">{name}:</span> {value}</p>)}</div>
           ))}
         </div>
       </div>
 
-      <table className="pi-lines">
+      <table className="house-lines">
         <thead>
           <tr>
             {m.columns.map((c) => (
@@ -2123,16 +2131,16 @@ function ProformaDocument({ pi, company }) {
       <p style={{ marginTop: 8, fontStyle: "italic" }}>{m.words}</p>
 
       {m.conditions && (
-        <div className="pi-section">
-          <p className="pi-label">{m.conditions.label}</p>
+        <div className="house-section">
+          <p className="house-label">{m.conditions.label}</p>
           {m.conditions.lines.map((line, i) => <p key={i} style={{ marginTop: i === 0 ? 0 : 2 }}>{line}</p>)}
         </div>
       )}
       {m.additional && <p className="muted" style={{ marginTop: 10 }}>{m.additional}</p>}
 
-      <div className="pi-section" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: 24 }}>
-        <div className="pi-box">
-          <p className="pi-label">{m.bank.title}</p>
+      <div className="house-section" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: 24 }}>
+        <div className="house-box">
+          <p className="house-label">{m.bank.title}</p>
           {m.bank.rows.map(([name, value]) => <p key={name}><span className="muted">{name}</span> {value}</p>)}
         </div>
         <div style={{ textAlign: "right" }}>

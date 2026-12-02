@@ -81,12 +81,11 @@ describe("the Quotation no. and Date boxes", () => {
     expect(page).toContain("if (typed && store.quotations.some(");
   });
 
-  it("the printed quotation shows them: Quotation No. and Date, dd/mm/yyyy", () => {
+  it("the printed quotation shows them as labelled rows, dd/mm/yyyy (decisions/041)", () => {
     const html = draw(<QuotationDocument q={saved} company={company} />);
-    expect(html).toContain("<b>Quotation No.: Q/26-27/014</b>");
-    expect(html).toContain("Date: 15/09/2026");
-    const m = quotationModel(saved, company);
-    expect([m.docNoLine, m.date]).toEqual(["Quotation No.: Q/26-27/014", "Date: 15/09/2026"]);
+    expect(html).toContain('<td class="muted">Quotation no.</td><td><b>Q/26-27/014</b></td>');
+    expect(html).toContain('<td class="muted">Date</td><td>15/09/2026</td>');
+    expect(quotationModel(saved, company).details).toEqual([["Quotation no.", "Q/26-27/014"], ["Date", "15/09/2026"]]);
   });
 });
 

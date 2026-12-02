@@ -88,9 +88,9 @@ describe("sentence case throughout (decisions/038)", () => {
   const word = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "src", "lib", "word.js"), "utf8");
 
   it("the printed proforma turns off every capitals rule the shared document style has", () => {
-    expect(css).toMatch(/#print-portal \.doc\.pi h1 \{ text-transform: none;/);
-    expect(css).toMatch(/#print-portal \.doc\.pi th \{\s+text-transform: none;/);
-    expect(print(pi())).toContain('<div class="doc pi">');
+    expect(css).toMatch(/#print-portal \.doc.house h1 \{ text-transform: none;/);
+    expect(css).toMatch(/#print-portal \.doc.house th \{\s+text-transform: none;/);
+    expect(print(pi())).toContain('<div class="doc house">');
   });
 
   it("the Word proforma asks for no capitals anywhere", () => {
@@ -114,15 +114,15 @@ describe("the arrangement the owner asked for (decisions/039)", () => {
   const at = (s) => html.indexOf(s);
 
   it("buyer and consignee sit side by side as two open columns — no table, no box lines", () => {
-    expect(html).toMatch(/<div class="pi-two"><div><p class="pi-label">Buyer<\/p>/);
-    expect(html).not.toContain("pi-boxes");
-    expect(css).toMatch(/\.doc\.pi \.pi-two \{ display: grid; grid-template-columns: 1fr 1fr;/);
-    expect(css).not.toMatch(/\.pi-two[^}]*border/);
+    expect(html).toMatch(/<div class="house-two"><div><p class="house-label">Buyer<\/p>/);
+    expect(html).not.toContain("house-boxes");
+    expect(css).toMatch(/\.doc.house \.house-two \{ display: grid; grid-template-columns: 1fr 1fr;/);
+    expect(css).not.toMatch(/\.house-two[^}]*border/);
   });
 
   it("shipment details are their own section under the parties: the ports on the left, the terms on the right", () => {
     expect(at(">Shipment details</p>")).toBeGreaterThan(at(">Consignee</p>"));
-    expect(at(">Shipment details</p>")).toBeLessThan(at('<table class="pi-lines">'));
+    expect(at(">Shipment details</p>")).toBeLessThan(at('<table class="house-lines">'));
     const m = proformaModel(usd({ portOfLoading: "Mundra", destinationPort: "Manila South" }), {});
     expect(m.shipment.columns).toEqual([
       [["Port of loading", "Mundra"], ["Destination port", "Manila South"]],
@@ -133,15 +133,15 @@ describe("the arrangement the owner asked for (decisions/039)", () => {
   });
 
   it("space separates the sections: the table, the terms and the bank details each stand apart", () => {
-    expect(css).toMatch(/\.doc\.pi \.pi-section \{ margin-top: 22px; \}/);
-    expect(css).toMatch(/\.doc\.pi \.pi-lines \{ margin-top: 22px; \}/);
-    expect(html).toContain('<table class="pi-lines">');
-    expect(html).toMatch(/<div class="pi-section"><p class="pi-label">Terms &amp; conditions<\/p>/);
-    expect(html).toMatch(/<div class="pi-section" style="[^"]*"><div class="pi-box"><p class="pi-label">Bank details for transfer/);
+    expect(css).toMatch(/\.doc.house \.house-section \{ margin-top: 22px; \}/);
+    expect(css).toMatch(/\.doc.house \.house-lines \{ margin-top: 22px; \}/);
+    expect(html).toContain('<table class="house-lines">');
+    expect(html).toMatch(/<div class="house-section"><p class="house-label">Terms &amp; conditions<\/p>/);
+    expect(html).toMatch(/<div class="house-section" style="[^"]*"><div class="house-box"><p class="house-label">Bank details for transfer/);
   });
 
   it("the order of the page: header, parties, shipment details, lines, words, terms, bank", () => {
-    const order = [">Proforma invoice</h1>", ">Buyer</p>", ">Consignee</p>", ">Shipment details</p>", '<table class="pi-lines">',
+    const order = [">Proforma invoice</h1>", ">Buyer</p>", ">Consignee</p>", ">Shipment details</p>", '<table class="house-lines">',
       "Amount in words:", ">Terms &amp; conditions</p>", ">Bank details for transfer</p>", "Authorised signatory"].map(at);
     expect(order.every((i) => i > -1), JSON.stringify(order)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
@@ -160,7 +160,7 @@ describe("the heading row's colour (decisions/040)", () => {
   });
 
   it("the printed proforma's column headings carry it, and its lines take the matching colour", () => {
-    const at = css.indexOf("#print-portal .doc.pi th {");
+    const at = css.indexOf("#print-portal .doc.house th {");
     const rule = css.slice(at, css.indexOf("}", at));
     expect(rule).toContain("background: var(--print-accent-fill);");
     expect(rule).toContain("border-color: var(--print-accent-rule);");
@@ -171,10 +171,12 @@ describe("the heading row's colour (decisions/040)", () => {
     expect(builder).toContain("fill: ACCENT_FILL, headRule: ACCENT_RULE");
   });
 
-  it("the quotation keeps the plain grey it had — only the proforma was asked for", () => {
+  it("the quotation's heading row takes the same colour (decisions/041)", () => {
     const builder = word.slice(word.indexOf("export function buildQuotationDocx("), word.indexOf("export function buildProformaDocx("));
-    expect(builder).not.toMatch(/ACCENT_FILL|fill:/);
-    expect(css).not.toMatch(/\.doc(?!\.pi)[^{]*th \{[^}]*print-accent-fill/);
+    expect(builder).toContain("fill: ACCENT_FILL, headRule: ACCENT_RULE");
+    // one house style, named once; the shipment documents keep the plain grey
+    expect(css).toMatch(/#print-portal \.doc\.house th \{[\s\S]*?background: var\(--print-accent-fill\);/);
+    expect(css).not.toMatch(/#print-portal \.doc th \{[^}]*accent/);
   });
 
   it("a printed page keeps its backgrounds — a browser drops them otherwise", () => {
@@ -202,17 +204,17 @@ describe("the letterhead band (decisions/040)", () => {
 
   it("the whole header — company on the left, PI No. and dates on the right — sits on the light band", () => {
     const html = print(pi());
-    expect(html).toContain('<div class="pi-head">');
-    const band = html.slice(html.indexOf('<div class="pi-head">'), html.indexOf('<div class="rule">'));
+    expect(html).toContain('<div class="house-head">');
+    const band = html.slice(html.indexOf('<div class="house-head">'), html.indexOf('<div class="rule">'));
     for (const s of ["Das Superfoods", "Proforma invoice", "PI No.", "PI date"]) expect(band, s).toContain(s);
-    const at = css.indexOf("#print-portal .doc.pi .pi-head {");
+    const at = css.indexOf("#print-portal .doc.house .house-head {");
     const rule = css.slice(at, css.indexOf("}", at));
     expect(rule).toContain("background: var(--print-accent-fill);");
     expect(rule).toContain("padding: 14px 16px;");
   });
 
   it("the dark rule sits flush under the band, with no white gap", () => {
-    expect(css).toMatch(/#print-portal \.doc\.pi \.pi-head \+ \.rule \{ margin-top: 0; \}/);
+    expect(css).toMatch(/#print-portal \.doc.house \.house-head \+ \.rule \{ margin-top: 0; \}/);
     expect(word).toContain("rule({ before: 0 })");
   });
 
@@ -221,10 +223,11 @@ describe("the letterhead band (decisions/040)", () => {
     expect(builder).toContain("LETTERHEAD, 0, { fill: ACCENT_FILL },");
   });
 
-  it("the quotation's letterhead is left plain — only the proforma was asked for", () => {
+  it("the quotation's letterhead sits on the same band (decisions/041)", () => {
     const builder = word.slice(word.indexOf("export function buildQuotationDocx("), word.indexOf("export function buildProformaDocx("));
-    expect(builder).toContain("letterhead(m, [m.date])");
-    expect(builder).not.toMatch(/fill:/);
-    expect(css).not.toMatch(/\.doc(?!\.pi)[^{]*\.pi-head/);
+    expect(builder).toContain("LETTERHEAD, 0, { fill: ACCENT_FILL },");
+    expect(builder).toContain("rule({ before: 0 })");
+    // the band belongs to the house style, which both documents carry
+    expect(css).toMatch(/#print-portal \.doc\.house \.house-head \{/);
   });
 });

@@ -113,8 +113,8 @@ export function quotationModel(q, company = {}) {
     companyIds: [company.gstNo ? `GST ${company.gstNo}` : "", company.iecCode ? `IEC ${company.iecCode}` : ""].filter(Boolean).join(" · "),
     title: "Sales Quotation",
     docNo: q.docNo || "",
-    docNoLine: `Quotation No.: ${q.docNo || ""}`,
-    date: `Date: ${fmtDate(q.date)}`,
+    // Under the title: label and value, the number first — as the proforma (decisions/041).
+    details: [["Quotation no.", q.docNo || ""], ["Date", fmtDate(q.date)]],
     toLabel: "Quotation to",
     buyerName: q.buyerName || "",
     buyerAddress: q.buyerAddress || "",
@@ -123,8 +123,9 @@ export function quotationModel(q, company = {}) {
     terms: [`Shipment: ${q.shipmentTerm || "—"}`, `Payment: ${q.paymentTerm || "—"}`],
     // width in px on the printed page; the column without one takes the rest
     columns: [
-      { label: "#", width: 28 }, { label: "Product" }, { label: "HSN", width: 90 },
-      { label: "Boxes", width: 70, num: true }, priceColumn, { label: "Amount", width: 120, num: true },
+      // Named as the proforma names them (decisions/041).
+      { label: "Sr. no.", width: 40 }, { label: "Description of goods" }, { label: "HSN code", width: 72 },
+      { label: "Boxes", width: 56, num: true }, priceColumn, { label: "Amount", width: 120, num: true },
     ],
     lines: (q.items || []).map((it, i) => [
       String(i + 1), String(it.product ?? ""), String(it.hsn ?? ""), String(it.boxQty ?? ""),
