@@ -89,14 +89,14 @@ describe("sentence case throughout (decisions/038)", () => {
 
   it("the printed proforma turns off every capitals rule the shared document style has", () => {
     expect(css).toMatch(/#print-portal \.doc\.pi h1 \{ text-transform: none;/);
-    expect(css).toMatch(/#print-portal \.doc\.pi th \{ text-transform: none;/);
+    expect(css).toMatch(/#print-portal \.doc\.pi th \{\s+text-transform: none;/);
     expect(print(pi())).toContain('<div class="doc pi">');
   });
 
   it("the Word proforma asks for no capitals anywhere", () => {
     const builder = word.slice(word.indexOf("export function buildProformaDocx("), word.indexOf("export const quotationWordName"));
     expect(builder).not.toMatch(/caps: true/);
-    expect(builder).toContain("priceTable(m.columns, m.lines, m.totals, { caps: false })");
+    expect(builder).toContain("priceTable(m.columns, m.lines, m.totals, { caps: false,");
   });
 
   it("every label the proforma prints is in sentence case — no word after the first is capitalised (PI No. keeps its usual form)", () => {
@@ -145,5 +145,53 @@ describe("the arrangement the owner asked for (decisions/039)", () => {
       "Amount in words:", ">Terms &amp; conditions</p>", ">Bank details for transfer</p>", "Authorised signatory"].map(at);
     expect(order.every((i) => i > -1), JSON.stringify(order)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
+  });
+});
+
+describe("the heading row's colour (decisions/040)", () => {
+  const css = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "src", "tokens.css"), "utf8");
+  const word = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "src", "lib", "word.js"), "utf8");
+
+  it("is a light tint of the console's own terracotta, named once as a token", () => {
+    expect(css).toMatch(/--print-accent-fill: #FBEDE7;/);
+    expect(css).toMatch(/--print-accent-rule: #E8C3B2;/);
+    expect(word).toContain('const ACCENT_FILL = "FBEDE7";');
+    expect(word).toContain('const ACCENT_RULE = "E8C3B2";');
+  });
+
+  it("the printed proforma's column headings carry it, and its lines take the matching colour", () => {
+    const at = css.indexOf("#print-portal .doc.pi th {");
+    const rule = css.slice(at, css.indexOf("}", at));
+    expect(rule).toContain("background: var(--print-accent-fill);");
+    expect(rule).toContain("border-color: var(--print-accent-rule);");
+  });
+
+  it("the Word proforma shades the same row the same colour", () => {
+    const builder = word.slice(word.indexOf("export function buildProformaDocx("), word.indexOf("export const quotationWordName"));
+    expect(builder).toContain("fill: ACCENT_FILL, headRule: ACCENT_RULE");
+  });
+
+  it("the quotation keeps the plain grey it had — only the proforma was asked for", () => {
+    const builder = word.slice(word.indexOf("export function buildQuotationDocx("), word.indexOf("export function buildProformaDocx("));
+    expect(builder).not.toMatch(/ACCENT_FILL|fill:/);
+    expect(css).not.toMatch(/\.doc(?!\.pi)[^{]*th \{[^}]*print-accent-fill/);
+  });
+
+  it("a printed page keeps its backgrounds — a browser drops them otherwise", () => {
+    const at = css.indexOf("#print-portal .doc {");
+    const rule = css.slice(at, css.indexOf("}", at));
+    expect(rule).toContain("print-color-adjust: exact;");
+    expect(rule).toContain("-webkit-print-color-adjust: exact;");
+  });
+
+  it("black text on it is still easy to read", () => {
+    // #FBEDE7 against #111111: the contrast a printed heading needs, far above 4.5:1.
+    const lum = (hex) => {
+      const c = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+        .map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    };
+    const ratio = (lum("FBEDE7") + 0.05) / (lum("111111") + 0.05);
+    expect(ratio).toBeGreaterThan(4.5);
   });
 });

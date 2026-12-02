@@ -9,6 +9,10 @@ const INK = "111111";
 const MUTED = "555555";
 const RULE = "999999";
 const FILL = "F1F1F1";
+// The proforma's heading row: the console's terracotta at about a tenth over
+// paper, with the same colour taken darker for the lines (decisions/040).
+const ACCENT_FILL = "FBEDE7";
+const ACCENT_RULE = "E8C3B2";
 
 // Sizes are in half-points; the PDF is set in 12px (9pt) Georgia.
 const BODY = 18;
@@ -108,6 +112,9 @@ function kit(docx) {
   // [{ text, span?, strong?, bare? }], right-aligned as on the PDF.
   const priceTable = (columns, lines, totals, o = {}) => {
     const caps = o.caps !== false;
+    // The heading row's own colours; the rest of the table keeps the plain rule.
+    const fill = o.fill || FILL;
+    const headRule = o.headRule ? { style: BorderStyle.SINGLE, size: 6, color: o.headRule } : line;
     // A little wider than the PDF: Word keeps a column to its width where the
     // browser lets a heading push it out.
     // And never narrower than its own heading ("TAXABLE VALUE"), so a heading stays on its line.
@@ -117,9 +124,9 @@ function kit(docx) {
     const widths = columns.map((c) => (c.width ? fit(c) : CONTENT - fixed));
     const cell = (text, i, o = {}) => new TableCell({
       width: { size: o.span ? widths.slice(i, i + o.span).reduce((a, b) => a + b, 0) : widths[i], type: WidthType.DXA },
-      columnSpan: o.span, borders: all(line),
+      columnSpan: o.span, borders: all(o.head ? headRule : line),
       margins: { top: px(6), bottom: px(6), left: px(8), right: px(8) },
-      shading: o.head ? { type: ShadingType.CLEAR, fill: FILL, color: "auto" } : undefined,
+      shading: o.head ? { type: ShadingType.CLEAR, fill, color: "auto" } : undefined,
       // A heading can run over several lines ("Price (USD)" / "(Case/Box)" / "FOB"): a paragraph each.
       children: [].concat(text).map((t) => para(run(t, o.head ? { bold: true, size: SMALL, caps, tracking: caps ? 10 : 0 } : { bold: o.bold }), { right: o.right })),
     });
@@ -226,7 +233,7 @@ export function buildProformaDocx(docx, m) {
       : m.shipment.columns[0].map(([name, value]) => para([run(`${name}: `, { muted: true }), run(value)]))),
     // Two tables with nothing between them would be joined into one by Word.
     spacer({ before: px(11), after: px(11) }),
-    priceTable(m.columns, m.lines, m.totals, { caps: false }),
+    priceTable(m.columns, m.lines, m.totals, { caps: false, fill: ACCENT_FILL, headRule: ACCENT_RULE }),
     para(run(m.words, { italics: true }), { before: px(8) }),
     ...(m.conditions ? [
       heading(m.conditions.label, { before: px(22), keepNext: true }),

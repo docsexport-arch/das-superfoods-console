@@ -67,6 +67,11 @@
   --print-muted: #555555;
   --print-rule: #999999;
   --print-fill: #F1F1F1;
+  /* The console's terracotta at about a tenth over paper: a light heading
+     colour that belongs to the brand and keeps black text easy to read
+     (decisions/040). The rule under it is the same colour, taken darker. */
+  --print-accent-fill: #FBEDE7;
+  --print-accent-rule: #E8C3B2;
 }
 
 html, body {
@@ -112,6 +117,10 @@ html, body {
   color: var(--print-ink);
   background: var(--print-paper);
   font: 12px/1.5 Georgia, "Times New Roman", serif;
+  /* Without this a browser drops every background when it prints, and a
+     heading row designed with a fill comes out blank (decisions/040). */
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
 }
 #print-portal .doc h1 { font-size: 20px; letter-spacing: 0.12em; text-transform: uppercase; margin: 0; }
 #print-portal .doc table { width: 100%; border-collapse: collapse; margin-top: 10px; }
@@ -129,7 +138,11 @@ html, body {
    bank details in a box. */
 #print-portal .doc.pi p { margin: 0; }
 #print-portal .doc.pi h1 { text-transform: none; letter-spacing: 0.02em; font-size: 22px; }
-#print-portal .doc.pi th { text-transform: none; letter-spacing: 0; font-size: 11px; white-space: nowrap; }
+#print-portal .doc.pi th {
+  text-transform: none; letter-spacing: 0; font-size: 11px; white-space: nowrap;
+  background: var(--print-accent-fill);
+  border-color: var(--print-accent-rule);
+}
 #print-portal .doc.pi .pi-label { margin: 0 0 3px; font-size: 11px; font-weight: bold; color: var(--print-muted); }
 #print-portal .doc.pi .pi-details { width: auto; margin: 6px 0 0 auto; }
 #print-portal .doc.pi .pi-details td { border: 0; padding: 1px 0 1px 14px; text-align: right; }
