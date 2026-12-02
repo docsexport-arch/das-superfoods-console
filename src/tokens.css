@@ -110,7 +110,13 @@ html, body {
   body > *:not(#print-portal) { display: none !important; }
   #print-portal { display: block !important; }
   html, body { background: var(--print-paper); }
-  @page { size: A4; margin: 14mm; }
+  /* A browser prints the date, the page's title and its web address into the
+     top and bottom margins of the paper. Leaving no margin there gives it
+     nowhere to put them (decisions/042); each document carries its own white
+     border instead, so the page looks the same as before. The side margins
+     stay on @page, so they hold on a document that runs past one page. */
+  @page { size: A4; margin: 0 14mm; }
+  #print-portal .doc { padding: 14mm 0; }
 }
 
 #print-portal .doc {

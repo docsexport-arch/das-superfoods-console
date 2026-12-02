@@ -180,7 +180,7 @@ describe("the heading row's colour (decisions/040)", () => {
   });
 
   it("a printed page keeps its backgrounds — a browser drops them otherwise", () => {
-    const at = css.indexOf("#print-portal .doc {");
+    const at = css.indexOf("#print-portal .doc {\n  color:");
     const rule = css.slice(at, css.indexOf("}", at));
     expect(rule).toContain("print-color-adjust: exact;");
     expect(rule).toContain("-webkit-print-color-adjust: exact;");
@@ -229,5 +229,23 @@ describe("the letterhead band (decisions/040)", () => {
     expect(builder).toContain("rule({ before: 0 })");
     // the band belongs to the house style, which both documents carry
     expect(css).toMatch(/#print-portal \.doc\.house \.house-head \{/);
+  });
+});
+
+describe("nothing the browser adds of its own gets printed (decisions/042)", () => {
+  const css = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "src", "tokens.css"), "utf8");
+  const block = css.slice(css.indexOf("@media print {"), css.indexOf("\n}\n", css.indexOf("@media print {")));
+
+  it("the paper has no top or bottom margin, so the date, the title and the address have nowhere to print", () => {
+    expect(block).toMatch(/@page \{ size: A4; margin: 0 14mm; \}/);
+    expect(block).not.toMatch(/@page \{[^}]*margin: 14mm/);
+  });
+
+  it("each document carries that border itself, so the page looks the same", () => {
+    expect(block).toMatch(/#print-portal \.doc \{ padding: 14mm 0; \}/);
+  });
+
+  it("the side margins stay on the paper, so they hold on a second page", () => {
+    expect(block).toMatch(/margin: 0 14mm/);
   });
 });
