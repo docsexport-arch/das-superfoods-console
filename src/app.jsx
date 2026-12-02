@@ -5,7 +5,7 @@ import React, { useState, useEffect, useRef, useCallback, useContext, createCont
 import { createPortal } from "react-dom";
 import {
   Lock, Plus, X, ChevronRight, Check, Trash2, Boxes, KeyRound, History,
-  Download, TriangleAlert, Search, Sun, Moon, ArrowLeft,
+  Download, TriangleAlert, Search, Sun, Moon, ArrowLeft, RefreshCw,
 } from "lucide-react";
 import { BOOT_TIMEOUT_MS } from "./config.js";
 import { sb, call, fetchStore, adminApi, emptyStore, accessOf, userFromRow, partyNames, withTimeout, humanise } from "./lib/db.js";
@@ -13,6 +13,7 @@ import { todayIST, fmtDate, fmtWhen, fmtNum, fmtMoney, amountInWords, tempId, to
 import { quotationTotals, proformaTotals, shipmentTotals } from "./lib/money.js";
 import { computeMigrationDrift, describeDrift } from "./lib/migrations.js";
 import { useRoute } from "./lib/route.js";
+import { useNewBuild, shouldReloadNow, rememberTry, triedFor } from "./lib/update.js";
 import { exportRows, exportBook } from "./lib/excel.js";
 import {
   shipmentModel, shipmentCompany, shipmentHeader, shipmentCharges, taxInvoiceTotals, commercialInvoiceTotals, bankRows, shipmentSheets,
@@ -246,6 +247,31 @@ function App() {
   // page that was open before, and a reload stays where it was.
   const { route, navigate, goBack, canGoBack } = useRoute("overview");
   const active = route.section;
+
+  /* --- a newer version put live (decisions/037) ----------------------
+     An open tab notices it within a minute, then loads it at the first
+     moment nothing typed can be lost: the next move to another page (the
+     address already names that page, so it opens there), straight away on
+     Overview, which has no form, or right after signing in. Until then a
+     line at the top offers it now. Never twice for the same version.     */
+  const newBuild = useNewBuild();
+  const routeWhenNoticed = useRef(null);
+  const wasSignedIn = useRef(false);
+  useEffect(() => {
+    if (!newBuild) return;
+    if (routeWhenNoticed.current === null) routeWhenNoticed.current = route.section + "/" + route.view;
+    const signedIn = Boolean(session);
+    const reload = shouldReloadNow({
+      ready: true, target: newBuild, triedFor: triedFor(),
+      movedSinceReady: routeWhenNoticed.current !== route.section + "/" + route.view,
+      onFormlessPage: signedIn && route.section === "overview",   // the sign-in page is not: it holds what is being typed
+      justSignedIn: signedIn && !wasSignedIn.current,
+    });
+    wasSignedIn.current = signedIn;
+    if (reload) { rememberTry(newBuild); window.location.reload(); }
+  }, [newBuild, route.section, route.view, session]);
+  useEffect(() => { if (!newBuild) wasSignedIn.current = Boolean(session); }, [session, newBuild]);
+  const loadNewBuild = () => { rememberTry(newBuild); window.location.reload(); };
   const setActive = (section) => navigate(section);
   const [theme, setTheme] = useState(() => { try { return window.localStorage.getItem(THEME_KEY) || "dark"; } catch (e) { return "dark"; } });
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -441,6 +467,13 @@ function App() {
         </header>
 
         <main id="main" className="mx-auto max-w-7xl px-6 py-10">
+          {newBuild && (
+            <div role="status" className="mb-8 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-[var(--accent)]/40 bg-[var(--accent)]/10 px-4 py-3 text-xs text-[var(--text)]">
+              <RefreshCw className="h-4 w-4 shrink-0 text-[var(--accent)]" />
+              <span><span className="font-medium">A newer version of the console is live.</span> It opens by itself when you move to another page — anything you are typing here is kept until then.</span>
+              <button onClick={loadNewBuild} className="ml-auto rounded-md border border-[var(--accent)]/50 px-2.5 py-1 text-xs text-[var(--accent)]">Load it now</button>
+            </div>
+          )}
           {!drift.inSync && (
             <div role="alert" className="mb-8 flex items-start gap-2 rounded-lg border border-[var(--status-warn)]/40 bg-[var(--status-warn)]/10 px-4 py-3 text-xs text-[var(--status-warn)]">
               <TriangleAlert className="mt-px h-4 w-4 shrink-0" />
