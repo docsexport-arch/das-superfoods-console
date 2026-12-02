@@ -152,10 +152,10 @@ describe("Manual entry in the Party list", () => {
 
   it("the buyer, the consignee, the terms and the conditions are typed in boxes", () => {
     const html = draw(<ProformaForm type="international" {...noop} />, []);
-    for (const l of ["Buyer name", "Buyer address", "Consignee", "Consignee address", "Shipment term", "Payment term", "Currency", "Condition 1"]) {
+    for (const l of ["Buyer name", "Buyer address", "Consignee", "Consignee address", "Shipment term", "Payment term", "Currency", "Term 1"]) {
       expect(labels(html), l).toContain(l);
     }
-    expect(html).toContain("Add another condition");
+    expect(html).toContain("Add another term");
     expect(html).toContain("Nothing is added to Parties.");
     // the pickers for a party's several names have no place here
     expect(labels(html)).not.toContain("Buyer on this proforma");
@@ -183,7 +183,7 @@ describe("a hand-typed proforma is saved from what was typed", () => {
   it("the typed details are read through the shape a party has, so the rest of the form does not care which it is", () => {
     expect(form).toContain("const isManual = partyId === MANUAL;");
     expect(form).toContain("buyerName: tidy(manual.buyerName), buyerAddress: tidy(manual.buyerAddress),");
-    expect(form).toContain("conditions: conditionsToText(manual.conditions), products: [], consigneeOptions: [], altBuyers: [],");
+    expect(form).toContain("conditions: conditionsToText(terms), products: [], consigneeOptions: [], altBuyers: [],");
     // and the buyer and consignee are simply what was typed — no index into a party's names
     expect(form).toContain("const buyer = isManual ? { name: party.buyerName, address: party.buyerAddress } :");
     expect(form).toContain("const consignee = isManual ? { name: party.consigneeName, address: party.consigneeAddress } :");
@@ -214,7 +214,7 @@ describe("a hand-typed proforma is saved from what was typed", () => {
     expect(valueOf(html, "Buyer name")).toBe("Half Typed Buyer");
     expect(valueOf(html, "Shipment term")).toBe("CIF");
     expect(chosen(html, "Currency")).toEqual(["INR", "INR"]);
-    expect(valueOf(html, "Condition 2")).toBe("Two");
+    expect(valueOf(html, "Term 2")).toBe("Two");
     expect(html).toMatch(/aria-label="Product 1"[^>]*value="Typed product"/);
     expect(html).toMatch(/aria-label="Net kg per box 1"[^>]*value="6"/);
     expect(html).not.toContain("no longer on file");
@@ -234,8 +234,8 @@ describe("editing a hand-typed proforma", () => {
     expect(valueOf(html, "Consignee address")).toBe("2 Typed Dock");
     expect(valueOf(html, "Shipment term")).toBe("CIF");
     expect(valueOf(html, "Payment term")).toBe("50% advance");
-    expect(valueOf(html, "Condition 1")).toBe("First typed condition");
-    expect(valueOf(html, "Condition 2")).toBe("Second typed condition");
+    expect(valueOf(html, "Term 1")).toBe("First typed condition");
+    expect(valueOf(html, "Term 2")).toBe("Second typed condition");
     expect(valueOf(html, "Port of loading")).toBe("Mundra");
   });
 

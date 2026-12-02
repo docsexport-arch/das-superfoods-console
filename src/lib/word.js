@@ -190,10 +190,9 @@ export function buildProformaDocx(docx, m) {
     spacer({ before: px(5), after: px(5) }),
     priceTable(m.columns, m.lines, m.totals),
     para(run(m.words, { italics: true }), { before: px(8) }),
-    ...(m.conditions && m.conditions.inline ? [small(m.conditions.inline, { before: px(10) })] : []),
-    ...(m.conditions && m.conditions.lines ? [
-      small(m.conditions.label, { before: px(10), keepNext: true }),
-      ...m.conditions.lines.map((t) => small(t)),
+    ...(m.conditions ? [
+      label(m.conditions.label, { before: px(16), keepNext: true }),
+      ...m.conditions.lines.map((t, i) => para(run(t), { before: i === 0 ? px(3) : px(2) })),
     ] : []),
     ...(m.additional ? [small(m.additional, { before: px(6) })] : []),
     spacer({ before: px(14), after: px(14) }),

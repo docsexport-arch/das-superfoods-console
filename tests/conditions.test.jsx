@@ -94,40 +94,55 @@ describe("the party form", () => {
   });
 });
 
-describe("where the conditions are shown", () => {
-  it("the proforma form lists what will be printed", () => {
-    const html = draw(<ProformaForm type="international" onSave={() => {}} onSaveDraft={() => {}} onCancel={() => {}} />, [partyWith(three)]);
-    expect(html).toContain("1. Goods once sold will not be taken back");
-    expect(html).toContain("3. Inspection at buyer&#x27;s cost");
+describe("where the conditions are shown (decisions/036)", () => {
+  const form = (conditions, props = {}) => draw(<ProformaForm type="international" onSave={() => {}} onSaveDraft={() => {}} onCancel={() => {}} {...props} />, [partyWith(conditions)]);
+  const termBoxes = (html) => [...html.matchAll(/>Term (\d+)<\/span>[\s\S]*?value="([^"]*)"/g)].map((m) => m[2].replace(/&#x27;/g, "'"));
+
+  it("the proforma form starts the Terms & conditions list with the party's conditions, one box each", () => {
+    const html = form(three);
+    expect(html).toContain("Terms &amp; conditions");
+    expect(termBoxes(html)).toEqual(["Goods once sold will not be taken back", "Subject to Ahmedabad jurisdiction", "Inspection at buyer's cost"]);
+    expect(html).toContain("Add another term");
+    expect(html).not.toContain("This party has no conditions saved");
   });
 
-  it("the proforma form says nothing about conditions when the party has none", () => {
-    const html = draw(<ProformaForm type="international" onSave={() => {}} onSaveDraft={() => {}} onCancel={() => {}} />, [partyWith("")]);
-    expect(html).not.toContain("Conditions");
+  it("a party with none: one empty box, and the form says so plainly", () => {
+    const html = form("");
+    expect(termBoxes(html)).toEqual([""]);
+    expect(html).toContain("This party has no conditions saved.");
   });
 
-  it("the printed proforma numbers several conditions, one per line", () => {
+  it("the printed proforma lists every condition, numbered, under Terms & conditions, below the amount in words", () => {
     const html = draw(<ProformaDocument pi={proformaWith(three)} company={{}} />);
-    expect(html).toContain("<p style=\"margin:0\">1. Goods once sold will not be taken back</p>");
-    expect(html).toContain("<p style=\"margin:0\">2. Subject to Ahmedabad jurisdiction</p>");
+    const words = html.indexOf("Amount in words:");
+    const heading = html.indexOf(">Terms &amp; conditions</p>");
+    expect(heading).toBeGreaterThan(words);
+    expect(html).toContain('<p style="margin:3px 0 0">1. Goods once sold will not be taken back</p>');
+    expect(html).toContain('<p style="margin:2px 0 0">2. Subject to Ahmedabad jurisdiction</p>');
     expect(html).toContain("3. Inspection at buyer&#x27;s cost");
+    // in the body type, not the small grey print it used to be
+    expect(html.slice(heading)).not.toMatch(/^[^]*?<div class="muted" style="margin-top:10px;font-size:11px">/);
   });
 
-  it("a single condition prints as it always did, and none prints nothing", () => {
-    expect(draw(<ProformaDocument pi={proformaWith("Subject to Ahmedabad jurisdiction")} company={{}} />))
-      .toContain("Conditions: Subject to Ahmedabad jurisdiction");
-    expect(draw(<ProformaDocument pi={proformaWith("")} company={{}} />)).not.toContain("Conditions");
+  it("a single condition is numbered under the same heading; none prints nothing", () => {
+    const one = draw(<ProformaDocument pi={proformaWith("Subject to Ahmedabad jurisdiction")} company={{}} />);
+    expect(one).toContain(">Terms &amp; conditions</p>");
+    expect(one).toContain("1. Subject to Ahmedabad jurisdiction");
+    expect(one).not.toContain("Conditions: ");
+    const none = draw(<ProformaDocument pi={proformaWith("")} company={{}} />);
+    expect(none).not.toContain("Terms &amp; conditions");
+    expect(none).not.toContain("Conditions");
   });
 
-  it("the Excel sheet gives each condition its own row", () => {
+  it("the Excel sheet gives each its own row, numbered, under the same heading", () => {
     const rows = proformaSheetRows(proformaWith(three), {});
-    const at = rows.findIndex((r) => r[0] === "Conditions");
+    const at = rows.findIndex((r) => r[0] === "Terms & conditions");
     expect(rows.slice(at, at + 3)).toEqual([
-      ["Conditions", "1. Goods once sold will not be taken back"],
+      ["Terms & conditions", "1. Goods once sold will not be taken back"],
       ["", "2. Subject to Ahmedabad jurisdiction"],
       ["", "3. Inspection at buyer's cost"],
     ]);
-    expect(proformaSheetRows(proformaWith("Only one"), {}).find((r) => r[0] === "Conditions")).toEqual(["Conditions", "Only one"]);
-    expect(proformaSheetRows(proformaWith(""), {}).some((r) => r[0] === "Conditions")).toBe(false);
+    expect(proformaSheetRows(proformaWith("Only one"), {}).find((r) => r[0] === "Terms & conditions")).toEqual(["Terms & conditions", "1. Only one"]);
+    expect(proformaSheetRows(proformaWith(""), {}).some((r) => r[0] === "Terms & conditions")).toBe(false);
   });
 });

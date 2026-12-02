@@ -1655,14 +1655,26 @@ function ProformaForm({ type, draft, editing, onSave, onSaveDraft, onCancel }) {
   const MANUAL = "";
   const blankManual = {
     buyerName: "", buyerAddress: "", consigneeName: "", consigneeAddress: "",
-    shipmentTerm: "", paymentTerm: "", currency: type === "international" ? "USD" : "INR", conditions: [""],
+    shipmentTerm: "", paymentTerm: "", currency: type === "international" ? "USD" : "INR",
   };
   const savedManual = saved.manual && typeof saved.manual === "object" ? {
     ...blankManual, ...saved.manual,
     currency: saved.manual.currency === "INR" || saved.manual.currency === "USD" ? saved.manual.currency : blankManual.currency,
-    conditions: Array.isArray(saved.manual.conditions) && saved.manual.conditions.length ? saved.manual.conditions : [""],
   } : null;
   const [partyId, setPartyId] = useState(savedParty ? savedParty.id : savedManual || !eligible.length ? MANUAL : eligible[0].id);
+  // Terms & conditions for THIS proforma (decisions/036), edited as a list and
+  // saved as one text, a term per line. A new proforma starts with the party's
+  // conditions; editing starts with the proforma's own; a draft with its own.
+  // Changing them here never changes the party.
+  const partyTerms = (p) => { const list = conditionsFromText(p && p.conditions); return list.length ? list : [""]; };
+  const [terms, setTerms] = useState(() => {
+    if (Array.isArray(saved.terms) && saved.terms.length) return saved.terms;
+    if (editing) return partyTerms(editing);
+    // a hand-typed draft saved before this kept its conditions with the typed details
+    if (saved.manual && Array.isArray(saved.manual.conditions) && saved.manual.conditions.length) return saved.manual.conditions;
+    return partyTerms(savedParty || (!savedManual && eligible.length ? eligible[0] : null));
+  });
+  const typedTerms = conditionsFromText(conditionsToText(terms));
   const [manual, setManual] = useState(savedManual || blankManual);
   const setM = (k, v) => setManual({ ...manual, [k]: v });
   const isManual = partyId === MANUAL;
@@ -1670,7 +1682,7 @@ function ProformaForm({ type, draft, editing, onSave, onSaveDraft, onCancel }) {
     id: MANUAL, buyerName: tidy(manual.buyerName), buyerAddress: tidy(manual.buyerAddress),
     consigneeName: tidy(manual.consigneeName), consigneeAddress: tidy(manual.consigneeAddress),
     shipmentTerm: tidy(manual.shipmentTerm), paymentTerm: tidy(manual.paymentTerm), currency: manual.currency,
-    conditions: conditionsToText(manual.conditions), products: [], consigneeOptions: [], altBuyers: [],
+    conditions: conditionsToText(terms), products: [], consigneeOptions: [], altBuyers: [],
   } : store.parties.find((p) => p.id === partyId);
   // Typed by hand (db/013) — the database refuses a blank or repeated number.
   const [docNo, setDocNo] = useState(saved.docNo || "");
@@ -1778,7 +1790,7 @@ function ProformaForm({ type, draft, editing, onSave, onSaveDraft, onCancel }) {
         <Field label="Party" hint={isManual ? "Type the buyer, terms and products below" : undefined}>
           <select className={input} value={partyId} onChange={(e) => {
             const next = store.parties.find((p) => p.id === e.target.value);
-            setPartyId(e.target.value); setItems([]); setBuyerIdx(0); setConsigneeIdx(null);
+            setPartyId(e.target.value); setItems([]); setBuyerIdx(0); setConsigneeIdx(null); setTerms(partyTerms(next));
             setPortOfLoading(portsOf(next).loading); setDestinationPort(portsOf(next).destination);
           }}>
             {eligible.map((p) => <option key={p.id} value={p.id}>{p.buyerName}</option>)}
@@ -1834,23 +1846,6 @@ function ProformaForm({ type, draft, editing, onSave, onSaveDraft, onCancel }) {
               </select>
             </Field>
           </div>
-          <p className="mb-1 text-sm font-medium">Conditions</p>
-          <p className="mb-3 text-xs text-[var(--muted)]">Printed on this proforma, each on its own line. Leave empty for none.</p>
-          {manual.conditions.map((c, i) => (
-            <div key={i} className="mb-2 grid items-end gap-3 md:grid-cols-[1fr_auto]">
-              <Field label={`Condition ${i + 1}`}>
-                <input className={input} value={c} onChange={(e) => setM("conditions", manual.conditions.map((x, j) => (j === i ? e.target.value : x)))} />
-              </Field>
-              {manual.conditions.length > 1 && (
-                <button type="button" className="mb-2.5" aria-label={`Remove condition ${i + 1}`} onClick={() => setM("conditions", manual.conditions.filter((_, j) => j !== i))}>
-                  <Trash2 className="h-4 w-4 text-[var(--muted)] hover:text-[var(--status-danger)]" />
-                </button>
-              )}
-            </div>
-          ))}
-          <button type="button" className={btnGhost + " flex items-center gap-1.5"} onClick={() => setM("conditions", [...manual.conditions, ""])}>
-            <Plus className="h-4 w-4" /> Add another condition
-          </button>
         </div>
       )}
 
@@ -1868,12 +1863,6 @@ function ProformaForm({ type, draft, editing, onSave, onSaveDraft, onCancel }) {
           <p className="mb-1 uppercase tracking-wider text-[var(--faint)]">Terms</p>
           <p>{party.shipmentTerm || "—"} · {party.currency}</p><p className="text-[var(--muted)]">{party.paymentTerm}</p>
         </div>
-        {conditionsFromText(party.conditions).length > 0 && (
-          <div className="md:col-span-3">
-            <p className="mb-1 uppercase tracking-wider text-[var(--faint)]">Conditions</p>
-            {conditionsFromText(party.conditions).map((c, i) => <p key={i} className="text-[var(--muted)]">{i + 1}. {c}</p>)}
-          </div>
-        )}
       </div>
       )}
 
@@ -1940,6 +1929,40 @@ function ProformaForm({ type, draft, editing, onSave, onSaveDraft, onCancel }) {
         )}
       </div>
 
+      <div className={panel + " mb-5 p-4"}>
+        <div className="mb-1 flex items-center justify-between gap-3">
+          <p className="text-sm font-medium">Terms &amp; conditions</p>
+          {!isManual && party && conditionsToText(terms) !== conditionsToText(conditionsFromText(party.conditions)) && conditionsFromText(party.conditions).length > 0 && (
+            <button type="button" className="text-xs text-[var(--accent)]" onClick={() => setTerms(partyTerms(party))}>Use the party's conditions</button>
+          )}
+        </div>
+        <p className="mb-3 text-xs text-[var(--muted)]">
+          Printed below the amount in words, numbered. {isManual ? "" : "They start as the party's conditions; "}
+          changes here are for this proforma only{isManual ? "." : " — the party is not changed."}
+        </p>
+        {!isManual && party && conditionsFromText(party.conditions).length === 0 && (
+          <p className="mb-3 text-xs text-[var(--status-warn)]">
+            This party has no conditions saved. Type them here for this proforma, or add them to the party (Parties → View or Edit party → Edit) so every proforma for it starts with them.
+          </p>
+        )}
+        {terms.map((t, i) => (
+          <div key={i} className="mb-2 grid items-end gap-3 md:grid-cols-[1fr_auto]">
+            <Field label={`Term ${i + 1}`}>
+              <input className={input} value={t} onChange={(e) => setTerms(terms.map((x, j) => (j === i ? e.target.value : x)))} />
+            </Field>
+            {terms.length > 1 && (
+              <button type="button" className="mb-2.5" aria-label={`Remove term ${i + 1}`} onClick={() => setTerms(terms.filter((_, j) => j !== i))}>
+                <Trash2 className="h-4 w-4 text-[var(--muted)] hover:text-[var(--status-danger)]" />
+              </button>
+            )}
+          </div>
+        ))}
+        <button type="button" className={btnGhost + " flex items-center gap-1.5"} onClick={() => setTerms([...terms, ""])}>
+          <Plus className="h-4 w-4" /> Add another term
+        </button>
+        {typedTerms.length === 0 && <p className="mt-2 text-xs text-[var(--muted)]">None — the proforma will print no terms &amp; conditions.</p>}
+      </div>
+
       {!isIntl && <Field label="Additional details" className="mb-5"><textarea rows={2} className={input} value={extra} onChange={(e) => setExtra(e.target.value)} /></Field>}
 
       <div className="flex items-end justify-between">
@@ -1959,6 +1982,7 @@ function ProformaForm({ type, draft, editing, onSave, onSaveDraft, onCancel }) {
                 portOfLoading, destinationPort,
                 // typed by hand: the details themselves are the draft
                 manual: isManual ? manual : undefined,
+                terms,
                 buyer: { name: buyer.name, address: buyer.address },
                 consignee: consigneeIdx === null || !choices[consigneeIdx] ? null : { name: consignee.name, address: consignee.address },
               },
@@ -1973,7 +1997,8 @@ function ProformaForm({ type, draft, editing, onSave, onSaveDraft, onCancel }) {
             // form can still name any of them as the consignee.
             consigneeOptions: Array.from(new Set([...choices.map((c) => c.name), ...(party.consigneeOptions || [])].filter(Boolean))),
             portOfLoading: isIntl ? portOfLoading.trim() : "", destinationPort: isIntl ? destinationPort.trim() : "",
-            paymentTerm: party.paymentTerm, shipmentTerm: party.shipmentTerm, conditions: party.conditions,
+            // The terms as they stand on this form — not re-read from the party.
+            paymentTerm: party.paymentTerm, shipmentTerm: party.shipmentTerm, conditions: conditionsToText(terms),
             currency: party.currency, buyerOrderNo: orderNo, buyerOrderDate: orderDate, items: linesToSave(), additionalDetails: extra,
             totalBoxes, totalValue, taxableValue, taxRate, taxAmount,
             grandTotal: isIntl ? totalValue : grandTotal, linkedFinalInvoiceId: null,
@@ -2051,13 +2076,10 @@ function ProformaDocument({ pi, company }) {
       </table>
 
       <p style={{ marginTop: 8, fontStyle: "italic" }}>{m.words}</p>
-      {m.conditions && m.conditions.inline && (
-        <p className="muted" style={{ marginTop: 10, fontSize: 11 }}>{m.conditions.inline}</p>
-      )}
-      {m.conditions && m.conditions.lines && (
-        <div className="muted" style={{ marginTop: 10, fontSize: 11 }}>
-          <p style={{ margin: 0 }}>{m.conditions.label}</p>
-          {m.conditions.lines.map((line, i) => <p key={i} style={{ margin: 0 }}>{line}</p>)}
+      {m.conditions && (
+        <div style={{ marginTop: 16 }}>
+          <p className="muted" style={{ margin: 0, fontSize: 11, textTransform: "uppercase", letterSpacing: ".06em" }}>{m.conditions.label}</p>
+          {m.conditions.lines.map((line, i) => <p key={i} style={{ margin: i === 0 ? "3px 0 0" : "2px 0 0" }}>{line}</p>)}
         </div>
       )}
       {m.additional && <p className="muted" style={{ marginTop: 6, fontSize: 11 }}>{m.additional}</p>}

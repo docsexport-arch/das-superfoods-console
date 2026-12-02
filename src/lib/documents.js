@@ -59,9 +59,9 @@ export function proformaSheetRows(pi, company = {}) {
     rows.push(["", "", "", "", "", "Grand total", toNumber(pi.grandTotal)]);
   }
   rows.push([], ["Amount in words", amountInWords(pi.grandTotal, pi.currency)]);
-  // One row per condition; numbered only when there is more than one.
+  // One row per condition, numbered, under the heading the printed page uses.
   const conditions = conditionsFromText(pi.conditions);
-  conditions.forEach((line, i) => rows.push([i === 0 ? "Conditions" : "", conditions.length > 1 ? `${i + 1}. ${line}` : line]));
+  conditions.forEach((line, i) => rows.push([i === 0 ? "Terms & conditions" : "", `${i + 1}. ${line}`]));
   if (pi.additionalDetails) rows.push(["Additional details", pi.additionalDetails]);
   rows.push(
     [],
@@ -187,10 +187,9 @@ export function proformaModel(pi, company = {}) {
     ]),
     totals,
     words: `Amount in words: ${amountInWords(pi.grandTotal, pi.currency)}`,
-    // One condition prints on one line; several print as a numbered list.
-    conditions: conditions.length === 1 ? { inline: `Conditions: ${conditions[0]}` }
-      : conditions.length > 1 ? { label: "Conditions", lines: conditions.map((c, i) => `${i + 1}. ${c}`) }
-      : null,
+    // The party's conditions, every one, numbered under "Terms & conditions"
+    // below the amount in words (decisions/036). None — no heading.
+    conditions: conditions.length ? { label: "Terms & conditions", lines: conditions.map((c, i) => `${i + 1}. ${c}`) } : null,
     additional: pi.additionalDetails || "",
     bank: {
       title: "BANK DETAILS FOR TRANSFER",

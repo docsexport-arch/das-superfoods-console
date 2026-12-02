@@ -55,7 +55,7 @@ const said = (m) => [
   ...(m.ports ? [m.ports.label, ...m.ports.lines] : []), m.terms.label, ...m.terms.lines,
   ...m.columns.map((c) => c.label), ...m.lines.flat(), ...m.totals.flatMap((r) => r.map((c) => c.text)),
   m.words,
-  ...(m.conditions ? (m.conditions.inline ? [m.conditions.inline] : [m.conditions.label, ...m.conditions.lines]) : []),
+  ...(m.conditions ? [m.conditions.label, ...m.conditions.lines] : []),
   m.additional, m.bank.title, ...m.bank.rows.map(([name, value]) => `${name} ${value}`), m.signFor, m.signatory,
 ].filter((s) => String(s).trim() !== "");
 
@@ -95,8 +95,8 @@ describe("what a proforma says", () => {
   });
 
   it("one condition prints on one line; several print numbered", () => {
-    expect(proformaModel(dom, company).conditions).toEqual({ inline: "Conditions: Ex-factory" });
-    expect(proformaModel(intl, company).conditions).toEqual({ label: "Conditions", lines: ["1. Goods as per NON-EU Regulations", "2. FOB contract: empty container at Mundra port"] });
+    expect(proformaModel(dom, company).conditions).toEqual({ label: "Terms & conditions", lines: ["1. Ex-factory"] });
+    expect(proformaModel(intl, company).conditions).toEqual({ label: "Terms & conditions", lines: ["1. Goods as per NON-EU Regulations", "2. FOB contract: empty container at Mundra port"] });
     expect(proformaModel({ ...intl, conditions: "" }, company).conditions).toBeNull();
   });
 

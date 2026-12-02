@@ -112,7 +112,7 @@ describe("the proforma as rows — what the Excel download contains", () => {
 
   it("ends with the amount in words and the bank; the account number stays text", () => {
     expect(find("Amount in words")[1]).toBe("US Dollars fifty six thousand eight hundred sixty four only");
-    expect(find("Conditions")).toEqual(["Conditions", "Subject to Ahmedabad jurisdiction"]);
+    expect(find("Terms & conditions")).toEqual(["Terms & conditions", "1. Subject to Ahmedabad jurisdiction"]);
     expect(find("Bank")).toEqual(["Bank", "HDFC Bank"]);
     expect(find("Account Number")[1]).toBe("50200012345678");
     expect(typeof find("Account Number")[1]).toBe("string");
