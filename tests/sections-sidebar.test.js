@@ -15,8 +15,8 @@ const shell = app.slice(app.indexOf("function App()"), app.indexOf("function Sta
 describe("the column of sections", () => {
   it("is a column down the left, not a row across the top", () => {
     expect(shell).toContain('<aside id="sections" aria-label="Sections"');
-    expect(shell).toContain("fixed inset-y-0 left-0 z-40 w-60");
-    expect(shell).toContain('<nav className="flex flex-col gap-0.5">');
+    expect(shell).toContain("fixed inset-y-0 left-0 z-40 flex w-64 flex-col");
+    expect(shell).toContain('<nav className="flex flex-1 flex-col gap-1 overflow-y-auto px-3 py-5">');
     // the row that used to run across the top is gone
     expect(shell).not.toContain('<nav aria-label="Sections" className="mx-auto flex max-w-7xl gap-7');
   });
@@ -27,10 +27,20 @@ describe("the column of sections", () => {
     expect(shell).toContain('aria-current={here ? "page" : undefined}');
   });
 
-  it("the arrow at the top left folds it away and brings it back", () => {
-    expect(shell).toContain("onClick={() => setNavOpen(!navOpen)} aria-expanded={navOpen} aria-controls=\"sections\"");
-    expect(shell).toContain('aria-label={navOpen ? "Hide the sections" : "Show the sections"}');
-    expect(shell).toContain("<PanelLeft className=\"h-4 w-4\" />");
+  it("the arrow folds it away from the column's head, and brings it back from the top bar (decisions/044)", () => {
+    expect(shell).toContain('onClick={() => setNavOpen(false)} aria-expanded aria-controls="sections"');
+    expect(shell).toContain('aria-label="Hide the sections" title="Hide the sections"');
+    expect(shell).toContain('onClick={() => setNavOpen(true)} aria-expanded={false} aria-controls="sections"');
+    expect(shell).toContain('aria-label="Show the sections" title="Show the sections"');
+    expect(shell.match(/<PanelLeft className="h-4 w-4" \/>/g)).toHaveLength(2);
+  });
+
+  it("the top bar carries neither the arrow nor the page's name while the column is showing (decisions/044)", () => {
+    // everything on the left of the bar belongs to the folded state
+    const bar = shell.slice(shell.indexOf('<div className="flex items-center gap-3 whitespace-nowrap">'), shell.indexOf('<div className="flex items-center gap-2">'));
+    expect(bar).toContain("{!navOpen && (");
+    expect(bar).not.toContain("current.label");
+    expect(shell).not.toContain('{current ? current.label : ""}');
   });
 
   it("folded, the column is not drawn at all — nothing of it is left for a keyboard to reach", () => {
@@ -39,7 +49,7 @@ describe("the column of sections", () => {
   });
 
   it("the page takes the width the column leaves, and all of it when folded", () => {
-    expect(shell).toContain('<div className={navOpen ? "md:pl-60" : ""}>');
+    expect(shell).toContain('<div className={navOpen ? "md:pl-64" : ""}>');
   });
 
   it("the choice is remembered, and a narrow screen starts folded", () => {
@@ -58,8 +68,9 @@ describe("the column of sections", () => {
     expect(shell).toContain('className="fixed inset-0 z-30 bg-[var(--scrim)] md:hidden"');
   });
 
-  it("the brand shows in the column, and in the top bar while the column is away", () => {
-    expect(shell).toContain('{!navOpen && <span className="font-display text-lg font-semibold tracking-tight">Das Superfoods</span>}');
-    expect(shell).toContain("{current ? current.label : \"\"}");
+  it("the console is named large at the head of the column, and in the top bar while the column is away", () => {
+    expect(shell).toContain('<p className="font-display text-2xl font-semibold leading-none tracking-tight">Das Superfoods</p>');
+    expect(shell).toContain('<p className="mt-2 text-[11px] uppercase tracking-[0.22em] text-[var(--muted)]">Export console</p>');
+    expect(shell).toContain('<span className="font-display text-xl font-semibold tracking-tight">Das Superfoods</span>');
   });
 });

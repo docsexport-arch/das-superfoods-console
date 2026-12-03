@@ -443,33 +443,39 @@ function App() {
     <AppCtx.Provider value={ctx}>
       <a href="#main" className="skip-link">Skip to content</a>
       <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
-        {/* The sections, down the left (decisions/043). The arrow at the top
-            left folds them away and brings them back. */}
+        {/* The sections, down the left (decisions/043). The name of the console
+            stands at the head of the column, with the arrow that folds it away
+            beside it (decisions/044). */}
         {navOpen && (
         <aside id="sections" aria-label="Sections"
-          className="fixed inset-y-0 left-0 z-40 w-60 overflow-y-auto border-r border-[var(--line)] bg-[var(--panel)]">
-          <div className="px-3 py-5">
-            <div className="mb-5 px-2">
-              <p className="font-display text-xl font-semibold tracking-tight">Das Superfoods</p>
-              <p className="text-[11px] uppercase tracking-[0.2em] text-[var(--muted)]">Export console</p>
+          className="fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-[var(--line)] bg-[var(--panel)]">
+          <div className="flex items-start justify-between gap-3 border-b border-[var(--line)] px-5 py-6">
+            <div>
+              <p className="font-display text-2xl font-semibold leading-none tracking-tight">Das Superfoods</p>
+              <p className="mt-2 text-[11px] uppercase tracking-[0.22em] text-[var(--muted)]">Export console</p>
             </div>
-            <nav className="flex flex-col gap-0.5">
-              {sections.map((s) => {
-                const here = Boolean(current) && current.key === s.key;
-                return (
-                  <button key={s.key} onClick={() => goToSection(s.key)}
-                    aria-current={here ? "page" : undefined}
-                    className={`rounded-lg border-l-2 px-3 py-2 text-left text-sm transition-colors ${
-                      here
-                        ? "border-[var(--accent)] bg-[var(--field)] font-medium text-[var(--text)]"
-                        : "border-transparent text-[var(--muted)] hover:bg-[var(--field)] hover:text-[var(--text)]"
-                    }`}>
-                    {s.label}
-                  </button>
-                );
-              })}
-            </nav>
+            <button onClick={() => setNavOpen(false)} aria-expanded aria-controls="sections"
+              aria-label="Hide the sections" title="Hide the sections"
+              className="-mr-1.5 shrink-0 rounded-lg p-1.5 text-[var(--muted)] hover:bg-[var(--field)] hover:text-[var(--text)]">
+              <PanelLeft className="h-4 w-4" />
+            </button>
           </div>
+          <nav className="flex flex-1 flex-col gap-1 overflow-y-auto px-3 py-5">
+            {sections.map((s) => {
+              const here = Boolean(current) && current.key === s.key;
+              return (
+                <button key={s.key} onClick={() => goToSection(s.key)}
+                  aria-current={here ? "page" : undefined}
+                  className={`rounded-lg border-l-2 px-3.5 py-2.5 text-left text-sm transition-colors ${
+                    here
+                      ? "border-[var(--accent)] bg-[var(--field)] font-medium text-[var(--text)]"
+                      : "border-transparent text-[var(--muted)] hover:bg-[var(--field)] hover:text-[var(--text)]"
+                  }`}>
+                  {s.label}
+                </button>
+              );
+            })}
+          </nav>
         </aside>
         )}
 
@@ -479,18 +485,20 @@ function App() {
             className="fixed inset-0 z-30 bg-[var(--scrim)] md:hidden" />
         )}
 
-        <div className={navOpen ? "md:pl-60" : ""}>
+        <div className={navOpen ? "md:pl-64" : ""}>
         <header className="border-b border-[var(--line)]">
-          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-6 gap-y-3 px-6 py-3">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-6 gap-y-3 px-8 py-4">
             <div className="flex items-center gap-3 whitespace-nowrap">
-              <button onClick={() => setNavOpen(!navOpen)} aria-expanded={navOpen} aria-controls="sections"
-                aria-label={navOpen ? "Hide the sections" : "Show the sections"}
-                title={navOpen ? "Hide the sections" : "Show the sections"}
-                className="rounded-lg border border-[var(--line)] p-2 text-[var(--muted)] hover:text-[var(--text)]">
-                <PanelLeft className="h-4 w-4" />
-              </button>
-              {!navOpen && <span className="font-display text-lg font-semibold tracking-tight">Das Superfoods</span>}
-              <span className="text-sm text-[var(--text)]">{current ? current.label : ""}</span>
+              {!navOpen && (
+                <React.Fragment>
+                  <button onClick={() => setNavOpen(true)} aria-expanded={false} aria-controls="sections"
+                    aria-label="Show the sections" title="Show the sections"
+                    className="rounded-lg border border-[var(--line)] p-2 text-[var(--muted)] hover:text-[var(--text)]">
+                    <PanelLeft className="h-4 w-4" />
+                  </button>
+                  <span className="font-display text-xl font-semibold tracking-tight">Das Superfoods</span>
+                </React.Fragment>
+              )}
             </div>
             <div className="flex items-center gap-2">
               <span aria-live="polite" className="text-xs text-[var(--muted)]">{loading ? "syncing…" : toast}</span>
@@ -514,7 +522,7 @@ function App() {
           </div>
         </header>
 
-        <main id="main" className="mx-auto max-w-7xl px-6 py-10">
+        <main id="main" className="mx-auto max-w-7xl px-8 py-9">
           {newBuild && (
             <div role="status" className="mb-8 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-[var(--accent)]/40 bg-[var(--accent)]/10 px-4 py-3 text-xs text-[var(--text)]">
               <RefreshCw className="h-4 w-4 shrink-0 text-[var(--accent)]" />
