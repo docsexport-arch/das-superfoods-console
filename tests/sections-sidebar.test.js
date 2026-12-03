@@ -78,7 +78,11 @@ describe("the column of sections", () => {
 
 describe("the Settings heading (decisions/046)", () => {
   it("stands at the foot of the column, holding what belongs under it", () => {
+    // what configures the console, rather than recording work: Company details, then Users
     expect(app).toContain('{ key: "company", label: "Company details", note: "registered details and bank particulars", group: "Settings" }');
+    expect(app).toContain('{ key: "users", label: "Users", note: "see accounts and the audit log — only an admin can change them", group: "Settings" }');
+    const list = app.slice(app.indexOf("const SECTIONS = ["), app.indexOf("const ALL_SECTION_KEYS"));
+    expect([...list.matchAll(/key: "([a-z]+)"[^\n]*group: "Settings"/g)].map((m) => m[1])).toEqual(["company", "users"]);
     expect(shell).toContain('const underSettings = sections.filter((s) => s.group === "Settings");');
     expect(shell).toContain("<span className=\"flex items-center gap-2\"><Settings className=\"h-4 w-4\" /> Settings</span>");
     // it is drawn after the plain sections, not among them

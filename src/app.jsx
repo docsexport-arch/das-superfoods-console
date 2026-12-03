@@ -52,7 +52,7 @@ const SECTIONS = [
   // under it (decisions/046). The key is still "company" — it is the address
   // and the permission, not the wording.
   { key: "company", label: "Company details", note: "registered details and bank particulars", group: "Settings" },
-  { key: "users", label: "Users", note: "see accounts and the audit log — only an admin can change them" },
+  { key: "users", label: "Users", note: "see accounts and the audit log — only an admin can change them", group: "Settings" },
 ];
 const ALL_SECTION_KEYS = SECTIONS.map((s) => s.key);
 

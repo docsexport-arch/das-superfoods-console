@@ -2,16 +2,17 @@
 
 **Decided:** 2026-12-03, on the owner's instruction: "add section of setting,
 and set company as a beta [sub] part under setting, and change name 'company'
-with 'Company details'".
+with 'Company details'"; then: "kindly also add users under setting."
 
 ## What it is
 
 Settings is a **heading in the menu, not a section**. There is no Settings
 page, no Settings key, and no Settings permission. It is a fold in the column
 that gathers the pages which configure the console rather than record work:
-today that is Company details alone.
+**Company details** and **Users** (the owner asked for Users on 2026-12-03,
+shortly after the heading itself).
 
-The company page keeps the key `company`. The key is the web address
+Each page keeps its key — `company`, `users`. The key is the web address
 (`#/company`) and the permission the database checks, not the wording — so
 nothing in the database changed, no migration was needed, and an account that
 could open Company can still open it, under its new name.
@@ -30,5 +31,5 @@ could open Company can still open it, under its new name.
 The page's own heading was already "Company".
 
 Checked in the browser against a stand-in account: the column reads Overview,
-Parties, Quotations, Proforma invoice, Invoice, Analytics, Users, then a
-Settings heading that opens to Company details.
+Parties, Quotations, Proforma invoice, Invoice, Analytics, then a Settings
+heading that opens to Company details and Users.
