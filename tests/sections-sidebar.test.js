@@ -22,9 +22,9 @@ describe("the column of sections", () => {
   });
 
   it("holds every section the account may open, the one in view marked", () => {
-    expect(shell).toContain("{sections.map((s) => {");
-    expect(shell).toContain("const here = Boolean(current) && current.key === s.key;");
-    expect(shell).toContain('aria-current={here ? "page" : undefined}');
+    expect(shell).toContain("{sections.filter((s) => !s.group).map((s) => (");
+    expect(shell).toContain("here={Boolean(current) && current.key === s.key}");
+    expect(app).toContain('aria-current={here ? "page" : undefined}');
   });
 
   it("the arrow folds it away from the column's head, and brings it back from the top bar (decisions/044)", () => {
@@ -62,7 +62,8 @@ describe("the column of sections", () => {
     expect(shell).toContain("const narrow = () => { try { return window.innerWidth < 768; } catch (e) { return false; } };");
     expect(shell).toContain("const goToSection = (key) => { setActive(key); if (narrow()) setNavOpen(false); };");
     // the three ways into a section all go through it
-    expect(shell).toContain("onClick={() => goToSection(s.key)}");
+    expect(shell).toContain("onGo={goToSection}");
+    expect(app).toContain("onClick={() => onGo(section.key)}");
     expect(shell).toContain("onNavigate={goToSection} sections={sections}");
     expect(shell).toContain("<Overview onNavigate={goToSection} />");
     expect(shell).toContain('className="fixed inset-0 z-30 bg-[var(--scrim)] md:hidden"');
@@ -72,5 +73,36 @@ describe("the column of sections", () => {
     expect(shell).toContain('<p className="font-display text-2xl font-semibold leading-none tracking-tight">Das Superfoods</p>');
     expect(shell).toContain('<p className="mt-2 text-[11px] uppercase tracking-[0.22em] text-[var(--muted)]">Export console</p>');
     expect(shell).toContain('<span className="font-display text-xl font-semibold tracking-tight">Das Superfoods</span>');
+  });
+});
+
+describe("the Settings heading (decisions/046)", () => {
+  it("stands at the foot of the column, holding what belongs under it", () => {
+    expect(app).toContain('{ key: "company", label: "Company details", note: "registered details and bank particulars", group: "Settings" }');
+    expect(shell).toContain('const underSettings = sections.filter((s) => s.group === "Settings");');
+    expect(shell).toContain("<span className=\"flex items-center gap-2\"><Settings className=\"h-4 w-4\" /> Settings</span>");
+    // it is drawn after the plain sections, not among them
+    expect(shell.indexOf("{sections.filter((s) => !s.group).map((s) => (")).toBeLessThan(shell.indexOf("underSettings.length > 0"));
+  });
+
+  it("opens and shuts, and opens by itself while one of its pages is in view", () => {
+    expect(shell).toContain('const settingsShowing = settingsOpen || Boolean(current && current.group === "Settings");');
+    expect(shell).toContain("onClick={() => setSettingsOpen(!settingsShowing)}");
+    expect(shell).toContain('aria-expanded={settingsShowing} aria-controls="settings-items"');
+    expect(shell).toContain("{settingsShowing && (");
+  });
+
+  it("is a heading, not a section: no Settings page, no Settings permission", () => {
+    const list = app.slice(app.indexOf("const SECTIONS = ["), app.indexOf("const ALL_SECTION_KEYS"));
+    expect(list).not.toMatch(/key: "settings"/);
+    expect(app).not.toMatch(/key === "settings"/);
+    // every section still answers to a key the database knows
+    expect(list.match(/key: "([a-z]+)"/g)).toEqual(['key: "overview"', 'key: "parties"', 'key: "quotations"', 'key: "proforma"', 'key: "shipments"', 'key: "analytics"', 'key: "company"', 'key: "users"']);
+  });
+
+  it("nothing is shown to an account that may not open it", () => {
+    expect(shell).toContain("{underSettings.length > 0 && (");
+    // underSettings comes from the sections this account may open
+    expect(shell).toContain("const sections = SECTIONS.filter((s) => allowed(s.key));");
   });
 });

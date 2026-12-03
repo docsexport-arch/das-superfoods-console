@@ -5,7 +5,7 @@ import React, { useState, useEffect, useRef, useCallback, useContext, createCont
 import { createPortal } from "react-dom";
 import {
   Lock, Plus, X, ChevronRight, Check, Trash2, Boxes, KeyRound, History,
-  Download, TriangleAlert, Search, Sun, Moon, ArrowLeft, RefreshCw, PanelLeft,
+  Download, TriangleAlert, Search, Sun, Moon, ArrowLeft, RefreshCw, PanelLeft, Settings, ChevronDown,
 } from "lucide-react";
 import { BOOT_TIMEOUT_MS } from "./config.js";
 import { sb, call, fetchStore, adminApi, emptyStore, accessOf, userFromRow, partyNames, withTimeout, humanise } from "./lib/db.js";
@@ -47,12 +47,29 @@ const SECTIONS = [
   { key: "proforma", label: "Proforma invoice", note: "raise proforma invoices" },
   { key: "shipments", label: "Invoice", note: "invoice a shipment against a proforma" },
   { key: "analytics", label: "Analytics", note: "reports (phase 2)" },
-  { key: "company", label: "Company", note: "registered details and bank particulars" },
+  // Settings is a heading in the column, not a section: group says what sits
+  // under it (decisions/046). The key is still "company" — it is the address
+  // and the permission, not the wording.
+  { key: "company", label: "Company details", note: "registered details and bank particulars", group: "Settings" },
   { key: "users", label: "Users", note: "see accounts and the audit log — only an admin can change them" },
 ];
 const ALL_SECTION_KEYS = SECTIONS.map((s) => s.key);
 
 const AppCtx = createContext(null);
+
+/* One section in the column: the same button under a heading or on its own. */
+function SectionButton({ section, here, onGo }) {
+  return (
+    <button onClick={() => onGo(section.key)} aria-current={here ? "page" : undefined}
+      className={`rounded-lg border-l-2 px-3.5 py-2.5 text-left text-sm transition-colors ${
+        here
+          ? "border-[var(--accent)] bg-[var(--field)] font-medium text-[var(--text)]"
+          : "border-transparent text-[var(--muted)] hover:bg-[var(--field)] hover:text-[var(--text)]"
+      }`}>
+      {section.label}
+    </button>
+  );
+}
 const useApp = () => useContext(AppCtx);
 
 // Runs a write, reports a human sentence on failure, and reloads on success.
@@ -279,6 +296,7 @@ function App() {
   const [theme, setTheme] = useState(() => { try { return window.localStorage.getItem(THEME_KEY) || "dark"; } catch (e) { return "dark"; } });
   // The sections down the left: open unless they were folded away last time.
   // On a narrow screen they start folded, where they would cover the page.
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [navOpen, setNavOpen] = useState(() => {
     try {
       const kept = window.localStorage.getItem(NAV_KEY);
@@ -436,6 +454,10 @@ function App() {
   const allowed = (section) => Boolean(can[section]);
   const sections = SECTIONS.filter((s) => allowed(s.key));
   const current = sections.find((s) => s.key === active) || sections[0];
+  // What sits under the Settings heading, and whether it is showing: it opens
+  // by itself while one of its pages is in view (decisions/046).
+  const underSettings = sections.filter((s) => s.group === "Settings");
+  const settingsShowing = settingsOpen || Boolean(current && current.group === "Settings");
   const drift = can.isAdmin && !loadError ? computeMigrationDrift(store.migrationIds) : { inSync: true };
   const ctx = { store, refresh, user, can: allowed, isAdmin: can.isAdmin, loading, route, navigate };
 
@@ -461,20 +483,26 @@ function App() {
             </button>
           </div>
           <nav className="flex flex-1 flex-col gap-1 overflow-y-auto px-3 py-5">
-            {sections.map((s) => {
-              const here = Boolean(current) && current.key === s.key;
-              return (
-                <button key={s.key} onClick={() => goToSection(s.key)}
-                  aria-current={here ? "page" : undefined}
-                  className={`rounded-lg border-l-2 px-3.5 py-2.5 text-left text-sm transition-colors ${
-                    here
-                      ? "border-[var(--accent)] bg-[var(--field)] font-medium text-[var(--text)]"
-                      : "border-transparent text-[var(--muted)] hover:bg-[var(--field)] hover:text-[var(--text)]"
-                  }`}>
-                  {s.label}
+            {sections.filter((s) => !s.group).map((s) => (
+              <SectionButton key={s.key} section={s} here={Boolean(current) && current.key === s.key} onGo={goToSection} />
+            ))}
+            {underSettings.length > 0 && (
+              <div className="mt-3 border-t border-[var(--line)] pt-3">
+                <button onClick={() => setSettingsOpen(!settingsShowing)}
+                  aria-expanded={settingsShowing} aria-controls="settings-items"
+                  className="flex w-full items-center justify-between rounded-lg border-l-2 border-transparent px-3.5 py-2.5 text-left text-sm text-[var(--muted)] transition-colors hover:bg-[var(--field)] hover:text-[var(--text)]">
+                  <span className="flex items-center gap-2"><Settings className="h-4 w-4" /> Settings</span>
+                  {settingsShowing ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
                 </button>
-              );
-            })}
+                {settingsShowing && (
+                  <div id="settings-items" className="mt-1 flex flex-col gap-1 pl-3">
+                    {underSettings.map((s) => (
+                      <SectionButton key={s.key} section={s} here={Boolean(current) && current.key === s.key} onGo={goToSection} />
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </nav>
         </aside>
         )}
