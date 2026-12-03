@@ -5,7 +5,7 @@ import React, { useState, useEffect, useRef, useCallback, useContext, createCont
 import { createPortal } from "react-dom";
 import {
   Lock, Plus, X, ChevronRight, Check, Trash2, Boxes, KeyRound, History,
-  Download, TriangleAlert, Search, Sun, Moon, ArrowLeft, RefreshCw,
+  Download, TriangleAlert, Search, Sun, Moon, ArrowLeft, RefreshCw, PanelLeft,
 } from "lucide-react";
 import { BOOT_TIMEOUT_MS } from "./config.js";
 import { sb, call, fetchStore, adminApi, emptyStore, accessOf, userFromRow, partyNames, withTimeout, humanise } from "./lib/db.js";
@@ -29,6 +29,9 @@ import {
 } from "./ui.jsx";
 
 const THEME_KEY = "das-superfoods-erp/theme";
+// Whether the sections are showing down the left (decisions/043). Remembered,
+// so the console opens the way it was left.
+const NAV_KEY = "das-superfoods-erp/sections-open";
 
 /* --------------------------------------------------------------- access */
 /* Every toolbar section is its own grant. An account sees a section only if
@@ -274,6 +277,21 @@ function App() {
   const loadNewBuild = () => { rememberTry(newBuild); window.location.reload(); };
   const setActive = (section) => navigate(section);
   const [theme, setTheme] = useState(() => { try { return window.localStorage.getItem(THEME_KEY) || "dark"; } catch (e) { return "dark"; } });
+  // The sections down the left: open unless they were folded away last time.
+  // On a narrow screen they start folded, where they would cover the page.
+  const [navOpen, setNavOpen] = useState(() => {
+    try {
+      const kept = window.localStorage.getItem(NAV_KEY);
+      if (kept !== null) return kept === "open";
+      return window.innerWidth >= 768;
+    } catch (e) { return true; }
+  });
+  useEffect(() => {
+    try { window.localStorage.setItem(NAV_KEY, navOpen ? "open" : "shut"); } catch (e) { /* not fatal */ }
+  }, [navOpen]);
+  // On a narrow screen the column lies over the page, so choosing a section closes it.
+  const narrow = () => { try { return window.innerWidth < 768; } catch (e) { return false; } };
+  const goToSection = (key) => { setActive(key); if (narrow()) setNavOpen(false); };
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [toast, setToast] = useState("");
@@ -425,11 +443,54 @@ function App() {
     <AppCtx.Provider value={ctx}>
       <a href="#main" className="skip-link">Skip to content</a>
       <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
+        {/* The sections, down the left (decisions/043). The arrow at the top
+            left folds them away and brings them back. */}
+        {navOpen && (
+        <aside id="sections" aria-label="Sections"
+          className="fixed inset-y-0 left-0 z-40 w-60 overflow-y-auto border-r border-[var(--line)] bg-[var(--panel)]">
+          <div className="px-3 py-5">
+            <div className="mb-5 px-2">
+              <p className="font-display text-xl font-semibold tracking-tight">Das Superfoods</p>
+              <p className="text-[11px] uppercase tracking-[0.2em] text-[var(--muted)]">Export console</p>
+            </div>
+            <nav className="flex flex-col gap-0.5">
+              {sections.map((s) => {
+                const here = Boolean(current) && current.key === s.key;
+                return (
+                  <button key={s.key} onClick={() => goToSection(s.key)}
+                    aria-current={here ? "page" : undefined}
+                    className={`rounded-lg border-l-2 px-3 py-2 text-left text-sm transition-colors ${
+                      here
+                        ? "border-[var(--accent)] bg-[var(--field)] font-medium text-[var(--text)]"
+                        : "border-transparent text-[var(--muted)] hover:bg-[var(--field)] hover:text-[var(--text)]"
+                    }`}>
+                    {s.label}
+                  </button>
+                );
+              })}
+            </nav>
+          </div>
+        </aside>
+        )}
+
+        {/* On a narrow screen the column lies over the page: a tap beside it closes it. */}
+        {navOpen && (
+          <button type="button" aria-label="Hide the sections" onClick={() => setNavOpen(false)}
+            className="fixed inset-0 z-30 bg-[var(--scrim)] md:hidden" />
+        )}
+
+        <div className={navOpen ? "md:pl-60" : ""}>
         <header className="border-b border-[var(--line)]">
-          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-6 gap-y-3 px-6 pt-5">
-            <div className="flex items-baseline gap-3 whitespace-nowrap">
-              <span className="font-display text-xl font-semibold tracking-tight">Das Superfoods</span>
-              <span className="text-[11px] uppercase tracking-[0.2em] text-[var(--muted)]">Export console</span>
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-6 gap-y-3 px-6 py-3">
+            <div className="flex items-center gap-3 whitespace-nowrap">
+              <button onClick={() => setNavOpen(!navOpen)} aria-expanded={navOpen} aria-controls="sections"
+                aria-label={navOpen ? "Hide the sections" : "Show the sections"}
+                title={navOpen ? "Hide the sections" : "Show the sections"}
+                className="rounded-lg border border-[var(--line)] p-2 text-[var(--muted)] hover:text-[var(--text)]">
+                <PanelLeft className="h-4 w-4" />
+              </button>
+              {!navOpen && <span className="font-display text-lg font-semibold tracking-tight">Das Superfoods</span>}
+              <span className="text-sm text-[var(--text)]">{current ? current.label : ""}</span>
             </div>
             <div className="flex items-center gap-2">
               <span aria-live="polite" className="text-xs text-[var(--muted)]">{loading ? "syncing…" : toast}</span>
@@ -451,19 +512,6 @@ function App() {
               <button onClick={signOut} className={btnGhost}>Sign out</button>
             </div>
           </div>
-          <nav aria-label="Sections" className="mx-auto flex max-w-7xl gap-7 overflow-x-auto whitespace-nowrap px-6">
-            {sections.map((s) => (
-              <button key={s.key} onClick={() => setActive(s.key)}
-                aria-current={current && current.key === s.key ? "page" : undefined}
-                className={`border-b-2 py-4 text-sm transition-colors ${
-                  current && current.key === s.key
-                    ? "border-[var(--accent)] font-medium text-[var(--text)]"
-                    : "border-transparent text-[var(--muted)] hover:text-[var(--text)]"
-                }`}>
-                {s.label}
-              </button>
-            ))}
-          </nav>
         </header>
 
         <main id="main" className="mx-auto max-w-7xl px-6 py-10">
@@ -493,7 +541,7 @@ function App() {
 
           {loadError ? <ErrorPanel message={loadError} onRetry={refresh} /> : (
             <React.Fragment>
-              {current && current.key === "overview" && <Overview onNavigate={setActive} />}
+              {current && current.key === "overview" && <Overview onNavigate={goToSection} />}
               {current && current.key === "parties" && <PartiesPage />}
               {current && current.key === "quotations" && <QuotationsPage />}
               {current && current.key === "proforma" && <ProformaPage />}
@@ -504,8 +552,9 @@ function App() {
             </React.Fragment>
           )}
         </main>
+        </div>
 
-        <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} onNavigate={setActive} sections={sections} />
+        <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} onNavigate={goToSection} sections={sections} />
         {passwordOpen && (
           <ChangePasswordDialog onClose={() => setPasswordOpen(false)}
             onChanged={() => { setPasswordOpen(false); setToast("Password changed"); setTimeout(() => setToast(""), 4000); }} />
