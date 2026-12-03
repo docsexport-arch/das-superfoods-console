@@ -44,8 +44,8 @@ const SECTIONS = [
   { key: "overview", label: "Overview", note: "the home page" },
   { key: "parties", label: "Parties", note: "buyer, consignee, product and pricing records" },
   { key: "quotations", label: "Quotations", note: "create, edit and print quotations" },
-  { key: "proforma", label: "Proforma", note: "raise proforma invoices" },
-  { key: "shipments", label: "Shipments", note: "invoice a shipment against a proforma" },
+  { key: "proforma", label: "Proforma invoice", note: "raise proforma invoices" },
+  { key: "shipments", label: "Invoice", note: "invoice a shipment against a proforma" },
   { key: "analytics", label: "Analytics", note: "reports (phase 2)" },
   { key: "company", label: "Company", note: "registered details and bank particulars" },
   { key: "users", label: "Users", note: "see accounts and the audit log — only an admin can change them" },
@@ -600,7 +600,7 @@ function Overview({ onNavigate }) {
         {can("parties") && <Stat label="Parties on file" value={store.parties.length} />}
         {can("quotations") && <Stat label="Quotations" value={store.quotations.length} />}
         {(can("proforma") || can("shipments")) && <Stat label="Open proforma" value={openPis.length} hint="awaiting a shipment" />}
-        {can("shipments") && <Stat label="Shipments invoiced" value={store.finalInvoices.length} />}
+        {can("shipments") && <Stat label="Invoices raised" value={store.finalInvoices.length} />}
       </div>
 
       {(can("proforma") || can("shipments")) && openPis.length > 0 && (
@@ -609,7 +609,7 @@ function Overview({ onNavigate }) {
             <p className="font-display text-lg">Awaiting shipment</p>
             {can("shipments") && (
               <button onClick={() => onNavigate("shipments")} className="flex items-center gap-1 text-sm text-[var(--accent)]">
-                Go to shipments <ChevronRight className="h-3.5 w-3.5" />
+                Go to invoices <ChevronRight className="h-3.5 w-3.5" />
               </button>
             )}
           </div>
@@ -2932,7 +2932,7 @@ function ShipmentsPage() {
 
   return (
     <div>
-      <PageHead title="Shipments" blurb="Raised after stuffing, against the quantity actually packed. One entry produces the tax invoice, the commercial invoice and the packing list." />
+      <PageHead title="Invoice" blurb="Raised after stuffing, against the quantity actually packed. One entry produces the tax invoice, the commercial invoice and the packing list." />
 
       {!pi && (
         <div className={card + " mb-6 p-5"}>
