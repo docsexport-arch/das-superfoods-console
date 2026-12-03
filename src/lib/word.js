@@ -3,6 +3,7 @@
 // carries the same words and the same figures, laid out the same way. Unlike
 // the PDF, every part of it can be edited in Word afterwards.
 import { quotationModel, quotationFileName, proformaModel, fileSafe } from "./documents.js";
+import { shipmentWordModel } from "./shipment-docs.js";
 
 // The print colours of tokens.css, as Word wants them.
 const INK = "111111";
@@ -143,21 +144,24 @@ function kit(docx) {
     para(run(m.signatory, { muted: true }), { right: true, before: px(44) }),
   ];
 
-  const document = (m, children) => new Document({
+  // Several pages in one file: a section each, which is what makes Word start
+  // a new page — the invoice's three documents (decisions/047).
+  const documentPages = (m, pages) => new Document({
     creator: wordText(m.companyName), title: wordText(`${m.title} ${m.docNo}`),
     styles: { default: { document: { run: { font: "Georgia", size: BODY, color: INK }, paragraph: { spacing: { line: 312 } } } } },
-    sections: [{
+    sections: pages.map((children) => ({
       properties: { page: {
         size: { width: PAGE.width, height: PAGE.height },
         margin: { top: PAGE.margin, right: PAGE.margin, bottom: PAGE.margin, left: PAGE.margin },
       } },
       children,
-    }],
+    })),
   });
+  const document = (m, children) => documentPages(m, [children]);
 
   const rule = (o = {}) => spacer({ before: o.before === undefined ? px(8) : o.before, after: px(14), border: { bottom: { style: BorderStyle.SINGLE, size: 12, color: INK, space: 1 } } });
 
-  return { run, para, spacer, heading, filled, sideBySide, boxes, rule, priceTable, signature, document };
+  return { run, para, spacer, heading, filled, sideBySide, boxes, rule, priceTable, signature, document, documentPages };
 }
 
 export function buildQuotationDocx(docx, m) {
@@ -248,8 +252,56 @@ export function buildProformaDocx(docx, m) {
   ]);
 }
 
+/* The invoice: the tax invoice, the commercial invoice and the packing list,
+   a page each, in the house style the quotation and the proforma are set in
+   (decisions/047). Every page is drawn from shipmentWordModel.             */
+export function buildShipmentDocx(docx, m) {
+  const { run, para, spacer, heading, filled, sideBySide, boxes, rule, priceTable, signature, documentPages } = kit(docx);
+  // A block of details: its heading, then its lines — a party's name in bold,
+  // the shipment's lines plain, as the printed page sets them.
+  const block = (b, i) => [
+    heading(b.label, i === 0 ? {} : { before: px(14) }),
+    ...filled(b.lines).map((line, j) => para(run(line, { bold: Boolean(b.nameFirst) && j === 0, muted: Boolean(b.nameFirst) && j > 0 }))),
+  ];
+  const page = (p) => [
+    sideBySide(
+      [
+        para(run(m.companyName, { bold: true, size: NAME })),
+        ...(m.companyAddress ? [para(run(m.companyAddress, { muted: true }), { before: px(2) })] : []),
+        ...(m.companyIds ? [para(run(m.companyIds, { muted: true }), { before: px(2) })] : []),
+      ],
+      [
+        para(run(p.title, { size: TITLE + 3 }), { right: true }),
+        ...p.details.map(([name, value], i) => para([run(`${name}  `, { muted: true }), run(value || "—", { bold: i === 0 })], { right: true, before: i === 0 ? px(6) : 0 })),
+      ],
+      LETTERHEAD, 0, { fill: ACCENT_FILL },
+    ),
+    rule({ before: 0 }),
+    // Who it is for on the left, the shipment itself on the right.
+    sideBySide(
+      p.left.flatMap(block),
+      p.right.flatMap(block),
+      HALF, px(20),
+    ),
+    // Two tables with nothing between them would be joined into one by Word.
+    spacer({ before: px(11), after: px(11) }),
+    priceTable(p.columns, p.lines, p.totals, { caps: false, fill: ACCENT_FILL, headRule: ACCENT_RULE }),
+    ...(p.words ? [para(run(p.words, { italics: true }), { before: px(8) })] : []),
+    ...(p.bank
+      // The bank details boxed on the left, the signature on the right, feet level.
+      ? [spacer({ before: px(11), after: px(11) }),
+        boxes([
+          [heading(p.bank.title), ...p.bank.rows.map(([name, value]) => para([run(`${name} `, { muted: true }), run(value)]))],
+          signature(m),
+        ], LETTERHEAD, { boxed: [true, false], bottom: true })]
+      : signature(m, { before: px(44) })),
+  ];
+  return documentPages(m, m.pages.map(page));
+}
+
 export const quotationWordName = (q) => `${quotationFileName(q)}.docx`;
 export const proformaWordName = (pi) => `Proforma-${fileSafe(pi.docNo)}.docx`;
+export const shipmentWordName = (s) => `Invoice-${fileSafe(s.docNo)}.docx`;
 
 // The library is large and only a Word download needs it, so it is loaded then.
 async function saveWord(name, build) {
@@ -269,3 +321,5 @@ export const downloadQuotationWord = (q, company) =>
   saveWord(quotationWordName(q), (docx) => buildQuotationDocx(docx, quotationModel(q, company)));
 export const downloadProformaWord = (pi, company) =>
   saveWord(proformaWordName(pi), (docx) => buildProformaDocx(docx, proformaModel(pi, company)));
+export const downloadShipmentWord = (s, pi, company) =>
+  saveWord(shipmentWordName(s), (docx) => buildShipmentDocx(docx, shipmentWordModel(s, pi, company)));

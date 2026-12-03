@@ -17,9 +17,10 @@ import { useNewBuild, shouldReloadNow, rememberTry, triedFor } from "./lib/updat
 import { exportRows, exportBook } from "./lib/excel.js";
 import {
   shipmentModel, shipmentCompany, shipmentHeader, shipmentCharges, taxInvoiceTotals, commercialInvoiceTotals, bankRows, shipmentSheets,
+  transportLines,
 } from "./lib/shipment-docs.js";
 import { proformaSheetRows, proformaLineAmount, proformaUnits, fileSafe, PROFORMA_SHEET_WIDTHS, quotationModel, quotationFileName, proformaModel } from "./lib/documents.js";
-import { downloadQuotationWord, downloadProformaWord } from "./lib/word.js";
+import { downloadQuotationWord, downloadProformaWord, downloadShipmentWord } from "./lib/word.js";
 import {
   pick, PARTY_KEYS, PARTY_PRODUCT_KEYS, QUOTATION_KEYS, PROFORMA_KEYS, SHIPMENT_KEYS, COMPANY_KEYS, DRAFT_KEYS,
 } from "./lib/payloads.js";
@@ -2718,12 +2719,6 @@ function DocBlock({ title, lines }) {
   );
 }
 
-const transportLines = (s, withSeals) => [
-  `Port of loading: ${s.portOfLoading || "—"}`, `Incoterm: ${s.incoterm || "—"}`,
-  `Container No: ${s.containerNo || "—"}`, `Vehicle No: ${s.vehicleNo || "—"}`,
-  ...(withSeals ? [`Customs seal: ${s.customSeal || "—"}`, `Line seal: ${s.lineSeal || "—"}`] : []),
-];
-
 function PriceTable({ m, totals }) {
   const under = [...shipmentCharges(m), ...totals];
   return (
@@ -2867,7 +2862,7 @@ function ShipmentsPage() {
   const noProforma = (fi) => `The proforma ${fi.piNo} this shipment was raised against could not be loaded, so this cannot be done here.`;
   const closeForm = () => { setFormPiId(null); setEditingId(null); };
   const openEdit = (fi) => {
-    setNotice(""); setDownloadId(null);
+    setNotice(""); setDownloadId(null); setConfirmId(null);
     if (!piOf(fi)) { setSaveError(noProforma(fi)); return; }
     setSaveError(""); setFormDraft(null); setEditingId(fi.id); setFormPiId(fi.piId);
     window.scrollTo(0, 0);
@@ -2887,15 +2882,36 @@ function ShipmentsPage() {
     return () => clearTimeout(t);
   }, [printing]);
 
-  // Download → Excel: the same three documents, one sheet each.
+  // Download → Word: the same three documents as the PDF, a page each, as a
+  // .docx that can be edited (decisions/047). Excel: one sheet each.
   const download = async (fi, kind) => {
     setDownloadId(null); setNotice("");
     const itsPi = piOf(fi);
     if (!itsPi) { setSaveError(noProforma(fi)); return; }
     setSaveError("");
     if (kind === "pdf") { setPrinting({ s: fi, pi: itsPi }); return; }
-    setSaveError(await attempt(() => exportBook(
-      `Shipment-${fileSafe(fi.docNo)}`, shipmentSheets(fi, itsPi, shipmentCompany(fi.company, store.company)))));
+    const company = shipmentCompany(fi.company, store.company);
+    setSaveError(await attempt(() => (kind === "word"
+      ? downloadShipmentWord(fi, itsPi, company)
+      : exportBook(`Shipment-${fileSafe(fi.docNo)}`, shipmentSheets(fi, itsPi, company)))));
+  };
+
+  // Delete (db/029): asked for twice — Delete, then Confirm — on the row
+  // itself. The invoice is retired and the proforma it was raised against is
+  // open again, so it can be invoiced afresh; the number is not handed out
+  // again. The row says both things before Confirm.
+  const [confirmId, setConfirmId] = useState(null);
+  const remove = async (fi) => {
+    setConfirmId(null);
+    const message = await attempt(async () => {
+      await call("delete_shipment", { p_id: fi.id });
+      await refresh();
+    });
+    setSaveError(message);
+    if (!message) {
+      setDetailId((at) => (at === fi.id ? null : at));
+      setNotice(`Invoice ${fi.docNo} was deleted. Proforma ${fi.piNo} is open again and can be invoiced afresh.`);
+    }
   };
   const detail = detailId ? store.finalInvoices.find((f) => f.id === detailId) : null;
   // At most one live shipment draft per proforma (db/012).
@@ -3034,8 +3050,21 @@ function ShipmentsPage() {
                   {downloadId === fi.id ? (
                     <span className="flex items-center justify-end gap-3">
                       <button onClick={() => download(fi, "pdf")} className="text-xs text-[var(--accent)]">PDF</button>
+                      <button onClick={() => download(fi, "word")} className="text-xs text-[var(--accent)]">Word</button>
                       <button onClick={() => download(fi, "excel")} className="text-xs text-[var(--accent)]">Excel</button>
                       <button onClick={() => setDownloadId(null)} aria-label="Close download options"><X className="h-3.5 w-3.5 text-[var(--muted)]" /></button>
+                    </span>
+                  ) : confirmId === fi.id ? (
+                    // Say what else changes before anything is deleted.
+                    <span className="flex flex-col items-end gap-1 whitespace-normal">
+                      <span className="max-w-xs text-xs text-[var(--status-danger)]">
+                        Delete {fi.docNo} with its tax invoice, commercial invoice and packing list?
+                        Proforma {fi.piNo} becomes open again. The invoice number is not given out again.
+                      </span>
+                      <span className="flex items-center gap-3">
+                        <button onClick={() => remove(fi)} className="text-xs text-[var(--status-danger)]">Confirm</button>
+                        <button onClick={() => setConfirmId(null)} className="text-xs text-[var(--muted)]">Cancel</button>
+                      </span>
                     </span>
                   ) : (
                     <span className="flex items-center justify-end gap-4">
@@ -3044,7 +3073,11 @@ function ShipmentsPage() {
                         {detailId === fi.id ? "Hide" : "View set"}
                       </button>
                       <button aria-label={`Edit ${fi.docNo}`} onClick={() => openEdit(fi)} className="text-xs text-[var(--accent)]">Edit</button>
-                      <button onClick={() => setDownloadId(fi.id)} aria-label={`Download ${fi.docNo}`}
+                      <button aria-label={`Delete ${fi.docNo}`} className="text-xs text-[var(--muted)] hover:text-[var(--status-danger)]"
+                        onClick={() => { setSaveError(""); setNotice(""); setDownloadId(null); setConfirmId(fi.id); }}>
+                        Delete
+                      </button>
+                      <button onClick={() => { setConfirmId(null); setDownloadId(fi.id); }} aria-label={`Download ${fi.docNo}`}
                         className="inline-flex items-center gap-1 text-xs text-[var(--accent)]">
                         <Download className="h-3 w-3" /> Download
                       </button>

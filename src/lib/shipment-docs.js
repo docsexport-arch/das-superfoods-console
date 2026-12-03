@@ -8,7 +8,7 @@
 // other, 2). Nothing is re-derived in rupees line by line: the tax invoice
 // shows the lines in the currency they were priced in, then the exchange rate,
 // then the stored rupee figures — which is exactly how they were worked out.
-import { fmtDate, toNumber, unitsFromBoxes, amountInWords } from "./format.js";
+import { fmtDate, fmtNum, toNumber, unitsFromBoxes, amountInWords } from "./format.js";
 
 const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
 const round3 = (n) => Math.round((n + Number.EPSILON) * 1000) / 1000;
@@ -161,3 +161,105 @@ export const shipmentSheets = (s, pi, company) => [
   { name: "Commercial invoice", rows: commercialInvoiceRows(s, pi, company), widths: SHIPMENT_PRICE_WIDTHS },
   { name: "Packing list", rows: packingListRows(s, pi, company), widths: SHIPMENT_PACKING_WIDTHS },
 ];
+
+/* ------------------------------------------------------- the Word download */
+// The shipment block as every one of the three documents prints it. The seals
+// are on the packing list alone.
+export const transportLines = (s, withSeals) => [
+  `Port of loading: ${s.portOfLoading || "—"}`, `Incoterm: ${s.incoterm || "—"}`,
+  `Container No: ${s.containerNo || "—"}`, `Vehicle No: ${s.vehicleNo || "—"}`,
+  ...(withSeals ? [`Customs seal: ${s.customSeal || "—"}`, `Line seal: ${s.lineSeal || "—"}`] : []),
+];
+
+/* The three documents as the Word download lays them out, one page each
+   (decisions/047) — drawn from the same shipmentModel() reading as the printed
+   pages and the workbook, and saying the same words, so the three cannot
+   disagree. Figures are formatted here because a Word file holds text.      */
+export function shipmentWordModel(s, pi, company = {}) {
+  const m = shipmentModel(s, pi);
+  const companyName = company.name || "Das Superfoods";
+  const text = (value) => (value === null || value === undefined ? "" : String(value));
+
+  // The price table, shared by the tax invoice and the commercial invoice:
+  // the same columns, the same lines, and the charges under them.
+  const priceColumns = [
+    { label: "#", width: 28 }, { label: "Product" }, { label: "HSN", width: 80 },
+    { label: "Boxes", width: 56, num: true }, { label: "Units", width: 56, num: true },
+    { label: `${m.intl ? "Rate" : "MRP"} / box (${m.currency})`, width: 96, num: true },
+    { label: `Amount (${m.currency})`, width: 104, num: true },
+  ];
+  const priceLines = m.lines.map((l) => [
+    text(l.no), l.name, l.hsn, text(l.boxes), text(l.units), fmtNum(l.price), fmtNum(l.amount),
+  ]);
+  // Total, then the charges and the totals of that document — the last row of
+  // all is its own bottom line, so it is the one set bold.
+  const priceTotals = (totals) => {
+    const under = [...shipmentCharges(m), ...totals];
+    return [
+      [{ text: "Total", span: 3, strong: true }, { text: text(m.packing.boxes), strong: true },
+        { text: text(m.packing.units), strong: true }, { text: "", bare: true }, { text: fmtNum(m.subtotal), strong: true }],
+      ...under.map(([label, value], i) => {
+        const last = i === under.length - 1;
+        return [{ text: label, span: 6, strong: last }, { text: fmtNum(value), strong: last }];
+      }),
+    ];
+  };
+  const shipmentBlock = (withSeals) => ({ label: "Shipment", lines: transportLines(s, withSeals) });
+  const party = (label, lines) => ({ label, lines, nameFirst: true });
+
+  return {
+    companyName,
+    companyAddress: company.address || "",
+    companyIds: [company.gstNo ? `GST ${company.gstNo}` : "", company.iecCode ? `IEC ${company.iecCode}` : ""].filter(Boolean).join(" · "),
+    // What Word calls the file inside itself; each page carries its own title.
+    title: "Invoice",
+    docNo: s.docNo || "",
+    signFor: companyName,
+    signatory: "Authorised signatory",
+    pages: [
+      {
+        title: "Tax invoice",
+        details: shipmentHeader(s, m.tax.no),
+        left: [party("Consignee", [m.tax.consignee || "—"])],
+        right: [shipmentBlock(false)],
+        columns: priceColumns, lines: priceLines, totals: priceTotals(taxInvoiceTotals(m)),
+        words: `Amount in words: ${amountInWords(m.tax.grandTotal, "INR")}`,
+        bank: null,
+      },
+      {
+        title: "Commercial invoice",
+        details: shipmentHeader(s, m.commercial.no),
+        left: [party("Buyer", [s.buyerName || "—", s.buyerAddress || ""]), party("Consignee", [m.commercial.consignee || "—"])],
+        right: [shipmentBlock(false)],
+        columns: priceColumns, lines: priceLines, totals: priceTotals(commercialInvoiceTotals(m)),
+        words: `Amount in words: ${amountInWords(m.commercial.total, m.commercial.currency)}`,
+        // The buyer pays against this one, so it carries the bank details.
+        bank: { title: "Bank details for transfer", rows: bankRows(company).map(([label, value]) => [`${label}:`, value || "—"]) },
+      },
+      {
+        title: "Packing list",
+        details: shipmentHeader(s, s.docNo),
+        left: [party("Consignee", [m.commercial.consignee || "—"])],
+        right: [shipmentBlock(true)],
+        columns: [
+          { label: "#", width: 28 }, { label: "Product" }, { label: "Batch", width: 80 },
+          { label: "MFG", width: 76 }, { label: "EXP", width: 76 },
+          { label: "Boxes", width: 52, num: true }, { label: "Units", width: 52, num: true },
+          { label: "Net kg", width: 72, num: true }, { label: "Gross kg", width: 72, num: true },
+        ],
+        lines: m.lines.map((l) => [
+          text(l.no), l.name, l.batchNo, l.mfgDate ? fmtDate(l.mfgDate) : "", l.expDate ? fmtDate(l.expDate) : "",
+          text(l.boxes), text(l.units), fmtNum(l.net, 3), fmtNum(l.gross, 3),
+        ]),
+        totals: [
+          [{ text: "Total", span: 5, strong: true }, { text: text(m.packing.boxes), strong: true }, { text: text(m.packing.units), strong: true },
+            { text: fmtNum(m.packing.net, 3), strong: true }, { text: fmtNum(m.packing.gross, 3), strong: true }],
+          [{ text: "Tonnes", span: 7 }, { text: fmtNum(m.packing.net / 1000, 3) }, { text: fmtNum(m.packing.gross / 1000, 3) }],
+        ],
+        // A packing list carries no money, so no amount in words and no bank.
+        words: "",
+        bank: null,
+      },
+    ],
+  };
+}
