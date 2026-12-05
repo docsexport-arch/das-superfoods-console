@@ -162,11 +162,22 @@ describe("the Excel workbook — one sheet per document", () => {
     expect(JSON.stringify([com, tax, pack])).not.toMatch(/final destination/i);
   });
 
-  it("the shipping bill and the exchange rate are on the export invoice alone", () => {
-    expect(tax).toContainEqual(["Exporter's Ref", "EXP/REF/22", "", "Shipping Bill No", "7701234"]);
-    expect(tax).toContainEqual(["Shipping Bill Date", "05/10/2026", "", "Exchange Rate (1 USD = ₹)", "83.25"]);
-    expect(JSON.stringify(com)).not.toMatch(/Shipping Bill|Exchange Rate/);
-    expect(JSON.stringify(pack)).not.toMatch(/Shipping Bill|Exchange Rate/);
+  it("the exchange rate is on the export invoice alone", () => {
+    expect(tax).toContainEqual(["Exchange Rate (1 USD = ₹)", "83.25", "", "", ""]);
+    expect(JSON.stringify(com)).not.toMatch(/Exchange Rate/);
+    expect(JSON.stringify(pack)).not.toMatch(/Exchange Rate/);
+  });
+
+  // The owner's answer of 2026-12-05 (decisions/052): an invoice does not
+  // carry the shipping bill or the exporter's reference. The fixture above
+  // still has all three stored on the shipment, so if a document ever picked
+  // one up again this would catch it.
+  it("shows the shipping bill and the exporter's reference on no document at all", () => {
+    const everything = JSON.stringify([com, tax, pack]);
+    expect(everything).not.toMatch(/shipping bill/i);
+    expect(everything).not.toMatch(/exporter'?s ref/i);
+    expect(everything).not.toContain("7701234");
+    expect(everything).not.toContain("EXP/REF/22");
   });
 
   it("the export invoice is the one that names us as the maker, and takes TO THE ORDER as its consignee", () => {
@@ -272,7 +283,7 @@ describe("the printed set — three pages", () => {
       "CIF US Dollars four thousand three hundred eighty four and eighty cents only",
       "We declare that this Invoice shows the actual price"]) expect(pages[0], x).toContain(x);
     for (const x of ["Manufacturer/Exporter", "Supply Meant for Export with Payment of Integrated Tax (IGST)",
-      "Shipping Bill No", "7701234", "Exchange Rate (1 USD = ₹)", "TO THE ORDER", "Rate (INR)", "₹ 1,479.35", "3,55,044.00",
+      "Exchange Rate (1 USD = ₹)", "TO THE ORDER", "Rate (INR)", "₹ 1,479.35", "3,55,044.00",
       "Taxable value (₹)", "IGST @ 5%", "18,251.70", "GRAND TOTAL (₹)", "3,83,285.70"]) expect(pages[1], x).toContain(x);
     for (const x of ["B-2291", "MFG 01/10/2026", "Best before 30/09/2027", "960", "326.400", "364.800",
       "TOTAL CARTONS: 240", "Please seal &amp; sign and return to us by Email/Fax."]) expect(pages[2], x).toContain(x);
@@ -303,8 +314,9 @@ describe("the shipments list and the edit form", () => {
     expect(html).toContain("Edit shipment DS-INV-2026-0007");
     expect(html).toContain("The number and date can be corrected here");
     for (const v of ["83.25", "MSKU7654321", "GJ01AB1234", "CS-1", "LS-2", "B-2291", "2027-09-30", "240", "120", "TO THE ORDER",
-      // and with the export documents' own fields (db/031)
-      "7701234", "2026-10-05", "Road", "Rajkot", "EXP/REF/22"]) {
+      // and how the goods reach the port (db/031); the shipping bill and the
+      // exporter's ref are not asked for at all (decisions/052)
+      "Road", "Rajkot"]) {
       expect(html, v).toMatch(new RegExp(`value="${v}"`));
     }
     expect(html).toMatch(/<option value="Crosschannel Logistics" selected="">/);
@@ -313,14 +325,23 @@ describe("the shipments list and the edit form", () => {
     expect(html).not.toContain("Save draft");
   });
 
-  it("asks for the export documents' own fields, with pre-carriage by road and IGST at 5%", () => {
+  it("asks how the goods reach the port, with pre-carriage by road and IGST at 5%", () => {
     const html = draw(<ShipmentForm pi={pi} onSave={async () => {}} onCancel={() => {}} error="" />);
-    for (const label of ["Shipping bill no.", "Shipping bill date", "Pre-carriage by", "Port of receipt",
-      "Exporter&#x27;s ref / other references", "IGST % (export invoice)"]) expect(html, label).toContain(label);
+    for (const label of ["Pre-carriage by", "Port of receipt", "IGST % (export invoice)"]) expect(html, label).toContain(label);
     expect(html).toMatch(/value="Road"/);
     expect(html).toMatch(/value="5"/);
-    for (const k of ["shippingBillNo", "shippingBillDate", "preCarriage", "portOfReceipt", "exporterRef"]) {
-      expect(SHIPMENT_KEYS, k).toContain(k);
+    for (const k of ["preCarriage", "portOfReceipt"]) expect(SHIPMENT_KEYS, k).toContain(k);
+  });
+
+  it("does not ask for the shipping bill or the exporter's reference (decisions/052)", () => {
+    const html = draw(<ShipmentForm pi={pi} onSave={async () => {}} onCancel={() => {}} error="" />);
+    for (const label of ["Shipping bill no.", "Shipping bill date", "Exporter&#x27;s ref"]) {
+      expect(html, label).not.toContain(label);
+    }
+    expect(html).not.toContain("7701234");
+    expect(html).not.toContain("EXP/REF/22");
+    for (const k of ["shippingBillNo", "shippingBillDate", "exporterRef"]) {
+      expect(SHIPMENT_KEYS, k).not.toContain(k);
     }
   });
 

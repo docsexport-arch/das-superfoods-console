@@ -90,13 +90,15 @@ export function shipmentModel(s, pi) {
 
 /* ------------------------------------------------- the blocks of a document */
 
-// The right-hand block: every number and date labelled. The shipping bill and
-// the exchange rate belong to the export invoice alone (spec 2).
+// The right-hand block: every number and date labelled. The exchange rate
+// belongs to the export invoice alone (spec 2).
+//
+// The shipping bill number and date and the exporter's reference are NOT here:
+// the owner's answer of 2026-12-05 is that an invoice does not carry them
+// (decisions/052). The shipment still has the columns, unused.
 export function shipmentHeader(s, invoiceNo, o = {}) {
   const rows = [["Invoice No", invoiceNo], ["Invoice Date", fmtDate(s.date)], ["P.I. No", s.piNo || ""], ["P.I. Date", fmtDate(s.piDate)]];
   if (s.orderNo) rows.push(["Buyer's Order No", s.orderNo], ["Order Date", fmtDate(s.orderDate)]);
-  if (s.exporterRef) rows.push(["Exporter's Ref", s.exporterRef]);
-  if (o.shippingBill && s.shippingBillNo) rows.push(["Shipping Bill No", s.shippingBillNo], ["Shipping Bill Date", fmtDate(s.shippingBillDate)]);
   if (o.exchangeRate) rows.push([`Exchange Rate (1 ${o.currency} = ₹)`, fmtNum(s.exchangeRate)]);
   return rows;
 }
@@ -266,7 +268,7 @@ export function shipmentDocModel(s, pi, company = {}) {
         title: "Export Invoice", subtitle: EXPORT_INVOICE_TITLE,
         // The export invoice names us as the maker as well as the shipper.
         exporterLabel: "Manufacturer/Exporter",
-        details: shipmentHeader(s, m.tax.no, { shippingBill: true, exchangeRate: m.converted, currency: m.currency }),
+        details: shipmentHeader(s, m.tax.no, { exchangeRate: m.converted, currency: m.currency }),
         left: [party("Buyer", [s.buyerName || "—", s.buyerAddress || ""]), party("Consignee", [m.tax.consignee || "—"])],
         right: [travel],
         ...moneyPage({

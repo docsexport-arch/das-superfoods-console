@@ -100,10 +100,12 @@ describe("what the invoice's Word file holds", () => {
       ["Invoice No", "DS-INV-2026-0007"], ["Invoice No", "DS-INV-2026-0007"], ["Invoice No", "DS-INV-2026-0007"],
     ]);
     for (const p of m.pages) expect(p.details).toContainEqual(["P.I. No", "PI/25-26/014"]);
-    // the shipping bill and the exchange rate belong to the export invoice
-    expect(m.pages[1].details).toContainEqual(["Shipping Bill No", "7701234"]);
+    // the exchange rate belongs to the export invoice
     expect(m.pages[1].details).toContainEqual(["Exchange Rate (1 USD = ₹)", "83.25"]);
-    expect(JSON.stringify([m.pages[0].details, m.pages[2].details])).not.toMatch(/Shipping Bill|Exchange Rate/);
+    expect(JSON.stringify([m.pages[0].details, m.pages[2].details])).not.toMatch(/Exchange Rate/);
+    // and the shipping bill is on none of them (decisions/052), though the
+    // fixture shipment still has one stored
+    expect(JSON.stringify(m.pages.map((p) => p.details))).not.toMatch(/Shipping Bill|Exporter'?s Ref/i);
   });
 
   it("the commercial invoice prices the lines in the proforma's currency and ends on the incoterm's grand total", () => {

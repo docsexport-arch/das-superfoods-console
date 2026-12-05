@@ -51,6 +51,10 @@ documents, three pages, each signature on its own page.
 
 ## The fields the export documents carry of their own (db/031)
 
+> **Superseded in part on 2026-12-05 by decisions/052:** the shipping bill
+> number and date and the exporter's reference are printed on nothing and are
+> no longer asked for. Pre-carriage and port of receipt stand as below.
+
 Typed on the invoice form, none of them changing a figure:
 
 - **Shipping bill no. and date** — printed on the export invoice alone.

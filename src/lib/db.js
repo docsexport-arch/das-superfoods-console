@@ -177,9 +177,10 @@ export const shipmentFromRow = (r) => ({
   customSeal: r.customs_seal, lineSeal: r.line_seal,
   portOfLoading: r.port_of_loading, incoterm: r.incoterm,
   // What the export documents carry of their own (db/031). Blank on a
-  // shipment invoiced before the columns existed.
-  shippingBillNo: r.shipping_bill_no || "", shippingBillDate: r.shipping_bill_date || "",
-  preCarriage: r.pre_carriage || "", portOfReceipt: r.port_of_receipt || "", exporterRef: r.exporter_ref || "",
+  // shipment invoiced before the columns existed. The shipping bill and the
+  // exporter's ref are not read: no document shows them (decisions/052), and
+  // the columns stay in the database untouched.
+  preCarriage: r.pre_carriage || "", portOfReceipt: r.port_of_receipt || "",
   gstPercent: num(r.gst_percent), roundOff: num(r.round_off), freight: num(r.freight),
   // The freight went inside the rates instead of beside them (db/033). False
   // on every shipment invoiced before that.

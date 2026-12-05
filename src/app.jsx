@@ -2488,8 +2488,7 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
   const saved = editing ? {
     exchangeRate: editing.exchangeRate, containerNo: editing.containerNo, vehicleNo: editing.vehicleNo,
     customSeal: editing.customSeal, lineSeal: editing.lineSeal, portOfLoading: editing.portOfLoading || "",
-    shippingBillNo: editing.shippingBillNo, shippingBillDate: editing.shippingBillDate,
-    preCarriage: editing.preCarriage, portOfReceipt: editing.portOfReceipt, exporterRef: editing.exporterRef,
+    preCarriage: editing.preCarriage, portOfReceipt: editing.portOfReceipt,
     docNo: editing.docNo, docDate: editing.date,
     incoterm: editing.incoterm, gstPercent: editing.gstPercent, freight: editing.freight,
     otherAdj: editing.otherAdj, otherReason: editing.otherReason, freightInRate: editing.freightInRate,
@@ -2505,13 +2504,11 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
   const [incoterm, setIncoterm] = useState(saved.incoterm || pi.shipmentTerm || "FOB");
   // IGST on the export invoice stands at 5% unless the desk changes it (spec 3.1).
   const [gstPercent, setGstPercent] = useState(saved.gstPercent ?? 5);
-  // What the export documents carry of their own (db/031). Goods reach the
-  // port by road unless it is said otherwise.
-  const [shippingBillNo, setShippingBillNo] = useState(saved.shippingBillNo || "");
-  const [shippingBillDate, setShippingBillDate] = useState(saved.shippingBillDate || "");
+  // How the goods reach the port (db/031) — by road unless it is said
+  // otherwise. The shipping bill and the exporter's ref are not asked for:
+  // an invoice does not carry them (decisions/052).
   const [preCarriage, setPreCarriage] = useState(saved.preCarriage || "Road");
   const [portOfReceipt, setPortOfReceipt] = useState(saved.portOfReceipt || "");
-  const [exporterRef, setExporterRef] = useState(saved.exporterRef || "");
   // The number and the date are typed by the desk (db/030). One number goes
   // on all three documents. Left empty, the old automatic series gives one.
   const [docNo, setDocNo] = useState(saved.docNo || "");
@@ -2574,7 +2571,7 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
     piId: pi.id, docNo, docDate, items, freight, freightInRate, otherAdj, otherReason, gstPercent, exchangeRate,
     commercialCurrency, commercialConsignee, taxConsignee,
     containerNo, vehicleNo, customSeal, lineSeal, portOfLoading, incoterm,
-    shippingBillNo, shippingBillDate, preCarriage, portOfReceipt, exporterRef,
+    preCarriage, portOfReceipt,
   });
 
   const submit = async () => {
@@ -2632,22 +2629,13 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
         <Field label="Destination"><input className={input} value={pi.destinationPort || ""} disabled /></Field>
       </div>
 
-      <p className="mb-3 text-sm font-medium">Export document details
-        <span className="font-normal text-[var(--muted)]"> — the shipping bill prints on the export invoice; the rest print on all three</span>
+      <p className="mb-3 text-sm font-medium">How the goods reach the port
+        <span className="font-normal text-[var(--muted)]"> — printed on all three documents</span>
       </p>
       <div className="mb-6 grid gap-4 md:grid-cols-4">
-        <Field label="Shipping bill no." hint="Given by customs; left empty it is not printed">
-          <input className={input} value={shippingBillNo} onChange={(e) => setShippingBillNo(e.target.value)} />
-        </Field>
-        <Field label="Shipping bill date">
-          <input type="date" className={input} value={shippingBillDate} onChange={(e) => setShippingBillDate(e.target.value)} />
-        </Field>
         <Field label="Pre-carriage by"><input className={input} value={preCarriage} onChange={(e) => setPreCarriage(e.target.value)} /></Field>
         <Field label="Port of receipt" hint="The customs port the container is taken at">
           <input className={input} value={portOfReceipt} onChange={(e) => setPortOfReceipt(e.target.value)} />
-        </Field>
-        <Field label="Exporter's ref / other references" className="md:col-span-2">
-          <input className={input} value={exporterRef} onChange={(e) => setExporterRef(e.target.value)} />
         </Field>
       </div>
 

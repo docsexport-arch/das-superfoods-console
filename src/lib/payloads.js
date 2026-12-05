@@ -33,8 +33,11 @@ export const SHIPMENT_KEYS = [
   "id", "expectedUpdatedAt", "piId", "docNo", "docDate", "items", "freight", "otherAdj", "otherReason", "gstPercent",
   "exchangeRate", "commercialCurrency", "commercialConsignee", "taxConsignee",
   "containerNo", "vehicleNo", "customSeal", "lineSeal", "portOfLoading", "incoterm",
-  // What the export documents carry of their own (db/031).
-  "shippingBillNo", "shippingBillDate", "preCarriage", "portOfReceipt", "exporterRef",
+  // What the export documents carry of their own (db/031). The shipping bill
+  // and the exporter's ref were dropped on 2026-12-05 (decisions/052): an
+  // invoice does not carry them, so the console no longer sends them and
+  // save_shipment leaves those columns empty.
+  "preCarriage", "portOfReceipt",
   // Freight folded into the rate (db/033). The amount itself is "freight",
   // above; which lines carry it, and any rate typed by hand, ride on the items.
   "freightInRate",

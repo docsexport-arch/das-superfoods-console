@@ -33,6 +33,11 @@ a green build.
       copying it in db/016, so nothing names the column any more). IFSC is
       already gone from every screen and document
       (decisions/011); the column is kept only because the live client reads it.
+- [ ] Then drop `shipments.shipping_bill_no`, `shipping_bill_date` and
+      `exporter_ref`: the owner's answer of 2026-12-05 is that an invoice
+      carries none of them (decisions/052), so the console neither shows nor
+      sends them and the columns stand empty. Take the three keys out of
+      `save_shipment` with them.
 - [ ] Then decide what to do with `parties.port_of_loading` / `destination_port`:
       ports are typed on the proforma now (decisions/014) and the party form no
       longer shows them. Drop the columns once no proforma should be pre-filled
