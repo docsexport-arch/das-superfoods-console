@@ -199,3 +199,41 @@ starts, so nothing is half-done:
 Steps 1–3 are roughly the same size as the work done so far this week. Step 5
 is the biggest single piece. Step 6 is the one that can be cut back if the
 current form turns out to be good enough once the rest is in.
+
+---
+
+## 5. The owner's answers (Questions.docx, 2026-12-05) — and what they change
+
+| Question | Answer | Effect |
+|---|---|---|
+| Which blocks of the GST tax invoice to drop | The **buyer / ship-to rows** (State code, GSTIN, FSSAI, PAN, Mobile) and the **whole e-invoice band** (IRN, Acknowledgement no./date, E-Way Bill no./date/valid upto, Transporter, LR no./date). "Rest all details are okay." | No state-code, GSTIN, FSSAI or PAN fields on parties. No e-invoice block. The **company header keeps** GSTIN, PAN, CIN, FSSAI, UDYAM, e-mail and mobile — a tax invoice is not valid without the supplier's GSTIN, and they are on the owner's own invoice |
+| Starting numbers | "I will put number manually right now … series of document number handled by me … all three document have same documents number going, which I provide at the time of invoice creation" | **Section 8 is dropped for now.** No FY counters, no settings screen. The number is typed; one number on all three export documents (decisions/048, db/030) |
+| Round off / other charge | "There is no need to round off the all data, but all value and number must in 2 digit" | Round off gone everywhere. Money at 2 decimals, weights still 3. **"Other charge / deduction" was not mentioned and is kept** — it is normally 0 and prints nothing |
+| Logo and stamp files | "Right now no need to add sign and logo file" | No file storage. One less moving part |
+| Buyer state codes, GSTIN, FSSAI, PAN | "As I mentioned in first point remove it" | Nothing to type into parties |
+| Automatic quotation / PI numbers | "we will add system in future, right now all details I fill manually" | Quotation and PI numbers stay typed, as they already are |
+
+Also settled by the answer: **private label produces the Tax Invoice alone** —
+no commercial invoice, no packing list — and international vs private label is
+decided by the party's type, which is already how the data is shaped.
+
+## 6. The order of building, as it now stands
+
+1. ~~**Typed invoice number and date, one number on all three documents, no
+   round off.**~~ **Done — db/030, decisions/048, live 2026-12-05.**
+2. **Export document fields and wording**: "Supply Meant for Export with
+   Payment of Integrated Tax (IGST)" and the Manufacturer/Exporter label;
+   IGST 5% by default; the INR rate column; shipping bill no./date,
+   pre-carriage (Road), port of receipt, exporter's ref; TOTAL ___ Carton,
+   the NET/GROSS second description line, the Marks & Nos. cell. The three
+   printed pages come into the house style at the same time.
+3. **Company Profile**: PAN, CIN, FSSAI, UDYAM, tel, e-mail, mobile (text
+   only — no images).
+4. **Freight folded into the rate** (spec section 5), with the preview panel
+   and the spec's worked examples as tests.
+5. **Private-label Tax Invoice** — one document, the layout of the owner's own
+   invoice minus the blocks listed above, per-unit pricing, the HSN summary.
+   Because the state code is gone, **CGST+SGST or IGST is chosen on the form**
+   rather than worked out from the buyer's state.
+6. **The ERP-style entry screen** (tabs, grid, sticky totals, live preview,
+   duplicate, combined PDF) — last, and the one that can be cut back.

@@ -5,13 +5,14 @@
 //
 //   · Line amounts, freight and other charges are in the proforma's currency.
 //   · The tax invoice is always INR: a USD proforma converts at the exchange
-//     rate entered for the shipment. GST and round-off apply to the INR figure.
+//     rate entered for the shipment. GST applies to the INR figure. There is
+//     no round off anywhere (db/030): every figure stands at 2 decimals.
 //   · The commercial invoice is in the currency chosen for the shipment.
 import { toNumber } from "./format.js";
 
 const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
 
-export function shipmentTotals({ items, type, currency, exchangeRate, gstPercent, roundOff, freight, otherAdj, commercialCurrency }) {
+export function shipmentTotals({ items, type, currency, exchangeRate, gstPercent, freight, otherAdj, commercialCurrency }) {
   const international = type === "international";
   let boxes = 0, packs = 0, net = 0, gross = 0, base = 0;
   for (const it of items || []) {
@@ -32,7 +33,7 @@ export function shipmentTotals({ items, type, currency, exchangeRate, gstPercent
   return {
     boxes, packs, net, gross,
     docTotal, inrTotal, gst,
-    grandTotal: round2(inrTotal + gst + toNumber(roundOff)),
+    grandTotal: round2(inrTotal + gst),
     commercialTotal, commercialCurrency: comCurrency,
     needsExchangeRate: currency !== "INR" && !(rate > 0),
   };

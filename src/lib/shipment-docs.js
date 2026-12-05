@@ -77,7 +77,7 @@ export function taxInvoiceTotals(m) {
   const rows = [];
   if (m.converted) rows.push([`Exchange rate (INR per ${m.currency})`, m.exchangeRate]);
   rows.push(["Taxable value (INR)", m.tax.total], [`GST @ ${m.tax.gstPercent}%`, m.tax.gst]);
-  if (m.tax.roundOff) rows.push(["Round off", m.tax.roundOff]);
+  // No round-off row (db/030): every figure stands as it is, to 2 decimals.
   rows.push(["Grand total (INR)", m.tax.grandTotal]);
   return rows;
 }

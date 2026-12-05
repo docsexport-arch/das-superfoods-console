@@ -29,7 +29,8 @@ export const PROFORMA_KEYS = [
   "buyerOrderDate", "additionalDetails", "taxRate", "items", "docDate",
 ];
 export const SHIPMENT_KEYS = [
-  "id", "expectedUpdatedAt", "piId", "items", "freight", "otherAdj", "otherReason", "gstPercent", "roundOff",
+  // docNo and docDate are typed by the desk (db/030); roundOff is gone.
+  "id", "expectedUpdatedAt", "piId", "docNo", "docDate", "items", "freight", "otherAdj", "otherReason", "gstPercent",
   "exchangeRate", "commercialCurrency", "commercialConsignee", "taxConsignee",
   "containerNo", "vehicleNo", "customSeal", "lineSeal", "portOfLoading", "incoterm",
 ];

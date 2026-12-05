@@ -22,7 +22,10 @@ import { SHIPMENT_KEYS, RPC_CONTRACT, pick } from "../src/lib/payloads.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const sql016 = readFileSync(join(ROOT, "db", "016_edit_shipment.sql"), "utf8").replace(/\r\n/g, "\n");
-const fn = (name) => new RegExp("create or replace function public\\." + name + "\\([\\s\\S]*?\\n\\$\\$;").exec(sql016)[0];
+// save_shipment was rewritten by db/030, so its newest definition is the live
+// one; create_shipment and raise_from_draft still stand as db/016 wrote them.
+const sql030 = readFileSync(join(ROOT, "db", "030_typed_invoice_number_and_no_round_off.sql"), "utf8").replace(/\r\n/g, "\n");
+const fn = (name, from = sql016) => new RegExp("create or replace function public\\." + name + "\\([\\s\\S]*?\\n\\$\\$;").exec(from)[0];
 const appSource = readFileSync(join(ROOT, "src", "app.jsx"), "utf8");
 
 const line = (over = {}) => ({ id: "l1", name: "Peanut Butter Creamy 340g", hsn: "20081100", boxQty: 240, rate: 17.77, mrp: 0, netWt: 1.36, grossWt: 1.52, packsPerBox: 4,
@@ -236,7 +239,7 @@ describe("the shipments list and the edit form", () => {
   it("the edit form opens with the shipment as it stands, and saves rather than generates", () => {
     const html = draw(<ShipmentForm pi={pi} editing={s} onSave={async () => {}} onCancel={() => {}} error="" />);
     expect(html).toContain("Edit shipment DS-INV-2026-0007");
-    expect(html).toContain("The invoice numbers and date do not change");
+    expect(html).toContain("The number and date can be corrected here");
     for (const v of ["83.25", "MSKU7654321", "GJ01AB1234", "CS-1", "LS-2", "B-2291", "2027-09-30", "240", "120", "TO THE ORDER"]) {
       expect(html, v).toMatch(new RegExp(`value="${v}"`));
     }
@@ -264,7 +267,7 @@ describe("the shipments list and the edit form", () => {
 });
 
 describe("what the database does with an edit", () => {
-  const body = fn("save_shipment");
+  const body = fn("save_shipment", sql030);
   const update = /update public\.shipments set([\s\S]*?)returning \* into v_row;/.exec(body)[1];
 
   it("only from the version that was opened, with the row locked", () => {
@@ -273,8 +276,14 @@ describe("what the database does with an edit", () => {
     expect(body).toContain("has_access('shipments')");
   });
 
-  it("does not move the invoice numbers, the date, the proforma, the buyer, the author or the company block", () => {
-    expect(update).not.toMatch(/\b(doc_no|tax_doc_no|commercial_doc_no|doc_date|proforma_id|proforma_no|proforma_date|buyer_name|buyer_address|order_no|order_date|company_snapshot|created_by|created_at)\s*=/);
+  it("does not move the proforma, the buyer, the author or the company block", () => {
+    expect(update).not.toMatch(/\b(proforma_id|proforma_no|proforma_date|buyer_name|buyer_address|order_no|order_date|company_snapshot|created_by|created_at)\s*=/);
+    // The number and the date are typed by hand (db/030), so an edit may
+    // correct them — but only when one is typed; otherwise they stand.
+    for (const column of ["doc_no", "tax_doc_no", "commercial_doc_no"]) {
+      expect(update).toMatch(new RegExp(`\\b${column}\\s*=\\s*case when v_no_in <> '' then v_no_in else ${column} end`));
+    }
+    expect(update).toContain("doc_date  = coalesce(v_date, doc_date)");
     expect(body).toContain("'Shipment edited', 'shipment', v_row.id::text");
     expect(body).toContain("to_jsonb(v_old), to_jsonb(v_row)");
   });
@@ -289,7 +298,8 @@ describe("what the database does with an edit", () => {
     expect(body.indexOf("return jsonb_build_object('id', v_row.id, 'doc_no', v_row.doc_no);")).toBeLessThan(body.indexOf("v_no := public._alloc_doc_no('final');"));
     const defined = readdirSync(join(ROOT, "db")).filter((f) => f.endsWith(".sql"))
       .filter((f) => /^create or replace function public\.save_shipment\(/m.test(readFileSync(join(ROOT, "db", f), "utf8")));
-    expect(defined).toEqual(["016_edit_shipment.sql"]);
+    // db/030 rewrote it; the last file in the ledger is the one that is live.
+    expect(defined).toEqual(["016_edit_shipment.sql", "030_typed_invoice_number_and_no_round_off.sql"]);
   });
 
   it("the company block on a new shipment has account name and branch, and no IFSC", () => {

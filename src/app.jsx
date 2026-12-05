@@ -2489,7 +2489,8 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
   const saved = editing ? {
     exchangeRate: editing.exchangeRate, containerNo: editing.containerNo, vehicleNo: editing.vehicleNo,
     customSeal: editing.customSeal, lineSeal: editing.lineSeal, portOfLoading: editing.portOfLoading || "",
-    incoterm: editing.incoterm, gstPercent: editing.gstPercent, roundOff: editing.roundOff, freight: editing.freight,
+    docNo: editing.docNo, docDate: editing.date,
+    incoterm: editing.incoterm, gstPercent: editing.gstPercent, freight: editing.freight,
     otherAdj: editing.otherAdj, otherReason: editing.otherReason,
     taxConsignee: editing.taxInvoice.consignee, commercialCurrency: editing.commercialInvoice.currency,
     commercialConsignee: editing.commercialInvoice.consignee, items: editing.items,
@@ -2502,7 +2503,10 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
   const [portOfLoading, setPortOfLoading] = useState(saved.portOfLoading ?? (pi.portOfLoading || ""));
   const [incoterm, setIncoterm] = useState(saved.incoterm || pi.shipmentTerm || "FOB");
   const [gstPercent, setGstPercent] = useState(saved.gstPercent ?? 0);
-  const [roundOff, setRoundOff] = useState(saved.roundOff ?? 0);
+  // The number and the date are typed by the desk (db/030). One number goes
+  // on all three documents. Left empty, the old automatic series gives one.
+  const [docNo, setDocNo] = useState(saved.docNo || "");
+  const [docDate, setDocDate] = useState(saved.docDate || todayIST());
   const [freight, setFreight] = useState(saved.freight ?? 0);
   const [otherAdj, setOtherAdj] = useState(saved.otherAdj ?? 0);
   const [otherReason, setOtherReason] = useState(saved.otherReason || "");
@@ -2518,7 +2522,7 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
 
   // A preview of what the server will compute — the saved figures are the server's.
   const t = shipmentTotals({
-    items, type: pi.type, currency: pi.currency, exchangeRate, gstPercent, roundOff, freight, otherAdj, commercialCurrency,
+    items, type: pi.type, currency: pi.currency, exchangeRate, gstPercent, freight, otherAdj, commercialCurrency,
   });
   const missingWeights = items.some((i) => !toNumber(i.netWt) || !toNumber(i.grossWt));
 
@@ -2527,7 +2531,7 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
     // An id makes it an edit; the version it was opened from guards against
     // overwriting a colleague's change.
     id: editing ? editing.id : undefined, expectedUpdatedAt: editing ? editing.updatedAt : undefined,
-    piId: pi.id, items, freight, otherAdj, otherReason, gstPercent, roundOff, exchangeRate,
+    piId: pi.id, docNo, docDate, items, freight, otherAdj, otherReason, gstPercent, exchangeRate,
     commercialCurrency, commercialConsignee, taxConsignee,
     containerNo, vehicleNo, customSeal, lineSeal, portOfLoading, incoterm,
   });
@@ -2549,13 +2553,23 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
       <div className="mb-5 flex items-start justify-between">
         <div>
           <p className="font-display text-lg">{editing ? `Edit shipment ${editing.docNo}` : `${draft ? "Draft shipment" : "Shipment"} against ${pi.docNo}`}</p>
-          {editing && <p className="mt-1 text-xs text-[var(--muted)]">Invoiced {fmtDate(editing.date)} against {pi.docNo}. The invoice numbers and date do not change; every total is worked out again, and the change is recorded in the audit log.</p>}
+          {editing && <p className="mt-1 text-xs text-[var(--muted)]">Invoiced {fmtDate(editing.date)} against {pi.docNo}. The number and date can be corrected here; every total is worked out again, and the change is recorded in the audit log.</p>}
           {draft && <p className="mt-1 text-xs text-[var(--muted)]">Continuing the draft saved by {draft.savedBy || "—"} · {fmtWhen(draft.updatedAt)}</p>}
           <p className="mt-1 text-xs text-[var(--muted)]">
             {pi.buyerName} · order {pi.buyerOrderNo || "—"} of {fmtDate(pi.buyerOrderDate)} · one pass produces the tax invoice, commercial invoice and packing list.
           </p>
         </div>
         <button onClick={onCancel} aria-label="Close"><X className="h-4 w-4 text-[var(--muted)]" /></button>
+      </div>
+
+      <p className="mb-3 text-sm font-medium">Invoice number &amp; date
+        <span className="font-normal text-[var(--muted)]"> — one number goes on the commercial invoice, the export invoice and the packing list</span>
+      </p>
+      <div className="mb-6 grid gap-4 md:grid-cols-4">
+        <Field label="Invoice no." hint="Your own series, up to 16 characters. Left empty, the console gives one.">
+          <input className={input} value={docNo} onChange={(e) => setDocNo(e.target.value)} placeholder="SF2627EXP70040" />
+        </Field>
+        <Field label="Invoice date"><input type="date" className={input} value={docDate} onChange={(e) => setDocDate(e.target.value)} /></Field>
       </div>
 
       <p className="mb-3 text-sm font-medium">Marks &amp; numbers</p>
@@ -2611,10 +2625,9 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
         </p>
       )}
 
-      <p className="mb-3 mt-6 text-sm font-medium">Adjustments <span className="font-normal text-[var(--muted)]">— in {pi.currency}, except GST and round-off which apply to the INR tax invoice</span></p>
+      <p className="mb-3 mt-6 text-sm font-medium">Adjustments <span className="font-normal text-[var(--muted)]">— in {pi.currency}, except GST which applies to the INR export invoice</span></p>
       <div className="mb-6 grid gap-4 md:grid-cols-4">
         <Field label="GST % (tax invoice)"><input type="number" className={input} value={gstPercent} onChange={(e) => setGstPercent(e.target.value)} /></Field>
-        <Field label="Round off (₹)"><input type="number" step="0.01" className={input} value={roundOff} onChange={(e) => setRoundOff(e.target.value)} /></Field>
         <Field label={`Freight (${pi.currency})`} hint={incoterm === "FOB" ? "Add when Das Superfoods books the vessel" : "Already inside " + incoterm}>
           <input type="number" step="0.01" className={input} value={freight} onChange={(e) => setFreight(e.target.value)} />
         </Field>
