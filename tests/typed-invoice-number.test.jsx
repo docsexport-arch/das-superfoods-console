@@ -140,7 +140,7 @@ describe("no round off anywhere (db/030)", () => {
   it("no document prints a round-off row", () => {
     const m = shipmentModel(s, pi);
     expect(taxInvoiceTotals(m).map((r) => r[0])).toEqual([
-      "Taxable value (₹)", "IGST @ 5%", "GRAND TOTAL (₹)",
+      "Taxable value (₹)", "IGST @ 5%", "GRAND TOTAL (₹)", "Exchange Rate (1 USD = ₹)",
     ]);
     expect(JSON.stringify(taxInvoiceRows(s, pi, company))).not.toMatch(/round off/i);
     expect(renderToString(<ShipmentDocuments s={s} pi={pi} company={company} />)).not.toMatch(/Round off/i);

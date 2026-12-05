@@ -96,13 +96,13 @@ describe("what the invoice's Word file holds", () => {
   });
 
   it("every page carries the one invoice number, and the proforma it was raised against", () => {
+    // one number on all three; the packing list calls it its own (decisions/053)
     expect(m.pages.map((p) => p.details[0])).toEqual([
-      ["Invoice No", "DS-INV-2026-0007"], ["Invoice No", "DS-INV-2026-0007"], ["Invoice No", "DS-INV-2026-0007"],
+      ["Invoice No", "DS-INV-2026-0007"], ["Invoice No", "DS-INV-2026-0007"], ["Packing List No", "DS-INV-2026-0007"],
     ]);
     for (const p of m.pages) expect(p.details).toContainEqual(["P.I. No", "PI/25-26/014"]);
-    // the exchange rate belongs to the export invoice
-    expect(m.pages[1].details).toContainEqual(["Exchange Rate (1 USD = ₹)", "83.25"]);
-    expect(JSON.stringify([m.pages[0].details, m.pages[2].details])).not.toMatch(/Exchange Rate/);
+    // the exchange rate is not in the heading of any of them
+    expect(JSON.stringify(m.pages.map((p) => p.details))).not.toMatch(/Exchange Rate/);
     // and the shipping bill is on none of them (decisions/052), though the
     // fixture shipment still has one stored
     expect(JSON.stringify(m.pages.map((p) => p.details))).not.toMatch(/Shipping Bill|Exporter'?s Ref/i);
@@ -122,8 +122,9 @@ describe("what the invoice's Word file holds", () => {
     const tax = m.pages[1];
     expect(tax.columns.at(-2).label).toBe("Rate (INR) / Per Carton");
     expect(tax.lines[0].slice(6)).toEqual(["₹ 1,479.35", "3,55,044.00"]);
-    expect(tax.totals.map((r) => r[0].text)).toEqual(["Total Amount", "Freight (₹)", "Taxable value (₹)", "IGST @ 5%", "GRAND TOTAL (₹)"]);
-    expect(tax.totals.at(-1).every((c) => c.strong)).toBe(true);
+    expect(tax.totals.map((r) => r[0].text)).toEqual(["Total Amount", "Freight (₹)", "Taxable value (₹)", "IGST @ 5%",
+      "GRAND TOTAL (₹)", "Exchange Rate (1 USD = ₹)"]);
+    expect(tax.totals.at(-2).every((c) => c.strong)).toBe(true);
     expect(tax.words).toBe("Amount in words: Rupees three lakh eighty three thousand two hundred eighty five and seventy paise only");
     expect(JSON.stringify(tax)).not.toMatch(/round off/i);
   });

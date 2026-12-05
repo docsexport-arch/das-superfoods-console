@@ -1,5 +1,11 @@
 # 050 — The exporter block's PAN comes out of the GSTIN; no UDYAM, no FSSAI
 
+> **Superseded on 2026-12-05 by decisions/053:** the owner's screenshot of
+> the heading they want has no PAN line at all (their I.E. Code is the PAN),
+> so none is printed and `panFromGst` is gone. What stands below is why no
+> new boxes were added to the Company page, and why UDYAM, FSSAI and CIN
+> appear nowhere — that part is unchanged.
+
 **Decided:** 2026-12-05, by the owner, on step 3 of `INVOICE_MODULE_PLAN.md`.
 
 The spec (`Invoice_System_Prompt (v3).md`, section 1) lists the exporter block as

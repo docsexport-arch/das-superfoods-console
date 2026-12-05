@@ -16,7 +16,7 @@ import { renderToString } from "react-dom/server";
 import { AppCtx, ShipmentsPage, ShipmentForm, ShipmentDocuments } from "../src/app.jsx";
 import { emptyStore, shipmentFromRow } from "../src/lib/db.js";
 import {
-  shipmentModel, shipmentCompany, shipmentDocModel, panFromGst, taxInvoiceRows, commercialInvoiceRows, packingListRows, shipmentSheets,
+  shipmentModel, shipmentCompany, shipmentDocModel, taxInvoiceRows, commercialInvoiceRows, packingListRows, shipmentSheets,
   SHIPMENT_PRICE_WIDTHS, SHIPMENT_PACKING_WIDTHS,
 } from "../src/lib/shipment-docs.js";
 import { defangRows } from "../src/lib/excel.js";
@@ -147,8 +147,8 @@ describe("the Excel workbook — one sheet per document", () => {
   });
 
   it("every sheet carries the one invoice number, and every number and date is labelled", () => {
-    for (const sheet of [com, tax, pack]) {
-      expect(sheet).toContainEqual(["Invoice No", "DS-INV-2026-0007", "", "Invoice Date", "06/10/2026"]);
+    for (const [sheet, what] of [[com, "Invoice"], [tax, "Invoice"], [pack, "Packing List"]]) {
+      expect(sheet).toContainEqual([`${what} No`, "DS-INV-2026-0007", "", `${what} Date`, "06/10/2026"]);
       expect(sheet).toContainEqual(["P.I. No", "PI/25-26/014", "", "P.I. Date", "03/10/2026"]);
       expect(sheet).toContainEqual(["Buyer's Order No", "PO-77", "", "Order Date", "01/10/2026"]);
       // how the goods travel, said the same way on all three (spec 2)
@@ -162,8 +162,10 @@ describe("the Excel workbook — one sheet per document", () => {
     expect(JSON.stringify([com, tax, pack])).not.toMatch(/final destination/i);
   });
 
-  it("the exchange rate is on the export invoice alone", () => {
-    expect(tax).toContainEqual(["Exchange Rate (1 USD = ₹)", "83.25", "", "", ""]);
+  it("the exchange rate is on the export invoice alone, under its totals and not in its heading", () => {
+    const row = tax.findIndex((r) => r[0] === "Exchange Rate (1 USD = ₹)");
+    expect(row).toBeGreaterThan(tax.findIndex((r) => r[0] === "GRAND TOTAL (₹)"));
+    expect(tax[row]).toContain("83.25");
     expect(JSON.stringify(com)).not.toMatch(/Exchange Rate/);
     expect(JSON.stringify(pack)).not.toMatch(/Exchange Rate/);
   });
@@ -427,36 +429,87 @@ describe("what the database does with an edit", () => {
   });
 });
 
-// The exporter block's PAN (decisions/050). The owner's answer to the spec: the
-// company details already carry what a document shows, so the PAN is taken from
-// the GSTIN it already holds — and UDYAM and FSSAI are printed nowhere.
-describe("the PAN in the exporter block", () => {
-  const ids = () => shipmentDocModel(s, pi, company).companyIds;
+// The heading of the three international documents (decisions/053), against
+// the owner's own two screenshots: the letterhead, the title, and six numbers.
+// Class prevented: anything at all creeping back into the heading — a PAN, a
+// shipping bill, an exchange rate, a licence number.
+describe("the heading of a document", () => {
+  const m = () => shipmentDocModel(s, pi, company);
 
-  it("is the middle ten characters of the GSTIN, so it is never typed twice", () => {
-    expect(panFromGst("24AAAAA0000A1Z5")).toBe("AAAAA0000A");
-    expect(panFromGst(" 24aaaaa0000a1z5 ")).toBe("AAAAA0000A");
+  it("ends the letterhead with the GSTIN and the I.E. Code, and nothing else", () => {
+    expect(m().companyIds).toBe("GSTIN No.: 24AAAAA0000A1Z5   I.E. Code: 0312345678");
   });
 
-  it("is left out rather than guessed when the GSTIN is not a whole one", () => {
-    for (const gst of ["", null, undefined, "GST-SAMPLE", "24AAAAA0000A1Z", "24AAAAA0000A1Z56", "AAAAA0000A"]) {
-      expect(panFromGst(gst), String(gst)).toBe("");
+  it("carries no PAN, no FSSAI, no UDYAM and no CIN on any document", () => {
+    const everything = JSON.stringify(shipmentDocModel(s, pi,
+      { ...company, panNo: "AAAAA0000A", cin: "U15400GJ2010PTC000000", udyam: "UDYAM-GJ-00-0000000", fssai: "10000000000000" }))
+      + shipmentSheets(s, pi, company).map((sh) => JSON.stringify(sh.rows)).join("");
+    expect(everything).not.toMatch(/pan no/i);
+    expect(everything).not.toMatch(/udyam/i);
+    expect(everything).not.toMatch(/fssai/i);
+    expect(everything).not.toMatch(/\bcin\b/i);
+  });
+
+  it("gives each document the six numbers the owner listed, in that order", () => {
+    const [com, tax, pack] = m().pages.map((p) => p.details);
+    const numbers = (label) => [[`${label} No`, "DS-INV-2026-0007"], [`${label} Date`, "06/10/2026"],
+      ["P.I. No", "PI/25-26/014"], ["P.I. Date", "03/10/2026"],
+      ["Buyer's Order No", "PO-77"], ["Order Date", "01/10/2026"]];
+    expect(com).toEqual(numbers("Invoice"));
+    expect(tax).toEqual(numbers("Invoice"));
+    // the packing list numbers itself a packing list, though the number is the same
+    expect(pack).toEqual(numbers("Packing List"));
+  });
+
+  it("names the consignee with its full address on all three documents", () => {
+    const [com, tax, pack] = m().pages.map((p) => p.left[1]);
+    expect(com).toEqual({ label: "Consignee", lines: ["Crosschannel Logistics", "Port Newark"], nameFirst: true });
+    expect(pack).toEqual(com);
+    // TO THE ORDER is a bank's endorsement, not a company: it has no address
+    expect(tax).toEqual({ label: "Consignee", lines: ["TO THE ORDER"], nameFirst: true });
+  });
+
+  it("gives the buyer's own address when the buyer is its own consignee", () => {
+    const own = shipmentFromRow(shipmentRow({
+      commercial_invoice: { consignee: "Crosschannel Imports Inc.", currency: "USD", total: 4384.8 },
+      tax_invoice: { ...shipmentRow().tax_invoice, consignee: "Crosschannel Imports Inc." },
+    }));
+    for (const page of shipmentDocModel(own, pi, company).pages) {
+      expect(page.left[1].lines).toEqual(["Crosschannel Imports Inc.", "Newark, NJ"]);
     }
   });
 
-  it("is printed between the GSTIN and the I.E. code, as the owner's own invoice has it", () => {
-    expect(ids()).toBe("GSTIN No.: 24AAAAA0000A1Z5   PAN No.: AAAAA0000A   I.E. Code: 0312345678");
+  it("names an alternative consignee by name alone rather than giving it somebody else's address", () => {
+    const other = shipmentFromRow(shipmentRow({
+      commercial_invoice: { consignee: "Somebody Else FZE", currency: "USD", total: 4384.8 },
+    }));
+    expect(shipmentDocModel(other, pi, company).pages[0].left[1].lines).toEqual(["Somebody Else FZE"]);
   });
 
-  it("leaves the line as it was when the stored GSTIN cannot give a PAN", () => {
-    const odd = shipmentCompany({ ...s.company, gstNo: "GST-SAMPLE" }, {});
-    expect(shipmentDocModel(s, pi, odd).companyIds).toBe("GSTIN No.: GST-SAMPLE   I.E. Code: 0312345678");
+  it("carries the consignee's address into the Excel sheets too", () => {
+    const rows = commercialInvoiceRows(s, pi, company);
+    expect(rows).toContainEqual(["Consignee", "Crosschannel Logistics", "Port Newark"]);
   });
 
-  it("prints no UDYAM and no FSSAI anywhere in the three documents", () => {
-    const m = shipmentDocModel(s, pi, { ...company, udyam: "UDYAM-GJ-00-0000000", fssai: "10000000000000" });
-    const everything = JSON.stringify(m) + shipmentSheets(s, pi, company).map((sh) => JSON.stringify(sh.rows)).join("");
-    expect(everything).not.toMatch(/udyam/i);
-    expect(everything).not.toMatch(/fssai/i);
+  it("gives each document the title the owner listed, the IGST line under the export invoice's", () => {
+    expect(m().pages.map((p) => [p.title, p.subtitle])).toEqual([
+      ["Commercial Invoice", ""],
+      ["Export Invoice", "Supply Meant for Export with Payment of Integrated Tax (IGST)"],
+      ["Packing List", ""],
+    ]);
+  });
+
+  it("keeps the exchange rate out of the heading and under the export invoice's totals", () => {
+    const docs = m();
+    expect(JSON.stringify(docs.pages.map((p) => p.details))).not.toMatch(/exchange/i);
+    expect(docs.pages[1].totals.flat().map((c) => String(c.text))).toContain("Exchange Rate (1 USD = ₹)");
+    expect(docs.pages[1].totals.flat().map((c) => String(c.text))).toContain("83.25");
+  });
+
+  it("prints no exchange rate at all on an invoice already in rupees", () => {
+    const rupees = { ...s, exchangeRate: 1, commercialInvoice: { ...s.commercialInvoice, currency: "INR" } };
+    const inr = { ...pi, currency: "INR" };
+    const docs = shipmentDocModel(rupees, inr, company);
+    expect(JSON.stringify(docs.pages)).not.toMatch(/exchange rate/i);
   });
 });

@@ -22,16 +22,6 @@ export const DECLARATION =
 export const PACKING_RETURN = "Please seal & sign and return to us by Email/Fax.";
 export const EXPORT_INVOICE_TITLE = "Supply Meant for Export with Payment of Integrated Tax (IGST)";
 
-/* The PAN the exporter block prints. A GSTIN is the two digits of the state,
-   then the PAN itself, then an entity digit, a Z and a check character — so the
-   PAN is already in the company profile and is never typed twice. Anything that
-   is not a whole, well-formed GSTIN prints no PAN at all. */
-export function panFromGst(gstNo) {
-  const gst = text(gstNo).trim().toUpperCase();
-  if (!/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][0-9A-Z]Z[0-9A-Z]$/.test(gst)) return "";
-  return gst.slice(2, 12);
-}
-
 /* The company block a shipment prints is the one stored on it when the set was
    generated. A shipment invoiced before the profile carried the account name
    and branch (db/015–016) has no such keys at all; for those two only, the
@@ -90,16 +80,19 @@ export function shipmentModel(s, pi) {
 
 /* ------------------------------------------------- the blocks of a document */
 
-// The right-hand block: every number and date labelled. The exchange rate
-// belongs to the export invoice alone (spec 2).
+// The numbers in the heading, labelled — and ONLY these (decisions/053):
+// the document's own number and date, the proforma's, and the buyer's order.
+// The packing list calls its own number a packing list number, though it is
+// the same number as the invoice's.
 //
-// The shipping bill number and date and the exporter's reference are NOT here:
-// the owner's answer of 2026-12-05 is that an invoice does not carry them
-// (decisions/052). The shipment still has the columns, unused.
-export function shipmentHeader(s, invoiceNo, o = {}) {
-  const rows = [["Invoice No", invoiceNo], ["Invoice Date", fmtDate(s.date)], ["P.I. No", s.piNo || ""], ["P.I. Date", fmtDate(s.piDate)]];
+// Nothing else belongs here: not the shipping bill or the exporter's reference
+// (decisions/052), and not the exchange rate, which prints under the export
+// invoice's totals where the other figures are.
+export function shipmentHeader(s, docNo, o = {}) {
+  const what = o.numberLabel || "Invoice";
+  const rows = [[`${what} No`, docNo], [`${what} Date`, fmtDate(s.date)],
+    ["P.I. No", s.piNo || ""], ["P.I. Date", fmtDate(s.piDate)]];
   if (s.orderNo) rows.push(["Buyer's Order No", s.orderNo], ["Order Date", fmtDate(s.orderDate)]);
-  if (o.exchangeRate) rows.push([`Exchange Rate (1 ${o.currency} = ₹)`, fmtNum(s.exchangeRate)]);
   return rows;
 }
 
@@ -144,6 +137,9 @@ export function taxInvoiceTotals(m) {
     ["Taxable value (₹)", m.tax.total],
     [`IGST @ ${m.tax.gstPercent}%`, m.tax.gst],
     ["GRAND TOTAL (₹)", m.tax.grandTotal, true],
+    // The rate the rupee figures were reached at. It belongs with the figures,
+    // not in the heading (decisions/053), and a rupee invoice needs none.
+    ...(m.converted ? [[`Exchange Rate (1 ${m.currency} = ₹)`, m.exchangeRate]] : []),
   ];
 }
 
@@ -202,6 +198,22 @@ export function shipmentDocModel(s, pi, company = {}) {
   ];
   const bank = { title: "Bank details for transfer", rows: bankRows(company).map(([name, value]) => [`${name}:`, value || "—"]) };
   const party = (label, lines) => ({ label, lines: filled(lines), nameFirst: true });
+
+  /* The consignee is named with its full address (the owner, 2026-12-05).
+     Which address that is depends on who was chosen on the invoice form:
+     the proforma's own consignee has one of its own, the buyer named as its
+     own consignee keeps the buyer's, and TO THE ORDER — which is a bank's
+     endorsement, not a company — has none to print. An alternative consignee
+     the party master lists by name alone prints by name alone; a wrong
+     address is worse than no address. */
+  const consignee = (name) => {
+    const who = text(name).trim();
+    if (!who) return party("Consignee", ["—"]);
+    const same = (other) => text(other).trim().toLowerCase() === who.toLowerCase();
+    const address = same(pi.consigneeName) ? pi.consigneeAddress
+      : same(s.buyerName) ? s.buyerAddress : "";
+    return party("Consignee", [who, address || ""]);
+  };
   const travel = { label: "Shipment", lines: shipmentLines(s, pi) };
 
   // The money table of an invoice: the shared goods columns, then the rate and
@@ -226,15 +238,15 @@ export function shipmentDocModel(s, pi, company = {}) {
   // The commercial invoice's bottom line carries the incoterm (spec 3.1). With
   // nothing charged beside the lines it IS the line total, so it is said once.
   const grandLabel = `GRAND TOTAL ${m.incoterm}`.trim();
-  const pan = panFromGst(company.gstNo);
   const charges = shipmentCharges(m, false);
 
   return {
     companyName,
     companyAddress: company.address || "",
+    // The heading's last line, as the owner's own letterhead has it: these
+    // two and nothing else (decisions/053). The telephone is in the address.
     companyIds: filled([
       company.gstNo ? `GSTIN No.: ${company.gstNo}` : "",
-      pan ? `PAN No.: ${pan}` : "",
       company.iecCode ? `I.E. Code: ${company.iecCode}` : "",
     ]).join("   "),
     // What Word calls the file inside itself; each page carries its own title.
@@ -247,7 +259,7 @@ export function shipmentDocModel(s, pi, company = {}) {
         title: "Commercial Invoice", subtitle: "",
         exporterLabel: "Exporter",
         details: shipmentHeader(s, m.commercial.no),
-        left: [party("Buyer", [s.buyerName || "—", s.buyerAddress || ""]), party("Consignee", [m.commercial.consignee || "—"])],
+        left: [party("Buyer", [s.buyerName || "—", s.buyerAddress || ""]), consignee(m.commercial.consignee)],
         right: [travel],
         ...moneyPage({
           currency: m.currency,
@@ -268,8 +280,8 @@ export function shipmentDocModel(s, pi, company = {}) {
         title: "Export Invoice", subtitle: EXPORT_INVOICE_TITLE,
         // The export invoice names us as the maker as well as the shipper.
         exporterLabel: "Manufacturer/Exporter",
-        details: shipmentHeader(s, m.tax.no, { exchangeRate: m.converted, currency: m.currency }),
-        left: [party("Buyer", [s.buyerName || "—", s.buyerAddress || ""]), party("Consignee", [m.tax.consignee || "—"])],
+        details: shipmentHeader(s, m.tax.no),
+        left: [party("Buyer", [s.buyerName || "—", s.buyerAddress || ""]), consignee(m.tax.consignee)],
         right: [travel],
         ...moneyPage({
           currency: "INR",
@@ -286,8 +298,8 @@ export function shipmentDocModel(s, pi, company = {}) {
       {
         title: "Packing List", subtitle: "",
         exporterLabel: "Exporter",
-        details: shipmentHeader(s, s.docNo),
-        left: [party("Buyer", [s.buyerName || "—", s.buyerAddress || ""]), party("Consignee", [m.commercial.consignee || "—"])],
+        details: shipmentHeader(s, s.docNo, { numberLabel: "Packing List" }),
+        left: [party("Buyer", [s.buyerName || "—", s.buyerAddress || ""]), consignee(m.commercial.consignee)],
         right: [travel],
         columns: [...goodsColumns,
           { label: "Qty (Nos)", lines: ["Qty", "(Nos)"], width: 56, num: true },
