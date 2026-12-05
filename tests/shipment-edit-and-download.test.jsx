@@ -16,7 +16,7 @@ import { renderToString } from "react-dom/server";
 import { AppCtx, ShipmentsPage, ShipmentForm, ShipmentDocuments } from "../src/app.jsx";
 import { emptyStore, shipmentFromRow } from "../src/lib/db.js";
 import {
-  shipmentModel, shipmentCompany, taxInvoiceRows, commercialInvoiceRows, packingListRows, shipmentSheets,
+  shipmentModel, shipmentCompany, shipmentDocModel, panFromGst, taxInvoiceRows, commercialInvoiceRows, packingListRows, shipmentSheets,
   SHIPMENT_PRICE_WIDTHS, SHIPMENT_PACKING_WIDTHS,
 } from "../src/lib/shipment-docs.js";
 import { defangRows } from "../src/lib/excel.js";
@@ -377,8 +377,10 @@ describe("what the database does with an edit", () => {
     expect(body.indexOf("return jsonb_build_object('id', v_row.id, 'doc_no', v_row.doc_no);")).toBeLessThan(body.indexOf("v_no := public._alloc_doc_no('final');"));
     const defined = readdirSync(join(ROOT, "db")).filter((f) => f.endsWith(".sql"))
       .filter((f) => /^create or replace function public\.save_shipment\(/m.test(readFileSync(join(ROOT, "db", f), "utf8")));
-    // db/030 and db/031 rewrote it; the last file in the ledger is the live one.
-    expect(defined).toEqual(["016_edit_shipment.sql", "030_typed_invoice_number_and_no_round_off.sql", "031_export_document_fields.sql"]);
+    // db/030, db/031 and db/032 rewrote it; the last file in the ledger is the
+    // live one. db/032 only widened the company block it freezes.
+    expect(defined).toEqual(["016_edit_shipment.sql", "030_typed_invoice_number_and_no_round_off.sql",
+      "031_export_document_fields.sql", "032_company_profile_details.sql"]);
   });
 
   it("stores what the export documents carry of their own, on both branches", () => {
@@ -400,5 +402,39 @@ describe("what the database does with an edit", () => {
     }
     expect(fn("create_shipment")).not.toMatch(/insert into|update public/);
     expect(fn("raise_from_draft")).toContain("public.save_proforma(p - 'id' - 'expectedUpdatedAt')");
+  });
+});
+
+// The exporter block's PAN (decisions/050). The owner's answer to the spec: the
+// company details already carry what a document shows, so the PAN is taken from
+// the GSTIN it already holds — and UDYAM and FSSAI are printed nowhere.
+describe("the PAN in the exporter block", () => {
+  const ids = () => shipmentDocModel(s, pi, company).companyIds;
+
+  it("is the middle ten characters of the GSTIN, so it is never typed twice", () => {
+    expect(panFromGst("24AAAAA0000A1Z5")).toBe("AAAAA0000A");
+    expect(panFromGst(" 24aaaaa0000a1z5 ")).toBe("AAAAA0000A");
+  });
+
+  it("is left out rather than guessed when the GSTIN is not a whole one", () => {
+    for (const gst of ["", null, undefined, "GST-SAMPLE", "24AAAAA0000A1Z", "24AAAAA0000A1Z56", "AAAAA0000A"]) {
+      expect(panFromGst(gst), String(gst)).toBe("");
+    }
+  });
+
+  it("is printed between the GSTIN and the I.E. code, as the owner's own invoice has it", () => {
+    expect(ids()).toBe("GSTIN No.: 24AAAAA0000A1Z5   PAN No.: AAAAA0000A   I.E. Code: 0312345678");
+  });
+
+  it("leaves the line as it was when the stored GSTIN cannot give a PAN", () => {
+    const odd = shipmentCompany({ ...s.company, gstNo: "GST-SAMPLE" }, {});
+    expect(shipmentDocModel(s, pi, odd).companyIds).toBe("GSTIN No.: GST-SAMPLE   I.E. Code: 0312345678");
+  });
+
+  it("prints no UDYAM and no FSSAI anywhere in the three documents", () => {
+    const m = shipmentDocModel(s, pi, { ...company, udyam: "UDYAM-GJ-00-0000000", fssai: "10000000000000" });
+    const everything = JSON.stringify(m) + shipmentSheets(s, pi, company).map((sh) => JSON.stringify(sh.rows)).join("");
+    expect(everything).not.toMatch(/udyam/i);
+    expect(everything).not.toMatch(/fssai/i);
   });
 });

@@ -169,8 +169,9 @@ preview, no tabs, no duplicate.
    documents, or keep "other charge"?
 4. **Logo and signature/stamp images** — real files are needed, and a decision
    to store files in Supabase at all.
-5. **State codes / GSTIN / FSSAI / PAN of buyers** for private-label invoices:
-   these must be typed per party once the fields exist.
+5. **State codes / GSTIN of buyers** for private-label invoices: these must be
+   typed per party once the fields exist. (A buyer's PAN can be read out of
+   their GSTIN the same way ours is — decisions/050.)
 6. Whether the **quotation and PI numbers should become automatic** in the new
    formats, or stay typed by hand as they are now.
 
@@ -189,8 +190,8 @@ starts, so nothing is half-done:
    into the house style while they are being rebuilt anyway.
 3. **Freight into the rate**, with the preview panel and the spec's worked
    examples as tests.
-4. **Company Profile fields** (text first; logo/stamp images only if file
-   storage is agreed).
+4. ~~**Company Profile fields**~~ — done (decisions/050); only logo and stamp
+   images are left, and they wait on file storage being agreed.
 5. **Private-label Tax Invoice** — the whole document, its party fields, the
    GST split and the HSN summary.
 6. **The ERP-style entry screen** (tabs, grid, sticky totals, live preview,
@@ -232,8 +233,15 @@ decided by the party's type, which is already how the data is shaped.
    the export invoice's rupee figures are stored line by line, so the printed
    lines add up to the figure under them. The spec's worked example comes out
    to the paisa.
-3. **Company Profile**: PAN, CIN, FSSAI, UDYAM, tel, e-mail, mobile (text
-   only — no images).
+3. ~~**Company Profile**: PAN, CIN, FSSAI, UDYAM, tel, e-mail, mobile (text
+   only — no images).~~
+   **Done, and cut right back — decisions/050, live 2026-12-05.** The owner's
+   answer: "this details we have already mentioned in the company details.
+   udyam and fssai no need to mention." So there are no new boxes to fill. The
+   address already carries the telephone line; the **PAN is read out of the
+   GSTIN** the profile already holds, so it can never be typed differently; the
+   exporter block prints GSTIN No. / PAN No. / I.E. Code; and UDYAM, FSSAI and
+   CIN are printed nowhere.
 4. **Freight folded into the rate** (spec section 5), with the preview panel
    and the spec's worked examples as tests.
 5. **Private-label Tax Invoice** — one document, the layout of the owner's own

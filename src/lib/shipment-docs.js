@@ -22,6 +22,16 @@ export const DECLARATION =
 export const PACKING_RETURN = "Please seal & sign and return to us by Email/Fax.";
 export const EXPORT_INVOICE_TITLE = "Supply Meant for Export with Payment of Integrated Tax (IGST)";
 
+/* The PAN the exporter block prints. A GSTIN is the two digits of the state,
+   then the PAN itself, then an entity digit, a Z and a check character — so the
+   PAN is already in the company profile and is never typed twice. Anything that
+   is not a whole, well-formed GSTIN prints no PAN at all. */
+export function panFromGst(gstNo) {
+  const gst = text(gstNo).trim().toUpperCase();
+  if (!/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][0-9A-Z]Z[0-9A-Z]$/.test(gst)) return "";
+  return gst.slice(2, 12);
+}
+
 /* The company block a shipment prints is the one stored on it when the set was
    generated. A shipment invoiced before the profile carried the account name
    and branch (db/015–016) has no such keys at all; for those two only, the
@@ -209,12 +219,17 @@ export function shipmentDocModel(s, pi, company = {}) {
   // The commercial invoice's bottom line carries the incoterm (spec 3.1). With
   // nothing charged beside the lines it IS the line total, so it is said once.
   const grandLabel = `GRAND TOTAL ${m.incoterm}`.trim();
+  const pan = panFromGst(company.gstNo);
   const charges = shipmentCharges(m, false);
 
   return {
     companyName,
     companyAddress: company.address || "",
-    companyIds: filled([company.gstNo ? `GSTIN No.: ${company.gstNo}` : "", company.iecCode ? `I.E. Code: ${company.iecCode}` : ""]).join("   "),
+    companyIds: filled([
+      company.gstNo ? `GSTIN No.: ${company.gstNo}` : "",
+      pan ? `PAN No.: ${pan}` : "",
+      company.iecCode ? `I.E. Code: ${company.iecCode}` : "",
+    ]).join("   "),
     // What Word calls the file inside itself; each page carries its own title.
     title: "Invoice",
     docNo: s.docNo || "",
