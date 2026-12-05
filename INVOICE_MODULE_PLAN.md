@@ -188,8 +188,7 @@ starts, so nothing is half-done:
    receipt, exporter's ref; IGST 5 %; no round off; INR rate column; the
    Marks & Nos. and description layout) — and bring the three printed pages
    into the house style while they are being rebuilt anyway.
-3. **Freight into the rate**, with the preview panel and the spec's worked
-   examples as tests.
+3. ~~**Freight into the rate**~~ — done (db/033, decisions/051).
 4. ~~**Company Profile fields**~~ — done (decisions/050); only logo and stamp
    images are left, and they wait on file storage being agreed.
 5. **Private-label Tax Invoice** — the whole document, its party fields, the
@@ -242,8 +241,14 @@ decided by the party's type, which is already how the data is shaped.
    GSTIN** the profile already holds, so it can never be typed differently; the
    exporter block prints GSTIN No. / PAN No. / I.E. Code; and UDYAM, FSSAI and
    CIN are printed nowhere.
-4. **Freight folded into the rate** (spec section 5), with the preview panel
-   and the spec's worked examples as tests.
+4. ~~**Freight folded into the rate** (spec section 5), with the preview panel
+   and the spec's worked examples as tests.~~
+   **Done — db/033, decisions/051, live 2026-12-05.** A toggle on the invoice
+   form spreads the freight into the rates pro rata by value, over at most
+   three products, with the screen-only preview panel, a rate the desk can type
+   itself, and the rounding difference shown and never corrected. The incoterm
+   moves to CIF by itself. All three of the owner's worked examples come out to
+   the cent, in the database as well as in the browser.
 5. **Private-label Tax Invoice** — one document, the layout of the owner's own
    invoice minus the blocks listed above, per-unit pricing, the HSN summary.
    Because the state code is gone, **CGST+SGST or IGST is chosen on the form**

@@ -377,10 +377,11 @@ describe("what the database does with an edit", () => {
     expect(body.indexOf("return jsonb_build_object('id', v_row.id, 'doc_no', v_row.doc_no);")).toBeLessThan(body.indexOf("v_no := public._alloc_doc_no('final');"));
     const defined = readdirSync(join(ROOT, "db")).filter((f) => f.endsWith(".sql"))
       .filter((f) => /^create or replace function public\.save_shipment\(/m.test(readFileSync(join(ROOT, "db", f), "utf8")));
-    // db/030, db/031 and db/032 rewrote it; the last file in the ledger is the
-    // live one. db/032 only widened the company block it freezes.
+    // db/030 to db/033 rewrote it; the last file in the ledger is the live
+    // one. db/032 widened the company block it freezes; db/033 put the freight
+    // inside the rates.
     expect(defined).toEqual(["016_edit_shipment.sql", "030_typed_invoice_number_and_no_round_off.sql",
-      "031_export_document_fields.sql", "032_company_profile_details.sql"]);
+      "031_export_document_fields.sql", "032_company_profile_details.sql", "033_freight_into_rate.sql"]);
   });
 
   it("stores what the export documents carry of their own, on both branches", () => {

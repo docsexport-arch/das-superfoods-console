@@ -10,7 +10,7 @@ import {
 import { BOOT_TIMEOUT_MS } from "./config.js";
 import { sb, call, fetchStore, adminApi, emptyStore, accessOf, userFromRow, partyNames, withTimeout, humanise } from "./lib/db.js";
 import { todayIST, fmtDate, fmtWhen, fmtNum, fmtMoney, amountInWords, tempId, toNumber, unitsFromBoxes, WEIGHT_UNITS, weightUnitOf, kgFromWeight, weightFromKg, conditionsFromText, conditionsToText, shelfLifeText, SHELF_LIFE_UNITS, gramsFromWeight, weightFromGrams, packWeightText, packLabel, QUOTE_CURRENCIES, quoteCurrencyOf, docMoney, docAmountInWords } from "./lib/format.js";
-import { quotationTotals, proformaTotals, shipmentTotals } from "./lib/money.js";
+import { quotationTotals, proformaTotals, shipmentTotals, freightIntoRate } from "./lib/money.js";
 import { computeMigrationDrift, describeDrift } from "./lib/migrations.js";
 import { useRoute } from "./lib/route.js";
 import { useNewBuild, shouldReloadNow, rememberTry, triedFor } from "./lib/update.js";
@@ -1389,7 +1389,7 @@ function QuotationForm({ initial, onCancel, onSubmit, cancelLabel = "Cancel" }) 
         <Field label="Country"><input className={input} value={country} onChange={(e) => setCountry(e.target.value)} /></Field>
         <Field label="Shipment term">
           <select className={input} value={shipmentTerm} onChange={(e) => setShipmentTerm(e.target.value)}>
-            <option>FOB</option><option>CIF</option><option>CNF</option><option>Ex-Factory</option>
+            <option>FOB</option><option>CIF</option><option>CFR</option><option>CNF</option><option>Ex-Factory</option>
           </select>
         </Field>
         <Field label="Buyer address" className="md:col-span-2"><input className={input} value={buyerAddress} onChange={(e) => setBuyerAddress(e.target.value)} /></Field>
@@ -2492,7 +2492,7 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
     preCarriage: editing.preCarriage, portOfReceipt: editing.portOfReceipt, exporterRef: editing.exporterRef,
     docNo: editing.docNo, docDate: editing.date,
     incoterm: editing.incoterm, gstPercent: editing.gstPercent, freight: editing.freight,
-    otherAdj: editing.otherAdj, otherReason: editing.otherReason,
+    otherAdj: editing.otherAdj, otherReason: editing.otherReason, freightInRate: editing.freightInRate,
     taxConsignee: editing.taxInvoice.consignee, commercialCurrency: editing.commercialInvoice.currency,
     commercialConsignee: editing.commercialInvoice.consignee, items: editing.items,
   } : (draft && draft.payload) || {};
@@ -2517,6 +2517,10 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
   const [docNo, setDocNo] = useState(saved.docNo || "");
   const [docDate, setDocDate] = useState(saved.docDate || todayIST());
   const [freight, setFreight] = useState(saved.freight ?? 0);
+  // Freight folded into the rate (db/033, spec 5): on a proforma sold FOB and
+  // shipped CIF/CFR, the freight is not charged beside the lines — it goes
+  // inside the rates.
+  const [freightInRate, setFreightInRate] = useState(Boolean(saved.freightInRate));
   const [otherAdj, setOtherAdj] = useState(saved.otherAdj ?? 0);
   const [otherReason, setOtherReason] = useState(saved.otherReason || "");
   const [taxConsignee, setTaxConsignee] = useState(saved.taxConsignee ?? "TO THE ORDER");
@@ -2529,9 +2533,36 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
 
   const upd = (id, k, v) => setItems(items.map((i) => (i.id === id ? { ...i, [k]: v } : i)));
 
+  // Turning the freight on writes the default ticks onto the lines (all of
+  // them, or the three biggest by value) so the desk can change them; turning
+  // it off puts the proforma's rates back and leaves nothing behind. The
+  // server does the same (db/033) whatever the browser sends.
+  const toggleFreightInRate = (on) => {
+    setFreightInRate(on);
+    if (!on) {
+      setItems(items.map((it) => {
+        const back = { ...it, rate: it.fobRate === undefined || it.fobRate === null || it.fobRate === "" ? it.rate : it.fobRate };
+        delete back.fobRate; delete back.freightApplied; delete back.freightPerBox; delete back.rateTyped;
+        return back;
+      }));
+      return;
+    }
+    const seeded = items.map((it) => ({
+      ...it,
+      fobRate: it.fobRate === undefined || it.fobRate === null || it.fobRate === "" ? it.rate : it.fobRate,
+      freightApplied: undefined,
+    }));
+    const picked = freightIntoRate({ items: seeded, freight, freightInRate: true }).lines;
+    setItems(seeded.map((it, i) => ({ ...it, freightApplied: picked[i].chosen })));
+    // A shipment whose freight we book is no longer FOB (spec 5.7). CIF unless
+    // the desk says CFR; a term already past FOB is left alone.
+    if (!incoterm || incoterm === 'FOB') setIncoterm('CIF');
+  };
+
   // A preview of what the server will compute — the saved figures are the server's.
   const t = shipmentTotals({
     items, type: pi.type, currency: pi.currency, exchangeRate, gstPercent, freight, otherAdj, commercialCurrency,
+    freightInRate,
   });
   const missingWeights = items.some((i) => !toNumber(i.netWt) || !toNumber(i.grossWt));
 
@@ -2540,7 +2571,7 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
     // An id makes it an edit; the version it was opened from guards against
     // overwriting a colleague's change.
     id: editing ? editing.id : undefined, expectedUpdatedAt: editing ? editing.updatedAt : undefined,
-    piId: pi.id, docNo, docDate, items, freight, otherAdj, otherReason, gstPercent, exchangeRate,
+    piId: pi.id, docNo, docDate, items, freight, freightInRate, otherAdj, otherReason, gstPercent, exchangeRate,
     commercialCurrency, commercialConsignee, taxConsignee,
     containerNo, vehicleNo, customSeal, lineSeal, portOfLoading, incoterm,
     shippingBillNo, shippingBillDate, preCarriage, portOfReceipt, exporterRef,
@@ -2595,7 +2626,7 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
         <Field label="Port of loading"><input className={input} value={portOfLoading} onChange={(e) => setPortOfLoading(e.target.value)} /></Field>
         <Field label="Incoterm">
           <select className={input} value={incoterm} onChange={(e) => setIncoterm(e.target.value)}>
-            <option>FOB</option><option>CIF</option><option>CNF</option><option>Ex-Factory</option>
+            <option>FOB</option><option>CIF</option><option>CFR</option><option>CNF</option><option>Ex-Factory</option>
           </select>
         </Field>
         <Field label="Destination"><input className={input} value={pi.destinationPort || ""} disabled /></Field>
@@ -2659,7 +2690,7 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
         <Field label="IGST % (export invoice)" hint="5% unless this shipment is taxed differently">
           <input type="number" className={input} value={gstPercent} onChange={(e) => setGstPercent(e.target.value)} />
         </Field>
-        <Field label={`Freight (${pi.currency})`} hint={incoterm === "FOB" ? "Add when Das Superfoods books the vessel" : "Already inside " + incoterm}>
+        <Field label={`Freight (${pi.currency})`} hint={freightInRate ? "Spread into the rates below, not charged as a line" : incoterm === "FOB" ? "Add when Das Superfoods books the vessel" : "Already inside " + incoterm}>
           <input type="number" step="0.01" className={input} value={freight} onChange={(e) => setFreight(e.target.value)} />
         </Field>
         <Field label={`Other charge / deduction (${pi.currency})`}><input type="number" step="0.01" className={input} value={otherAdj} onChange={(e) => setOtherAdj(e.target.value)} /></Field>
@@ -2667,6 +2698,96 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
           <Field label="Reason (required)" className="md:col-span-2"><input className={input} value={otherReason} onChange={(e) => setOtherReason(e.target.value)} /></Field>
         )}
       </div>
+
+      <p className="mb-3 mt-6 text-sm font-medium">Freight
+        <span className="font-normal text-[var(--muted)]"> — for a proforma sold FOB and shipped CIF or CFR</span>
+      </p>
+      <label className="mb-3 flex items-start gap-2 text-sm text-[var(--text)]">
+        <input type="checkbox" className="mt-0.5 h-4 w-4 accent-[var(--accent)]"
+          checked={freightInRate} onChange={(e) => toggleFreightInRate(e.target.checked)} />
+        <span>
+          Freight booked by us — add it into the rate
+          <span className="block text-xs text-[var(--faint)]">
+            The freight is not printed as a charge. Every ticked product's rate rises by the same
+            percentage, so the pack sizes keep their order. Set the incoterm to CIF or CFR above.
+          </span>
+        </span>
+      </label>
+      {freightInRate && (
+        <React.Fragment>
+          {!pi.type || pi.type !== "international" ? (
+            <p className="mb-6 flex items-start gap-2 text-xs text-[var(--status-warn)]">
+              <TriangleAlert className="mt-px h-3.5 w-3.5 shrink-0" />
+              Freight goes into the rate on export invoices only. This proforma is domestic.
+            </p>
+          ) : (
+            <React.Fragment>
+              <div className={panel + " mb-3 overflow-x-auto"}>
+                <table className="w-full">
+                  <thead>
+                    <tr>
+                      <th className={th}>Product</th>
+                      <th className={th}>Carries freight</th>
+                      <th className={th + " text-right"}>P.I. rate</th>
+                      <th className={th + " text-right"}>Freight %</th>
+                      <th className={th + " text-right"}>Freight / box</th>
+                      <th className={th + " text-right"}>New rate</th>
+                      <th className={th}>Rate typed by hand</th>
+                      <th className={th + " text-right"}>Amount</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {items.map((it, i) => {
+                      const l = t.freightLines[i] || { fob: 0, rate: 0, perBox: 0, pct: 0, chosen: false, boxes: 0 };
+                      return (
+                        <tr key={it.id} className="border-t border-[var(--line)]">
+                          <td className={td}>{it.name}</td>
+                          <td className={td}>
+                            <input type="checkbox" className="h-4 w-4 accent-[var(--accent)]"
+                              checked={l.chosen} onChange={(e) => upd(it.id, "freightApplied", e.target.checked)} />
+                          </td>
+                          <td className={tdNum}>{fmtNum(l.fob)}</td>
+                          <td className={tdNum + " text-[var(--muted)]"}>{l.chosen ? fmtNum(l.pct * 100, 3) + "%" : "—"}</td>
+                          <td className={tdNum + " text-[var(--muted)]"}>{l.chosen ? fmtNum(l.perBox) : "—"}</td>
+                          <td className={tdNum + " font-medium"}>{fmtNum(l.rate)}</td>
+                          <td className="w-28 px-2 py-1.5">
+                            <input type="number" step="0.01" className={input} value={it.rateTyped ?? ""}
+                              onChange={(e) => upd(it.id, "rateTyped", e.target.value)} />
+                          </td>
+                          <td className={tdNum}>{fmtNum(l.amount)}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              <div className="mb-6 text-xs text-[var(--muted)]">
+                <p>
+                  P.I. value <span className="font-num text-[var(--text)]">{fmtMoney(t.fobTotal, pi.currency)}</span>
+                  {" + freight "}<span className="font-num text-[var(--text)]">{fmtMoney(toNumber(freight), pi.currency)}</span>
+                  {" = "}<span className="font-num text-[var(--text)]">{fmtMoney(t.fobPlusFreight, pi.currency)}</span>
+                  {" · invoiced "}<span className="font-num text-[var(--text)]">{fmtMoney(t.docTotal, pi.currency)}</span>
+                  {" · spread over "}<span className="font-num text-[var(--text)]">{fmtMoney(t.freightChosenValue, pi.currency)}</span>
+                  {" of goods at "}<span className="font-num text-[var(--text)]">{fmtNum(t.freightPct * 100, 3)}%</span>
+                </p>
+                {t.freightDiff !== 0 && (
+                  <p className="mt-1 text-[var(--status-warn)]">
+                    Rounding each rate to 2 decimals leaves a difference of{" "}
+                    <span className="font-num">{fmtMoney(t.freightDiff, pi.currency)}</span>. Nothing is rounded off to
+                    hide it — type a final rate on a line if the buyer needs the total to the cent.
+                  </p>
+                )}
+                {t.freightTooMany && (
+                  <p className="mt-1 text-[var(--status-warn)]">
+                    Freight can go into at most three products. Untick the others before raising the invoice.
+                  </p>
+                )}
+                <p className="mt-1">This panel is not printed. The documents show the new rate only.</p>
+              </div>
+            </React.Fragment>
+          )}
+        </React.Fragment>
+      )}
 
       <p className="mb-3 text-sm font-medium">Consignee &amp; currency</p>
       <div className="mb-6 grid gap-4 md:grid-cols-3">

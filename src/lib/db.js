@@ -181,6 +181,9 @@ export const shipmentFromRow = (r) => ({
   shippingBillNo: r.shipping_bill_no || "", shippingBillDate: r.shipping_bill_date || "",
   preCarriage: r.pre_carriage || "", portOfReceipt: r.port_of_receipt || "", exporterRef: r.exporter_ref || "",
   gstPercent: num(r.gst_percent), roundOff: num(r.round_off), freight: num(r.freight),
+  // The freight went inside the rates instead of beside them (db/033). False
+  // on every shipment invoiced before that.
+  freightInRate: r.freight_in_rate === true,
   otherAdj: num(r.other_adjustment), otherReason: r.other_reason,
   taxInvoice: r.tax_invoice || {}, commercialInvoice: r.commercial_invoice || {},
   packingList: r.packing_list || {}, company: r.company_snapshot || {},

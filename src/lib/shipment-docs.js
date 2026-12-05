@@ -66,14 +66,18 @@ export function shipmentModel(s, pi) {
       net: round3(boxes * toNumber(it.netWt)), gross: round3(boxes * toNumber(it.grossWt)),
     };
   });
+  // The freight is charged beside the lines unless it was folded into the
+  // rates (db/033), in which case it is already inside every figure above.
+  const freightInRate = s.freightInRate === true;
   const freight = toNumber(s.freight), other = toNumber(s.otherAdj);
+  const charged = freightInRate ? 0 : freight;
   const tax = s.taxInvoice || {}, com = s.commercialInvoice || {}, pack = s.packingList || {};
   const comCurrency = com.currency || pi.currency;
   return {
     intl, currency: pi.currency, lines, incoterm: s.incoterm || pi.shipmentTerm || "",
     subtotal: round2(base), inrSubtotal: round2(inrBase),
-    freight, other, otherReason: s.otherReason || "",
-    docTotal: round2(base + freight + other),
+    freightInRate, freight, other, otherReason: s.otherReason || "",
+    docTotal: round2(base + charged + other),
     exchangeRate: exchange, converted: pi.currency !== "INR",
     tax: { no: s.taxDocNo, consignee: tax.consignee || "", total: toNumber(tax.total), gstPercent: toNumber(s.gstPercent),
       gst: toNumber(tax.gst), grandTotal: toNumber(tax.grandTotal) },
@@ -122,7 +126,8 @@ export const shipmentLines = (s, pi) => filled([
 export function shipmentCharges(m, inr) {
   const at = (n) => (inr ? round2(n * m.exchangeRate) : n);
   const rows = [];
-  if (m.freight) rows.push([inr ? "Freight (₹)" : `Freight (${m.currency})`, at(m.freight)]);
+  // Freight inside the rates is not a charge of its own (db/033, spec 5).
+  if (m.freight && !m.freightInRate) rows.push([inr ? "Freight (₹)" : `Freight (${m.currency})`, at(m.freight)]);
   if (m.other) {
     rows.push([(m.otherReason ? `Other — ${m.otherReason}` : "Other charge / deduction") + (inr ? " (₹)" : ` (${m.currency})`), at(m.other)]);
   }
