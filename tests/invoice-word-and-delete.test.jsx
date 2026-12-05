@@ -129,13 +129,16 @@ describe("what the invoice's Word file holds", () => {
     expect(JSON.stringify(tax)).not.toMatch(/round off/i);
   });
 
-  it("every line says the marks, the batch with its dates, the carton total and what one box weighs", () => {
+  it("every line says the marks, the batch with its dates, and what one box weighs", () => {
     for (const p of m.pages) {
       expect(p.lines[0][0]).toEqual(["Container MSKU7654321", "Custom seal CS-1", "Vehicle GJ01AB1234", "Line seal LS-2"]);
       expect(p.lines[0][1]).toEqual(["B-2291", "MFG 01/10/2026", "Best before 30/09/2027"]);
-      expect(p.lines[0][3]).toEqual(["TOTAL 240 Carton", "Peanut Butter Creamy 340g", "NET Wt. 1.360 Kgs, Gr wt 1.520 Kgs"]);
+      // the description is the product and the weight of a box — nothing else
+      // (decisions/054)
+      expect(p.lines[0][3]).toEqual(["Peanut Butter Creamy 340g", "NET Wt. 1.360 Kgs, Gr wt 1.520 Kgs"]);
       expect(p.lines[0][4]).toBe("340 g × 4");
     }
+    expect(JSON.stringify(m.pages.map((p) => p.lines))).not.toMatch(/carton/i);
   });
 
   it("the packing list carries quantities and weights — and no money at all", () => {

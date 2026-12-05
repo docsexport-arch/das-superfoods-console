@@ -198,7 +198,7 @@ describe("the Excel workbook — one sheet per document", () => {
     expect(com[head + 1]).toEqual([
       "Container MSKU7654321 / Custom seal CS-1 / Vehicle GJ01AB1234 / Line seal LS-2",
       "B-2291 / MFG 01/10/2026 / Best before 30/09/2027", "20081100",
-      "TOTAL 240 Carton / Peanut Butter Creamy 340g / NET Wt. 1.360 Kgs, Gr wt 1.520 Kgs",
+      "Peanut Butter Creamy 340g / NET Wt. 1.360 Kgs, Gr wt 1.520 Kgs",
       "340 g × 4", "240", "US$ 17.77", "4,264.80"]);
   });
 
@@ -280,7 +280,7 @@ describe("the printed set — three pages", () => {
   it("says what the workbook says", () => {
     for (const x of ["Exporter", "DS-INV-2026-0007", "PI/25-26/014", "Buyer&#x27;s Order No", "Crosschannel Imports Inc.",
       "Pre-carriage by: Road", "Port of receipt: Rajkot", "Container MSKU7654321", "Custom seal CS-1", "Line seal LS-2",
-      "TOTAL 240 Carton", "NET Wt. 1.360 Kgs, Gr wt 1.520 Kgs", "340 g × 4", "US$ 17.77", "4,264.80",
+      "NET Wt. 1.360 Kgs, Gr wt 1.520 Kgs", "340 g × 4", "US$ 17.77", "4,264.80",
       "Freight (USD)", "GRAND TOTAL CIF", "4,384.80", "NET WEIGHT: 326.400 KGS",
       "CIF US Dollars four thousand three hundred eighty four and eighty cents only",
       "We declare that this Invoice shows the actual price"]) expect(pages[0], x).toContain(x);
@@ -459,6 +459,25 @@ describe("the heading of a document", () => {
     expect(tax).toEqual(numbers("Invoice"));
     // the packing list numbers itself a packing list, though the number is the same
     expect(pack).toEqual(numbers("Packing List"));
+  });
+
+  it("says no carton total inside the description of goods, on any document", () => {
+    const docs = m();
+    expect(JSON.stringify(docs.pages.map((p) => p.lines))).not.toMatch(/carton/i);
+    // the boxes are still counted in the Qty column, under it, and on the
+    // packing list (decisions/054)
+    expect(docs.pages[0].totals.flat().map((c) => String(c.text))).toContain("240");
+    expect(docs.pages[2].notes[0]).toBe("TOTAL CARTONS: 240");
+  });
+
+  it("puts the pack alone in the packing column, not the product's name again", () => {
+    const named = shipmentFromRow(shipmentRow({
+      items: [{ ...shipmentRow().items[0], name: "Peanut Butter Creamy 340g",
+        secondaryName: "Peanut Butter Creamy 340g 340g x 12 Jar" }],
+    }));
+    for (const page of shipmentDocModel(named, pi, company).pages) {
+      expect(page.lines[0][4]).toBe("340g x 12 Jar");
+    }
   });
 
   it("names the consignee with its full address on all three documents", () => {

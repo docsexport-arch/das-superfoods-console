@@ -159,11 +159,25 @@ export function packWeightText(grams, unit) {
   if (!(n > 0)) return "";
   return `${n} ${WEIGHT_UNITS.find((u) => u.key === weightUnitOf(unit)).label}`;
 }
-// What tells two lines of the same product apart: the secondary name if the
-// line has one, otherwise its pack in words ("400 g × 20").
+/* What tells two lines of the same product apart: the secondary name if the
+   line has one, otherwise its pack in words ("400 g × 20").
+
+   The label is always shown BESIDE the product's name — in the packing column
+   of a document, under the name on a form, after it in a list — so it says the
+   pack and not the product again. A secondary name typed in full, as the party
+   master has them ("All-Natural Peanut Butter Crunchy 340g x 12 Jar"), keeps
+   only its tail: "340g x 12 Jar" (the owner, 2026-12-05 — decisions/054).
+   Typed as the product's name and nothing else, it says nothing new, so the
+   pack in words is used instead.                                           */
 export function packLabel(product) {
-  const secondary = String((product && product.secondaryName) || "").trim();
-  if (secondary) return secondary;
+  const name = String((product && product.name) || "").trim();
+  let label = String((product && product.secondaryName) || "").trim();
+  if (name && label.slice(0, name.length).toLowerCase() === name.toLowerCase()) {
+    label = label.slice(name.length).replace(/^[\s,.:;–—-]+/, "");
+  }
+  // "340g x  12 Jar" as typed reads as one space between words.
+  label = label.replace(/\s+/g, " ").trim();
+  if (label) return label;
   const weight = packWeightText(product && product.weightPerPackG, product && product.packWeightUnit);
   return weight ? `${weight} × ${toNumber(product.packsPerBox)}` : "";
 }

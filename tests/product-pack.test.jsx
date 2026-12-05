@@ -89,6 +89,23 @@ describe("telling two packs of one product apart", () => {
     expect(party.products[2]).toMatchObject({ name: "Old Line", weightPerPackG: 0, packWeightUnit: "g", secondaryName: "" });
   });
 
+  // The owner's party master holds secondary names typed out in full
+  // ("All-Natural Peanut Butter Crunchy 340g x 12 Jar"). The packing column of
+  // a document stands beside the product's name, so it says the pack alone
+  // (decisions/054).
+  it("says the pack, not the product's name over again", () => {
+    const of = (name, secondaryName) => packLabel({ name, secondaryName, weightPerPackG: 340, packWeightUnit: "g", packsPerBox: 12 });
+    expect(of("All-Natural Peanut Butter Crunchy", "All-Natural Peanut Butter Crunchy 340g x 12 Jar")).toBe("340g x 12 Jar");
+    expect(of("High Protein Muesli Dark Chocolate", "High Protein Muesli Dark Chocolate 400g x 20 PCS")).toBe("400g x 20 PCS");
+    // typed with a stray double space, or a dash between
+    expect(of("Chocolate Peanut Butter Creamy", "Chocolate peanut Butter Creamy 340g x  12 Jar")).toBe("340g x 12 Jar");
+    expect(of("CK Peanut Butter Creamy", "CK Peanut Butter Creamy — 1kg x 6 Jar")).toBe("1kg x 6 Jar");
+    // the name and nothing else says nothing new: the pack in words is used
+    expect(of("All-Natural Peanut Butter Creamy", "All-Natural Peanut Butter Creamy")).toBe("340 g × 12");
+    // a secondary name that is not the product's name is kept whole
+    expect(of("High Protein Oats Dark Chocolate", "High protein oats 400gm*20 pcs")).toBe("High protein oats 400gm*20 pcs");
+  });
+
   it("the label for a line is its secondary name, or failing that its pack in words", () => {
     expect(packLabel(party.products[0])).toBe("High protein oats 400gm*20 pcs");
     expect(packLabel({ weightPerPackG: 1000, packWeightUnit: "kg", packsPerBox: 10 })).toBe("1 kg × 10");

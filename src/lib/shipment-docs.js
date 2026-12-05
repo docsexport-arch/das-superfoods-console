@@ -178,14 +178,18 @@ export function shipmentDocModel(s, pi, company = {}) {
     { label: "Packing", width: 60 },
     { label: "Qty (Box)", lines: ["Qty", "(Box)"], width: 46, num: true },
   ];
-  // The goods cells of a line. The marks sit in the first row's cell, and
-  // "TOTAL ___ Carton" stands above the first description (spec 3).
+  // The goods cells of a line. The marks sit in the first row's cell.
+  //
+  // The description is the product and what a box of it weighs — no
+  // "TOTAL ___ Carton" above the first one (the owner, 2026-12-05): the boxes
+  // are counted in the Qty column, totalled under it, and said again on the
+  // packing list. Saying it inside the description as well read as part of the
+  // first product's name.
   const goodsCells = (l, i) => [
     i === 0 ? marks : [],
     filled([l.batchNo, l.mfgDate ? `MFG ${fmtDate(l.mfgDate)}` : "", l.expDate ? `Best before ${fmtDate(l.expDate)}` : ""]),
     l.hsn,
     filled([
-      i === 0 ? `TOTAL ${fmtNum(m.packing.boxes, 0)} Carton` : "",
       l.name,
       l.netPerBox || l.grossPerBox ? `NET Wt. ${fmtNum(l.netPerBox, 3)} Kgs, Gr wt ${fmtNum(l.grossPerBox, 3)} Kgs` : "",
     ]),
