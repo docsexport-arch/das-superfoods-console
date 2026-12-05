@@ -16,8 +16,7 @@ import { useRoute } from "./lib/route.js";
 import { useNewBuild, shouldReloadNow, rememberTry, triedFor } from "./lib/update.js";
 import { exportRows, exportBook } from "./lib/excel.js";
 import {
-  shipmentModel, shipmentCompany, shipmentHeader, shipmentCharges, taxInvoiceTotals, commercialInvoiceTotals, bankRows, shipmentSheets,
-  transportLines,
+  shipmentCompany, shipmentDocModel, shipmentSheets,
 } from "./lib/shipment-docs.js";
 import { proformaSheetRows, proformaLineAmount, proformaUnits, fileSafe, PROFORMA_SHEET_WIDTHS, quotationModel, quotationFileName, proformaModel } from "./lib/documents.js";
 import { downloadQuotationWord, downloadProformaWord, downloadShipmentWord } from "./lib/word.js";
@@ -2489,6 +2488,8 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
   const saved = editing ? {
     exchangeRate: editing.exchangeRate, containerNo: editing.containerNo, vehicleNo: editing.vehicleNo,
     customSeal: editing.customSeal, lineSeal: editing.lineSeal, portOfLoading: editing.portOfLoading || "",
+    shippingBillNo: editing.shippingBillNo, shippingBillDate: editing.shippingBillDate,
+    preCarriage: editing.preCarriage, portOfReceipt: editing.portOfReceipt, exporterRef: editing.exporterRef,
     docNo: editing.docNo, docDate: editing.date,
     incoterm: editing.incoterm, gstPercent: editing.gstPercent, freight: editing.freight,
     otherAdj: editing.otherAdj, otherReason: editing.otherReason,
@@ -2502,7 +2503,15 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
   const [lineSeal, setLineSeal] = useState(saved.lineSeal || "");
   const [portOfLoading, setPortOfLoading] = useState(saved.portOfLoading ?? (pi.portOfLoading || ""));
   const [incoterm, setIncoterm] = useState(saved.incoterm || pi.shipmentTerm || "FOB");
-  const [gstPercent, setGstPercent] = useState(saved.gstPercent ?? 0);
+  // IGST on the export invoice stands at 5% unless the desk changes it (spec 3.1).
+  const [gstPercent, setGstPercent] = useState(saved.gstPercent ?? 5);
+  // What the export documents carry of their own (db/031). Goods reach the
+  // port by road unless it is said otherwise.
+  const [shippingBillNo, setShippingBillNo] = useState(saved.shippingBillNo || "");
+  const [shippingBillDate, setShippingBillDate] = useState(saved.shippingBillDate || "");
+  const [preCarriage, setPreCarriage] = useState(saved.preCarriage || "Road");
+  const [portOfReceipt, setPortOfReceipt] = useState(saved.portOfReceipt || "");
+  const [exporterRef, setExporterRef] = useState(saved.exporterRef || "");
   // The number and the date are typed by the desk (db/030). One number goes
   // on all three documents. Left empty, the old automatic series gives one.
   const [docNo, setDocNo] = useState(saved.docNo || "");
@@ -2534,6 +2543,7 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
     piId: pi.id, docNo, docDate, items, freight, otherAdj, otherReason, gstPercent, exchangeRate,
     commercialCurrency, commercialConsignee, taxConsignee,
     containerNo, vehicleNo, customSeal, lineSeal, portOfLoading, incoterm,
+    shippingBillNo, shippingBillDate, preCarriage, portOfReceipt, exporterRef,
   });
 
   const submit = async () => {
@@ -2591,6 +2601,25 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
         <Field label="Destination"><input className={input} value={pi.destinationPort || ""} disabled /></Field>
       </div>
 
+      <p className="mb-3 text-sm font-medium">Export document details
+        <span className="font-normal text-[var(--muted)]"> — the shipping bill prints on the export invoice; the rest print on all three</span>
+      </p>
+      <div className="mb-6 grid gap-4 md:grid-cols-4">
+        <Field label="Shipping bill no." hint="Given by customs; left empty it is not printed">
+          <input className={input} value={shippingBillNo} onChange={(e) => setShippingBillNo(e.target.value)} />
+        </Field>
+        <Field label="Shipping bill date">
+          <input type="date" className={input} value={shippingBillDate} onChange={(e) => setShippingBillDate(e.target.value)} />
+        </Field>
+        <Field label="Pre-carriage by"><input className={input} value={preCarriage} onChange={(e) => setPreCarriage(e.target.value)} /></Field>
+        <Field label="Port of receipt" hint="The customs port the container is taken at">
+          <input className={input} value={portOfReceipt} onChange={(e) => setPortOfReceipt(e.target.value)} />
+        </Field>
+        <Field label="Exporter's ref / other references" className="md:col-span-2">
+          <input className={input} value={exporterRef} onChange={(e) => setExporterRef(e.target.value)} />
+        </Field>
+      </div>
+
       <p className="mb-3 text-sm font-medium">Stuffed quantity, batch &amp; dates</p>
       <div className={panel + " mb-3 overflow-x-auto"}>
         <table className="w-full">
@@ -2625,9 +2654,11 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
         </p>
       )}
 
-      <p className="mb-3 mt-6 text-sm font-medium">Adjustments <span className="font-normal text-[var(--muted)]">— in {pi.currency}, except GST which applies to the INR export invoice</span></p>
+      <p className="mb-3 mt-6 text-sm font-medium">Adjustments <span className="font-normal text-[var(--muted)]">— in {pi.currency}, except IGST, which applies to the INR export invoice</span></p>
       <div className="mb-6 grid gap-4 md:grid-cols-4">
-        <Field label="GST % (tax invoice)"><input type="number" className={input} value={gstPercent} onChange={(e) => setGstPercent(e.target.value)} /></Field>
+        <Field label="IGST % (export invoice)" hint="5% unless this shipment is taxed differently">
+          <input type="number" className={input} value={gstPercent} onChange={(e) => setGstPercent(e.target.value)} />
+        </Field>
         <Field label={`Freight (${pi.currency})`} hint={incoterm === "FOB" ? "Add when Das Superfoods books the vessel" : "Already inside " + incoterm}>
           <input type="number" step="0.01" className={input} value={freight} onChange={(e) => setFreight(e.target.value)} />
         </Field>
@@ -2639,7 +2670,7 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
 
       <p className="mb-3 text-sm font-medium">Consignee &amp; currency</p>
       <div className="mb-6 grid gap-4 md:grid-cols-3">
-        <Field label="Tax invoice consignee" hint="Kept as TO THE ORDER so the buyer stays off the shipping bill">
+        <Field label="Export invoice consignee" hint="Kept as TO THE ORDER so the buyer stays off the shipping bill">
           <input className={input} value={taxConsignee} onChange={(e) => setTaxConsignee(e.target.value)} />
         </Field>
         <Field label="Commercial invoice consignee">
@@ -2658,13 +2689,13 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
 
       <div className="mb-6 grid gap-4 md:grid-cols-3">
         <div className={panel + " p-4 text-sm"}>
-          <p className="mb-2 text-xs uppercase tracking-wider text-[var(--faint)]">Tax invoice · INR</p>
+          <p className="mb-2 text-xs uppercase tracking-wider text-[var(--faint)]">Export invoice · INR</p>
           {t.needsExchangeRate ? (
             <p className="text-[var(--status-warn)]">Enter the exchange rate to see the INR figures.</p>
           ) : (
             <React.Fragment>
               <p className="text-[var(--muted)]">Total <span className="font-num text-[var(--text)]">{fmtMoney(t.inrTotal, "INR")}</span></p>
-              <p className="text-[var(--muted)]">GST <span className="font-num text-[var(--text)]">{fmtMoney(t.gst, "INR")}</span></p>
+              <p className="text-[var(--muted)]">IGST <span className="font-num text-[var(--text)]">{fmtMoney(t.gst, "INR")}</span></p>
               <p className="mt-1 font-medium">Grand total <span className="font-num">{fmtMoney(t.grandTotal, "INR")}</span></p>
               <p className="mt-1 text-xs italic text-[var(--muted)]">{amountInWords(t.grandTotal, "INR")}</p>
             </React.Fragment>
@@ -2694,160 +2725,125 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
   );
 }
 
-/* The shipment's three documents as printed pages, one page each. Drawn from
-   shipmentModel() — the same reading the Excel workbook uses — so the tax
-   invoice, commercial invoice and packing list cannot disagree with each
-   other or with the workbook. The browser's "Save as PDF" makes the file.  */
-function DocHead({ company, title, rows }) {
+/* The shipment's three export documents as printed pages, one page each —
+   the commercial invoice, the export invoice and the packing list. Drawn from
+   shipmentDocModel(): the same description the Word file and the Excel
+   workbook are drawn from (decisions/049), in the house style the quotation
+   and the proforma are set in. The browser's "Save as PDF" makes the file. */
+
+// A cell given as several texts prints as a line each — the marks and seals,
+// the batch with its dates, the description with its weights.
+function DocCell({ value, num }) {
+  const lines = Array.isArray(value) ? value : [value];
   return (
-    <React.Fragment>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
+    <td className={num ? "num" : undefined}>
+      {lines.map((line, i) => <p key={i} style={i === 0 ? undefined : { marginTop: 2 }}>{line}</p>)}
+    </td>
+  );
+}
+
+function ExportDocument({ m, page }) {
+  return (
+    <div className="doc house">
+      {/* The letterhead on its band, the label the document gives us over it
+          ("Exporter", or "Manufacturer/Exporter" on the export invoice). */}
+      <div className="house-head">
         <div>
-          <p style={{ fontSize: 18, fontWeight: "bold", margin: 0 }}>{company.name || "Das Superfoods"}</p>
-          <p className="muted" style={{ margin: "2px 0 0", maxWidth: 320 }}>{company.address}</p>
-          <p className="muted" style={{ margin: "2px 0 0" }}>
-            {[company.gstNo ? `GST ${company.gstNo}` : "", company.iecCode ? `IEC ${company.iecCode}` : ""].filter(Boolean).join(" · ")}
-          </p>
+          <p className="house-label">{page.exporterLabel}</p>
+          <p style={{ fontSize: 18, fontWeight: "bold" }}>{m.companyName}</p>
+          <p className="muted" style={{ marginTop: 2, maxWidth: 340 }}>{m.companyAddress}</p>
+          <p className="muted" style={{ marginTop: 2 }}>{m.companyIds}</p>
         </div>
         <div style={{ textAlign: "right" }}>
-          <h1>{title}</h1>
-          {rows.map(([label, value], i) => (
-            <p key={label} className={i === 0 ? undefined : "muted"} style={{ margin: i === 0 ? "6px 0 0" : 0, fontWeight: i === 0 ? "bold" : "normal" }}>{label}: {value || "—"}</p>
-          ))}
+          <h1>{page.title}</h1>
+          {page.subtitle && <p className="muted" style={{ marginTop: 2, maxWidth: 280, marginLeft: "auto" }}>{page.subtitle}</p>}
+          <table className="house-details">
+            <tbody>
+              {page.details.map(([name, value], i) => (
+                <tr key={name}><td className="muted">{name}</td><td>{i === 0 ? <b>{value}</b> : (value || "—")}</td></tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       </div>
       <div className="rule" />
-    </React.Fragment>
-  );
-}
 
-function DocBlock({ title, lines }) {
-  return (
-    <div style={{ flex: 1 }}>
-      <p className="muted" style={{ margin: 0, fontSize: 11, textTransform: "uppercase", letterSpacing: ".06em" }}>{title}</p>
-      {lines.map((line, i) => (
-        <p key={i} className={i === 0 ? undefined : "muted"} style={{ margin: i === 0 ? "3px 0 0" : 0, fontWeight: i === 0 ? "bold" : "normal" }}>{line}</p>
+      {/* Who it is for on the left, how it travels on the right. */}
+      <div className="house-two">
+        <div>
+          {page.left.map((b, k) => (
+            <div key={b.label} style={k === 0 ? undefined : { marginTop: 12 }}>
+              <p className="house-label">{b.label}</p>
+              {b.lines.map((line, i) => (
+                <p key={i} className={i === 0 ? undefined : "muted"} style={i === 0 ? { fontWeight: "bold" } : undefined}>{line}</p>
+              ))}
+            </div>
+          ))}
+        </div>
+        <div>
+          {page.right.map((b) => (
+            <div key={b.label}>
+              <p className="house-label">{b.label}</p>
+              {b.lines.map((line, i) => <p key={i}>{line}</p>)}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <table className="house-lines">
+        <thead>
+          <tr>
+            {page.columns.map((c) => (
+              <th key={c.label} className={c.num ? "num" : undefined} style={c.width ? { width: c.width } : undefined}>
+                {(c.lines || [c.label]).map((line, i) => <p key={i}>{line}</p>)}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {page.lines.map((cells, i) => (
+            <tr key={i}>
+              {cells.map((cell, j) => <DocCell key={j} value={cell} num={page.columns[j].num} />)}
+            </tr>
+          ))}
+          {page.totals.map((row, r) => (
+            <tr key={r}>
+              {row.map((c, j) => (c.bare
+                ? <td key={j}></td>
+                : <td key={j} colSpan={c.span} className="num">{c.strong ? <b>{c.text}</b> : c.text}</td>))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      {/* The weights, then the amount in words, then the declaration. */}
+      {page.notes.map((note, i) => (
+        <p key={note} style={{ marginTop: i === 0 ? 8 : 2, fontWeight: "bold" }}>{note}</p>
       ))}
-    </div>
-  );
-}
+      {page.words && <p style={{ marginTop: 8, fontStyle: "italic" }}>{page.words}</p>}
+      {page.declaration.map((line, i) => (
+        <p key={line} className="muted" style={{ marginTop: i === 0 ? 10 : 2 }}>{line}</p>
+      ))}
 
-function PriceTable({ m, totals }) {
-  const under = [...shipmentCharges(m), ...totals];
-  return (
-    <table>
-      <thead>
-        <tr>
-          <th style={{ width: 28 }}>#</th><th>Product</th><th style={{ width: 80 }}>HSN</th>
-          <th className="num" style={{ width: 56 }}>Boxes</th><th className="num" style={{ width: 56 }}>Units</th>
-          <th className="num" style={{ width: 96 }}>{m.intl ? "Rate" : "MRP"} / box ({m.currency})</th>
-          <th className="num" style={{ width: 104 }}>Amount ({m.currency})</th>
-        </tr>
-      </thead>
-      <tbody>
-        {m.lines.map((l) => (
-          <tr key={l.no}>
-            <td>{l.no}</td><td>{l.name}</td><td>{l.hsn}</td>
-            <td className="num">{l.boxes}</td><td className="num">{l.units}</td>
-            <td className="num">{fmtNum(l.price)}</td><td className="num">{fmtNum(l.amount)}</td>
-          </tr>
-        ))}
-        <tr>
-          <td colSpan={3} className="num"><b>Total</b></td>
-          <td className="num"><b>{m.packing.boxes}</b></td><td className="num"><b>{m.packing.units}</b></td>
-          <td></td><td className="num"><b>{fmtNum(m.subtotal)}</b></td>
-        </tr>
-        {under.map(([label, value], i) => (
-          <tr key={label}>
-            <td colSpan={6} className="num">{i === under.length - 1 ? <b>{label}</b> : label}</td>
-            <td className="num">{i === under.length - 1 ? <b>{fmtNum(value)}</b> : fmtNum(value)}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-}
-
-function Signatory({ company }) {
-  return (
-    <div style={{ textAlign: "right" }}>
-      <p style={{ margin: 0 }}>For <b>{company.name || "Das Superfoods"}</b></p>
-      <p className="muted" style={{ margin: "44px 0 0" }}>Authorised signatory</p>
+      <div className="house-section" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: 24 }}>
+        <div className="house-box">
+          <p className="house-label">{page.bank.title}</p>
+          {page.bank.rows.map(([name, value]) => <p key={name}><span className="muted">{name}</span> {value}</p>)}
+        </div>
+        <div style={{ textAlign: "right" }}>
+          <p>For <b>{m.signFor}</b></p>
+          <p className="muted" style={{ marginTop: 44 }}>{m.signatory}</p>
+        </div>
+      </div>
     </div>
   );
 }
 
 function ShipmentDocuments({ s, pi, company }) {
-  const m = shipmentModel(s, pi);
+  const m = shipmentDocModel(s, pi, company);
   return (
     <React.Fragment>
-      <div className="doc">
-        <DocHead company={company} title="Tax invoice" rows={shipmentHeader(s, m.tax.no)} />
-        <div style={{ display: "flex", gap: 32 }}>
-          <DocBlock title="Consignee" lines={[m.tax.consignee || "—"]} />
-          <DocBlock title="Shipment" lines={transportLines(s, false)} />
-        </div>
-        <PriceTable m={m} totals={taxInvoiceTotals(m)} />
-        <p style={{ marginTop: 8, fontStyle: "italic" }}>Amount in words: {amountInWords(m.tax.grandTotal, "INR")}</p>
-        <div style={{ marginTop: 40 }}><Signatory company={company} /></div>
-      </div>
-
-      <div className="doc">
-        <DocHead company={company} title="Commercial invoice" rows={shipmentHeader(s, m.commercial.no)} />
-        <div style={{ display: "flex", gap: 32 }}>
-          <DocBlock title="Buyer" lines={[s.buyerName || "—", s.buyerAddress || ""]} />
-          <DocBlock title="Consignee" lines={[m.commercial.consignee || "—"]} />
-          <DocBlock title="Shipment" lines={transportLines(s, false)} />
-        </div>
-        <PriceTable m={m} totals={commercialInvoiceTotals(m)} />
-        <p style={{ marginTop: 8, fontStyle: "italic" }}>Amount in words: {amountInWords(m.commercial.total, m.commercial.currency)}</p>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginTop: 28 }}>
-          <div>
-            <p style={{ margin: 0, fontWeight: "bold" }}>BANK DETAILS FOR TRANSFER</p>
-            {bankRows(company).map(([label, value], i) => (
-              <p key={label} style={{ margin: i === 0 ? "3px 0 0" : 0 }}><b>{label}:</b> {value || "—"}</p>
-            ))}
-          </div>
-          <Signatory company={company} />
-        </div>
-      </div>
-
-      <div className="doc">
-        <DocHead company={company} title="Packing list" rows={shipmentHeader(s, s.docNo)} />
-        <div style={{ display: "flex", gap: 32 }}>
-          <DocBlock title="Consignee" lines={[m.commercial.consignee || "—"]} />
-          <DocBlock title="Shipment" lines={transportLines(s, true)} />
-        </div>
-        <table>
-          <thead>
-            <tr>
-              <th style={{ width: 28 }}>#</th><th>Product</th><th style={{ width: 80 }}>Batch</th>
-              <th style={{ width: 76 }}>MFG</th><th style={{ width: 76 }}>EXP</th>
-              <th className="num" style={{ width: 52 }}>Boxes</th><th className="num" style={{ width: 52 }}>Units</th>
-              <th className="num" style={{ width: 72 }}>Net kg</th><th className="num" style={{ width: 72 }}>Gross kg</th>
-            </tr>
-          </thead>
-          <tbody>
-            {m.lines.map((l) => (
-              <tr key={l.no}>
-                <td>{l.no}</td><td>{l.name}</td><td>{l.batchNo}</td><td>{l.mfgDate ? fmtDate(l.mfgDate) : ""}</td><td>{l.expDate ? fmtDate(l.expDate) : ""}</td>
-                <td className="num">{l.boxes}</td><td className="num">{l.units}</td>
-                <td className="num">{fmtNum(l.net, 3)}</td><td className="num">{fmtNum(l.gross, 3)}</td>
-              </tr>
-            ))}
-            <tr>
-              <td colSpan={5} className="num"><b>Total</b></td>
-              <td className="num"><b>{m.packing.boxes}</b></td><td className="num"><b>{m.packing.units}</b></td>
-              <td className="num"><b>{fmtNum(m.packing.net, 3)}</b></td><td className="num"><b>{fmtNum(m.packing.gross, 3)}</b></td>
-            </tr>
-            <tr>
-              <td colSpan={7} className="num">Tonnes</td>
-              <td className="num">{fmtNum(m.packing.net / 1000, 3)}</td><td className="num">{fmtNum(m.packing.gross / 1000, 3)}</td>
-            </tr>
-          </tbody>
-        </table>
-        <div style={{ marginTop: 40 }}><Signatory company={company} /></div>
-      </div>
+      {m.pages.map((page) => <ExportDocument key={page.title} m={m} page={page} />)}
     </React.Fragment>
   );
 }
@@ -2980,9 +2976,9 @@ function ShipmentsPage() {
     { label: "Gross kg", value: (f) => f.packingList.grossWeight },
     { label: "Gross tonnes", value: (f) => toNumber(f.packingList.grossWeight) / 1000 },
     { label: "Exchange rate", value: (f) => f.exchangeRate },
-    { label: "Tax invoice total (INR)", value: (f) => f.taxInvoice.total, width: 22 },
-    { label: "GST (INR)", value: (f) => f.taxInvoice.gst },
-    { label: "Tax invoice grand total (INR)", value: (f) => f.taxInvoice.grandTotal, width: 26 },
+    { label: "Export invoice total (INR)", value: (f) => f.taxInvoice.total, width: 26 },
+    { label: "IGST (INR)", value: (f) => f.taxInvoice.gst },
+    { label: "Export invoice grand total (INR)", value: (f) => f.taxInvoice.grandTotal, width: 30 },
     { label: "Commercial currency", value: (f) => f.commercialInvoice.currency },
     { label: "Commercial value", value: (f) => f.commercialInvoice.total },
   ];
@@ -3114,9 +3110,9 @@ function ShipmentsPage() {
           <div className="grid gap-4 md:grid-cols-3">
             <div className={panel + " p-4 text-sm"}>
               <p className="font-num text-xs text-[var(--accent)]">{detail.taxDocNo}</p>
-              <p className="mb-2 text-xs uppercase tracking-wider text-[var(--faint)]">Tax invoice · INR</p>
+              <p className="mb-2 text-xs uppercase tracking-wider text-[var(--faint)]">Export invoice · INR</p>
               <p className="text-[var(--muted)]">Consignee {detail.taxInvoice.consignee}</p>
-              <p className="text-[var(--muted)]">Total <span className="font-num">{fmtMoney(detail.taxInvoice.total, "INR")}</span> · GST <span className="font-num">{fmtMoney(detail.taxInvoice.gst, "INR")}</span></p>
+              <p className="text-[var(--muted)]">Total <span className="font-num">{fmtMoney(detail.taxInvoice.total, "INR")}</span> · IGST <span className="font-num">{fmtMoney(detail.taxInvoice.gst, "INR")}</span></p>
               <p className="mt-1 font-medium font-num">{fmtMoney(detail.taxInvoice.grandTotal, "INR")}</p>
               <p className="mt-1 text-xs italic text-[var(--muted)]">{amountInWords(detail.taxInvoice.grandTotal, "INR")}</p>
             </div>

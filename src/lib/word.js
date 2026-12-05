@@ -106,17 +106,23 @@ function kit(docx) {
     // A little wider than the PDF: Word keeps a column to its width where the
     // browser lets a heading push it out.
     // And never narrower than its own heading ("TAXABLE VALUE"), so a heading stays on its line.
-    const heading = (c) => px(Math.max(...(c.lines || [c.label]).map((l) => wordText(l).length)) * (caps ? 9.2 : 6.4) + 18);
+    const per = o.charWidth || (caps ? 9.2 : 6.4);
+    const heading = (c) => px(Math.max(...(c.lines || [c.label]).map((l) => wordText(l).length)) * per + 18);
     const fit = (c) => Math.max(Math.round(px(c.width) * 1.1), heading(c));
     const fixed = columns.reduce((sum, c) => sum + (c.width ? fit(c) : 0), 0);
     const widths = columns.map((c) => (c.width ? fit(c) : CONTENT - fixed));
-    const cell = (text, i, o = {}) => new TableCell({
-      width: { size: o.span ? widths.slice(i, i + o.span).reduce((a, b) => a + b, 0) : widths[i], type: WidthType.DXA },
-      columnSpan: o.span, borders: all(o.head ? headRule : line),
-      margins: { top: px(6), bottom: px(6), left: px(8), right: px(8) },
-      shading: o.head ? { type: ShadingType.CLEAR, fill, color: "auto" } : undefined,
+    // A document with many columns is set a little smaller and tighter, as the
+    // printed page is (decisions/049), so it still fits on one sheet.
+    const body = o.charWidth ? SMALL : undefined;
+    const pad = o.charWidth ? { v: px(4), h: px(6) } : { v: px(6), h: px(8) };
+    const cell = (text, i, o2 = {}) => new TableCell({
+      width: { size: o2.span ? widths.slice(i, i + o2.span).reduce((a, b) => a + b, 0) : widths[i], type: WidthType.DXA },
+      columnSpan: o2.span, borders: all(o2.head ? headRule : line),
+      margins: { top: pad.v, bottom: pad.v, left: pad.h, right: pad.h },
+      shading: o2.head ? { type: ShadingType.CLEAR, fill, color: "auto" } : undefined,
       // A heading can run over several lines ("Price (USD)" / "(Case/Box)" / "FOB"): a paragraph each.
-      children: [].concat(text).map((t) => para(run(t, o.head ? { bold: true, size: SMALL, caps, tracking: caps ? 10 : 0 } : { bold: o.bold }), { right: o.right })),
+      // So can a cell: the marks, the batch with its dates, the description.
+      children: [].concat(text).map((t) => para(run(t, o2.head ? { bold: true, size: SMALL, caps, tracking: caps ? 10 : 0 } : { bold: o2.bold, size: body }), { right: o2.right, mark: body ? { size: body } : undefined })),
     });
     return new Table({
       width: { size: CONTENT, type: WidthType.DXA }, columnWidths: widths, layout: TableLayoutType.FIXED,
@@ -146,9 +152,12 @@ function kit(docx) {
 
   // Several pages in one file: a section each, which is what makes Word start
   // a new page — the invoice's three documents (decisions/047).
-  const documentPages = (m, pages) => new Document({
+  // line: how far apart the lines are set, in twentieths of a point. The
+  // export documents are set tighter (264, the printed page's own 12px/1.5)
+  // so a page of them still fits on one sheet (decisions/049).
+  const documentPages = (m, pages, o = {}) => new Document({
     creator: wordText(m.companyName), title: wordText(`${m.title} ${m.docNo}`),
-    styles: { default: { document: { run: { font: "Georgia", size: BODY, color: INK }, paragraph: { spacing: { line: 312 } } } } },
+    styles: { default: { document: { run: { font: "Georgia", size: BODY, color: INK }, paragraph: { spacing: { line: o.line || 312 } } } } },
     sections: pages.map((children) => ({
       properties: { page: {
         size: { width: PAGE.width, height: PAGE.height },
@@ -266,12 +275,14 @@ export function buildShipmentDocx(docx, m) {
   const page = (p) => [
     sideBySide(
       [
-        para(run(m.companyName, { bold: true, size: NAME })),
+        para(run(p.exporterLabel, { muted: true, bold: true, size: SMALL })),
+        para(run(m.companyName, { bold: true, size: NAME }), { before: px(2) }),
         ...(m.companyAddress ? [para(run(m.companyAddress, { muted: true }), { before: px(2) })] : []),
         ...(m.companyIds ? [para(run(m.companyIds, { muted: true }), { before: px(2) })] : []),
       ],
       [
         para(run(p.title, { size: TITLE + 3 }), { right: true }),
+        ...(p.subtitle ? [para(run(p.subtitle, { muted: true }), { right: true, before: px(2) })] : []),
         ...p.details.map(([name, value], i) => para([run(`${name}  `, { muted: true }), run(value || "—", { bold: i === 0 })], { right: true, before: i === 0 ? px(6) : 0 })),
       ],
       LETTERHEAD, 0, { fill: ACCENT_FILL },
@@ -285,8 +296,12 @@ export function buildShipmentDocx(docx, m) {
     ),
     // Two tables with nothing between them would be joined into one by Word.
     spacer({ before: px(11), after: px(11) }),
-    priceTable(p.columns, p.lines, p.totals, { caps: false, fill: ACCENT_FILL, headRule: ACCENT_RULE }),
+    // Nine columns on A4: the headings are measured by a narrower letter so the
+    // description still has room.
+    priceTable(p.columns, p.lines, p.totals, { caps: false, fill: ACCENT_FILL, headRule: ACCENT_RULE, charWidth: 5.2 }),
+    ...p.notes.map((note, i) => para(run(note, { bold: true }), { before: i === 0 ? px(8) : px(2) })),
     ...(p.words ? [para(run(p.words, { italics: true }), { before: px(8) })] : []),
+    ...p.declaration.map((line, i) => para(run(line, { muted: true }), { before: i === 0 ? px(10) : px(2) })),
     ...(p.bank
       // The bank details boxed on the left, the signature on the right, feet level.
       ? [spacer({ before: px(11), after: px(11) }),
@@ -296,7 +311,7 @@ export function buildShipmentDocx(docx, m) {
         ], LETTERHEAD, { boxed: [true, false], bottom: true })]
       : signature(m, { before: px(44) })),
   ];
-  return documentPages(m, m.pages.map(page));
+  return documentPages(m, m.pages.map(page), { line: 264 });
 }
 
 export const quotationWordName = (q) => `${quotationFileName(q)}.docx`;

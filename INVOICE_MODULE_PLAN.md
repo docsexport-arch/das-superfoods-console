@@ -221,12 +221,17 @@ decided by the party's type, which is already how the data is shaped.
 
 1. ~~**Typed invoice number and date, one number on all three documents, no
    round off.**~~ **Done — db/030, decisions/048, live 2026-12-05.**
-2. **Export document fields and wording**: "Supply Meant for Export with
+2. ~~**Export document fields and wording**: "Supply Meant for Export with
    Payment of Integrated Tax (IGST)" and the Manufacturer/Exporter label;
    IGST 5% by default; the INR rate column; shipping bill no./date,
    pre-carriage (Road), port of receipt, exporter's ref; TOTAL ___ Carton,
    the NET/GROSS second description line, the Marks & Nos. cell. The three
-   printed pages come into the house style at the same time.
+   printed pages come into the house style at the same time.~~
+   **Done — db/031, decisions/049, live 2026-12-05.** The three documents are
+   drawn from one description for the PDF, the Word file and the Excel sheets;
+   the export invoice's rupee figures are stored line by line, so the printed
+   lines add up to the figure under them. The spec's worked example comes out
+   to the paisa.
 3. **Company Profile**: PAN, CIN, FSSAI, UDYAM, tel, e-mail, mobile (text
    only — no images).
 4. **Freight folded into the rate** (spec section 5), with the preview panel

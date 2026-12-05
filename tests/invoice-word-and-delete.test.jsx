@@ -1,10 +1,9 @@
 // The invoice downloads as a Word file, and can be deleted (decisions/047,
-// db/029). Class prevented: the Word file and the printed pages saying
-// different things; the three documents run together on one page; the bank
-// details printed on a packing list; a delete that leaves the proforma
-// invoiced against an invoice that is gone; a delete that removes a row
-// instead of retiring it, or leaves no record of what it held; a number
-// handed out twice.
+// 049; db/029). Class prevented: the Word file and the printed pages saying
+// different things; the three documents run together on one page; a document
+// without the declaration or the bank details; a delete that leaves the
+// proforma invoiced against an invoice that is gone; a delete that removes a
+// row instead of retiring it, or leaves no record of what it held.
 //
 // Every bank value, buyer and figure in this file is made up.
 import React from "react";
@@ -17,7 +16,7 @@ import * as docx from "docx";
 import JSZip from "jszip";
 import { AppCtx, ShipmentsPage, ShipmentDocuments } from "../src/app.jsx";
 import { emptyStore, shipmentFromRow } from "../src/lib/db.js";
-import { shipmentCompany, shipmentWordModel, transportLines } from "../src/lib/shipment-docs.js";
+import { shipmentCompany, shipmentWordModel, marksLines, shipmentLines } from "../src/lib/shipment-docs.js";
 import { buildShipmentDocx, shipmentWordName } from "../src/lib/word.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -26,20 +25,27 @@ const appSource = text("src", "app.jsx");
 const sql029 = text("db", "029_delete_shipment.sql");
 const page = appSource.slice(appSource.indexOf("function ShipmentsPage("), appSource.indexOf("function AnalyticsPage("));
 
+// 240 × 17.77 = 4,264.80 + 120 freight = 4,384.80 USD. In rupees, line by line
+// (db/031): 17.77 × 83.25 → ₹1,479.35 a carton, 240 × 1,479.35 = ₹3,55,044.00,
+// + ₹9,990.00 freight = ₹3,65,034.00 taxable, IGST 5% ₹18,251.70,
+// grand total ₹3,83,285.70.
 const line = (over = {}) => ({ id: "l1", name: "Peanut Butter Creamy 340g", hsn: "20081100", boxQty: 240, rate: 17.77, mrp: 0,
-  netWt: 1.36, grossWt: 1.52, packsPerBox: 4, batchNo: "B-2291", mfgDate: "2026-10-01", expDate: "2027-09-30", ...over });
+  netWt: 1.36, grossWt: 1.52, packsPerBox: 4, weightPerPackG: 340, packWeightUnit: "g",
+  batchNo: "B-2291", mfgDate: "2026-10-01", expDate: "2027-09-30", inrRate: 1479.35, inrAmount: 355044, ...over });
 const pi = {
   id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", docNo: "PI/25-26/014", date: "2026-10-03", type: "international", currency: "USD",
   buyerName: "Crosschannel Imports Inc.", buyerAddress: "Newark, NJ", consigneeName: "Crosschannel Logistics",
-  portOfLoading: "Mundra", destinationPort: "New York", shipmentTerm: "CIF", items: [line()], linkedFinalInvoiceId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+  portOfLoading: "Mundra", destinationPort: "New York", shipmentTerm: "CIF", paymentTerm: "30 days against documents",
+  items: [line()], linkedFinalInvoiceId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
 };
 const shipmentRow = (over = {}) => ({
-  id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", doc_no: "DS-INV-2026-0007", tax_doc_no: "DS-INV-2026-0007-TAX", commercial_doc_no: "DS-INV-2026-0007-COM",
+  id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", doc_no: "DS-INV-2026-0007", tax_doc_no: "DS-INV-2026-0007", commercial_doc_no: "DS-INV-2026-0007",
   doc_date: "2026-10-06", proforma_id: pi.id, proforma_no: pi.docNo, proforma_date: "2026-10-03",
   buyer_name: pi.buyerName, buyer_address: pi.buyerAddress, order_no: "PO-77", order_date: "2026-10-01",
   exchange_rate: 83.25, container_no: "MSKU7654321", vehicle_no: "GJ01AB1234", customs_seal: "CS-1", line_seal: "LS-2",
   port_of_loading: "Mundra", incoterm: "CIF", gst_percent: 5, round_off: 0, freight: 120, other_adjustment: 0, other_reason: "",
-  tax_invoice: { consignee: "TO THE ORDER", currency: "INR", total: 365034.6, gst: 18251.73, roundOff: 0, grandTotal: 383286.33 },
+  shipping_bill_no: "7701234", shipping_bill_date: "2026-10-05", pre_carriage: "Road", port_of_receipt: "Rajkot", exporter_ref: "EXP/REF/22",
+  tax_invoice: { consignee: "TO THE ORDER", currency: "INR", total: 365034, gst: 18251.7, roundOff: 0, grandTotal: 383285.7 },
   commercial_invoice: { consignee: "Crosschannel Logistics", currency: "USD", total: 4384.8 },
   packing_list: { totalBoxes: 240, totalPacks: 960, netWeight: 326.4, grossWeight: 364.8 },
   company_snapshot: { name: "Example Foods Pvt. Ltd.", address: "1 Sample Road, Testville", gstNo: "24AAAAA0000A1Z5", iecCode: "0312345678",
@@ -70,63 +76,94 @@ const opened = async (m) => {
 const pdfText = () => unescape(renderToString(<ShipmentDocuments s={s} pi={pi} company={company} />)
   .replace(/<!-- -->/g, "").replace(/<\/?(?:b|i)>/g, "").replace(/<[^>]+>/g, "\n"));
 
-// Every piece of wording on a page, in reading order.
+// Every piece of wording on a page, in reading order. A cell can be several
+// lines, so cells are flattened too.
 const pageWording = (p) => [
-  p.title, ...p.details.flat(),
+  p.exporterLabel, p.title, p.subtitle, ...p.details.flat(),
   ...[...p.left, ...p.right].flatMap((b) => [b.label, ...b.lines]),
-  ...p.columns.map((c) => c.label), ...p.lines.flat(), ...p.totals.flatMap((r) => r.map((c) => c.text)),
-  p.words, ...(p.bank ? [p.bank.title, ...p.bank.rows.flat()] : []),
+  ...p.columns.flatMap((c) => c.lines || [c.label]), ...p.lines.flat(2),
+  ...p.totals.flatMap((r) => r.map((c) => c.text)),
+  ...p.notes, p.words, ...p.declaration, ...(p.bank ? [p.bank.title, ...p.bank.rows.flat()] : []),
 ].filter((t) => String(t).trim() !== "");
 
 describe("what the invoice's Word file holds", () => {
   const m = shipmentWordModel(s, pi, company);
 
   it("three documents, a page each, in the order they are printed", () => {
-    expect(m.pages.map((p) => p.title)).toEqual(["Tax invoice", "Commercial invoice", "Packing list"]);
+    expect(m.pages.map((p) => p.title)).toEqual(["Commercial Invoice", "Export Invoice", "Packing List"]);
+    expect(m.pages.map((p) => p.exporterLabel)).toEqual(["Exporter", "Manufacturer/Exporter", "Exporter"]);
+    expect(m.pages[1].subtitle).toBe("Supply Meant for Export with Payment of Integrated Tax (IGST)");
   });
 
-  it("each page carries its own number: the tax invoice's, the commercial invoice's, the shipment's", () => {
+  it("every page carries the one invoice number, and the proforma it was raised against", () => {
     expect(m.pages.map((p) => p.details[0])).toEqual([
-      ["Invoice No", "DS-INV-2026-0007-TAX"], ["Invoice No", "DS-INV-2026-0007-COM"], ["Invoice No", "DS-INV-2026-0007"],
+      ["Invoice No", "DS-INV-2026-0007"], ["Invoice No", "DS-INV-2026-0007"], ["Invoice No", "DS-INV-2026-0007"],
     ]);
-    // and the proforma it was raised against, on all three
-    for (const p of m.pages) expect(p.details).toContainEqual(["PI No", "PI/25-26/014"]);
+    for (const p of m.pages) expect(p.details).toContainEqual(["P.I. No", "PI/25-26/014"]);
+    // the shipping bill and the exchange rate belong to the export invoice
+    expect(m.pages[1].details).toContainEqual(["Shipping Bill No", "7701234"]);
+    expect(m.pages[1].details).toContainEqual(["Exchange Rate (1 USD = ₹)", "83.25"]);
+    expect(JSON.stringify([m.pages[0].details, m.pages[2].details])).not.toMatch(/Shipping Bill|Exchange Rate/);
   });
 
-  it("the money pages price the lines in the proforma's currency and end on their own bottom line", () => {
-    const [tax, com] = m.pages;
-    expect(tax.columns.map((c) => c.label)).toEqual(["#", "Product", "HSN", "Boxes", "Units", "Rate / box (USD)", "Amount (USD)"]);
-    // Total, then the charges down to the USD total, then the rate and the rupee figures
-    expect(tax.totals.map((r) => r[0].text)).toEqual(["Total", "Freight", "Total (USD)", "Exchange rate (INR per USD)", "Taxable value (INR)", "GST @ 5%", "Grand total (INR)"]);
+  it("the commercial invoice prices the lines in the proforma's currency and ends on the incoterm's grand total", () => {
+    const com = m.pages[0];
+    expect(com.columns.map((c) => c.label)).toEqual(["Marks & Nos. / Container No.", "Batch No. / MFG / Best before",
+      "HSN Code", "Description of Goods", "Packing", "Qty (Box)", "Rate (USD) / Per Carton", "Amount (USD)"]);
+    expect(com.lines[0].slice(6)).toEqual(["US$ 17.77", "4,264.80"]);
+    expect(com.totals.map((r) => r[0].text)).toEqual(["Total", "Freight (USD)", "GRAND TOTAL CIF"]);
+    expect(com.totals.at(-1).every((c) => c.strong)).toBe(true);
+    expect(com.words).toBe("Amount in words: CIF US Dollars four thousand three hundred eighty four and eighty cents only");
+  });
+
+  it("the export invoice prices them in rupees, line by line, down to the IGST grand total", () => {
+    const tax = m.pages[1];
+    expect(tax.columns.at(-2).label).toBe("Rate (INR) / Per Carton");
+    expect(tax.lines[0].slice(6)).toEqual(["₹ 1,479.35", "3,55,044.00"]);
+    expect(tax.totals.map((r) => r[0].text)).toEqual(["Total Amount", "Freight (₹)", "Taxable value (₹)", "IGST @ 5%", "GRAND TOTAL (₹)"]);
     expect(tax.totals.at(-1).every((c) => c.strong)).toBe(true);
-    // the rupee grand total in words on the tax invoice; the USD total on the commercial one
-    expect(tax.words).toBe("Amount in words: Rupees three lakh eighty three thousand two hundred eighty six and thirty three paise only");
-    expect(com.totals.map((r) => r[0].text)).toEqual(["Total", "Freight", "Total (USD)"]);
-    expect(com.words).toMatch(/four thousand three hundred eighty four/i);
-    expect(com.words).toMatch(/dollars/i);
+    expect(tax.words).toBe("Amount in words: Rupees three lakh eighty three thousand two hundred eighty five and seventy paise only");
+    expect(JSON.stringify(tax)).not.toMatch(/round off/i);
   });
 
-  it("the packing list carries batches, dates and weights — and no money at all", () => {
+  it("every line says the marks, the batch with its dates, the carton total and what one box weighs", () => {
+    for (const p of m.pages) {
+      expect(p.lines[0][0]).toEqual(["Container MSKU7654321", "Custom seal CS-1", "Vehicle GJ01AB1234", "Line seal LS-2"]);
+      expect(p.lines[0][1]).toEqual(["B-2291", "MFG 01/10/2026", "Best before 30/09/2027"]);
+      expect(p.lines[0][3]).toEqual(["TOTAL 240 Carton", "Peanut Butter Creamy 340g", "NET Wt. 1.360 Kgs, Gr wt 1.520 Kgs"]);
+      expect(p.lines[0][4]).toBe("340 g × 4");
+    }
+  });
+
+  it("the packing list carries quantities and weights — and no money at all", () => {
     const pack = m.pages[2];
-    expect(pack.columns.map((c) => c.label)).toEqual(["#", "Product", "Batch", "MFG", "EXP", "Boxes", "Units", "Net kg", "Gross kg"]);
-    expect(pack.lines[0]).toEqual(["1", "Peanut Butter Creamy 340g", "B-2291", "01/10/2026", "30/09/2027", "240", "960", "326.400", "364.800"]);
-    expect(pack.totals.map((r) => r[0].text)).toEqual(["Total", "Tonnes"]);
+    expect(pack.columns.slice(6).map((c) => c.label)).toEqual(["Qty (Nos)", "Net Wt. (Kgs)", "Gross Wt. (Kgs)"]);
+    expect(pack.lines[0].slice(5)).toEqual(["240", "960", "326.400", "364.800"]);
+    expect(pack.totals.map((r) => r[0].text)).toEqual(["Grand Total"]);
+    expect(pack.notes).toEqual(["TOTAL CARTONS: 240", "NET WEIGHT: 326.400 KGS", "GROSS WEIGHT: 364.800 KGS"]);
     expect(pack.words).toBe("");
-    expect(JSON.stringify(pack)).not.toContain("USD");
+    expect(pack.declaration.at(-1)).toBe("Please seal & sign and return to us by Email/Fax.");
+    expect(JSON.stringify(pack)).not.toMatch(/USD|17\.77/);
   });
 
-  it("the bank details are on the commercial invoice alone — that is the one a buyer pays against", () => {
-    expect(m.pages.map((p) => Boolean(p.bank))).toEqual([false, true, false]);
-    expect(m.pages[1].bank.rows.map((r) => r[0])).toEqual(["Account Name:", "Bank:", "Branch:", "Account Number:", "Swift Code:"]);
+  it("the bank details and the declaration are on all three (spec 1.5)", () => {
+    expect(m.pages.map((p) => Boolean(p.bank))).toEqual([true, true, true]);
+    expect(m.pages[0].bank.rows.map((r) => r[0])).toEqual(["Account Name:", "Bank:", "Branch:", "Account Number:", "Swift Code:"]);
+    for (const p of m.pages) {
+      expect(p.declaration[0]).toBe("We declare that this Invoice shows the actual price of goods described and that all particulars are true and correct.");
+    }
   });
 
-  it("the seals are on the packing list alone, and the shipment block is one description for every document", () => {
-    expect(transportLines(s, false)).toEqual(["Port of loading: Mundra", "Incoterm: CIF", "Container No: MSKU7654321", "Vehicle No: GJ01AB1234"]);
-    expect(transportLines(s, true).slice(-2)).toEqual(["Customs seal: CS-1", "Line seal: LS-2"]);
-    expect(m.pages.map((p) => p.right[0].lines.length)).toEqual([4, 4, 6]);
-    // the console's printed pages draw their block from the same function
-    expect(appSource).toContain("  transportLines,\n} from \"./lib/shipment-docs.js\";");
-    expect(appSource).not.toContain("const transportLines = (s, withSeals) => [");
+  it("the marks and the way the goods travel are each said once, for every document", () => {
+    expect(marksLines(s)).toEqual(["Container MSKU7654321", "Custom seal CS-1", "Vehicle GJ01AB1234", "Line seal LS-2"]);
+    expect(shipmentLines(s, pi)).toEqual(["Pre-carriage by: Road", "Port of receipt: Rajkot", "Port of loading: Mundra",
+      "Port of discharge: New York", "Terms of delivery: CIF", "Payment terms: 30 days against documents"]);
+    // every page says the same, and "final destination" is on none of them (spec 2)
+    expect(m.pages.map((p) => p.right[0].lines.length)).toEqual([6, 6, 6]);
+    expect(JSON.stringify(m)).not.toMatch(/final destination/i);
+    // the console's printed pages are drawn from the same description
+    expect(appSource).toContain("  shipmentCompany, shipmentDocModel, shipmentSheets,\n} from \"./lib/shipment-docs.js\";");
+    expect(appSource).toContain("const m = shipmentDocModel(s, pi, company);");
   });
 
   it("is named after the invoice, and holds no control character Word would refuse", async () => {
@@ -138,9 +175,6 @@ describe("what the invoice's Word file holds", () => {
 });
 
 describe("the Word file says what the printed pages say", () => {
-  // Capitals are not compared: the printed pages still shout BANK DETAILS FOR
-  // TRANSFER, where the house style the Word file is set in puts a heading in
-  // sentence case (decisions/038, 047). Every word and every figure is.
   it("every piece of wording and every figure is in both, in the same order", async () => {
     const m = shipmentWordModel(s, pi, company);
     const word = (await opened(m)).all.toLowerCase();
@@ -167,14 +201,16 @@ describe("the Word file says what the printed pages say", () => {
     const { xml } = await opened(shipmentWordModel(s, pi, company));
     // a section each: Word starts a new page at every one
     expect(xml.match(/<w:sectPr/g)).toHaveLength(3);
-    expect(text("src", "lib", "word.js")).toContain("const documentPages = (m, pages) => new Document({");
+    expect(text("src", "lib", "word.js")).toContain("const documentPages = (m, pages, o = {}) => new Document({");
+    // and they are set tighter than the quotation, so each is one sheet
+    expect(text("src", "lib", "word.js")).toContain("return documentPages(m, m.pages.map(page), { line: 264 });");
   });
 
-  it("the letterhead band and the heading colour are the proforma's", () => {
+  it("the letterhead band and the heading colour are the proforma's, and nine columns still fit", () => {
     const wordSource = text("src", "lib", "word.js");
     const build = wordSource.slice(wordSource.indexOf("export function buildShipmentDocx"), wordSource.indexOf("export const quotationWordName"));
     expect(build).toContain("LETTERHEAD, 0, { fill: ACCENT_FILL },");
-    expect(build).toContain("{ caps: false, fill: ACCENT_FILL, headRule: ACCENT_RULE }");
+    expect(build).toContain("{ caps: false, fill: ACCENT_FILL, headRule: ACCENT_RULE, charWidth: 5.2 }");
   });
 });
 
@@ -230,5 +266,4 @@ describe("deleting an invoice (db/029)", () => {
     expect(sql029).toContain("values (29, 'delete_shipment')");
     expect(text("src", "lib", "migrations.js")).toMatch(/export const EXPECTED_MIGRATION = \d+;/);
   });
-
 });

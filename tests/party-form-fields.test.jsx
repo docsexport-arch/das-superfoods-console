@@ -207,7 +207,11 @@ describe("the proforma document", () => {
     expect(JSON.stringify(proformaSheetRows(domesticPi, {}))).not.toMatch(/manufactur/i);
     // Nor on the form that raises it, nor anywhere else in the client.
     expect(proformaForm("domestic", [domestic])).not.toMatch(/manufactur/i);
-    expect(appSource).not.toMatch(/manufactur/i);
+    // Nowhere in the client is a party called the maker of the goods. The one
+    // place the word stands is the label the EXPORT INVOICE gives our own
+    // block, "Manufacturer/Exporter" (spec 1, decisions/049) — which is us.
+    expect(appSource).not.toMatch(/manufactured by/i);
+    expect(appSource.replace(/Manufacturer\/Exporter/g, "")).not.toMatch(/manufactur/i);
     // An international proforma is unchanged: it still says Consignee.
     expect(draw(<ProformaDocument pi={pi()} company={{}} />)).toMatch(/<p[^>]*>Consignee<\/p>/);
   });

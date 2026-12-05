@@ -164,3 +164,8 @@ html, body {
 #print-portal .doc.house .house-section { margin-top: 22px; }
 #print-portal .doc.house .house-lines { margin-top: 22px; }
 #print-portal .doc.house .house-box { border: 1px solid var(--print-rule); padding: 8px 10px; max-width: 62%; }
+/* The export documents put nine columns on A4 (decisions/049): the line
+   table is set a little smaller and tighter so the last one still fits. */
+#print-portal .doc.house .house-lines { font-size: 11px; }
+#print-portal .doc.house .house-lines th,
+#print-portal .doc.house .house-lines td { padding: 5px 6px; }

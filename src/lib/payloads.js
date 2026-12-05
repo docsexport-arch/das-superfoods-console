@@ -33,6 +33,8 @@ export const SHIPMENT_KEYS = [
   "id", "expectedUpdatedAt", "piId", "docNo", "docDate", "items", "freight", "otherAdj", "otherReason", "gstPercent",
   "exchangeRate", "commercialCurrency", "commercialConsignee", "taxConsignee",
   "containerNo", "vehicleNo", "customSeal", "lineSeal", "portOfLoading", "incoterm",
+  // What the export documents carry of their own (db/031).
+  "shippingBillNo", "shippingBillDate", "preCarriage", "portOfReceipt", "exporterRef",
 ];
 export const COMPANY_KEYS = [
   "name", "address", "accountName", "bankName", "bankBranch", "accountNo", "swift", "gstNo", "iecCode",

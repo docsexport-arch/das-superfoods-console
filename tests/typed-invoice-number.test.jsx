@@ -25,7 +25,8 @@ const appSource = text("src", "app.jsx");
 const form = appSource.slice(appSource.indexOf("function ShipmentForm("), appSource.indexOf("/* The shipment's three documents"));
 
 const line = { id: "l1", name: "Peanut Butter Creamy 340g", hsn: "20081100", boxQty: 240, rate: 17.77, mrp: 0,
-  netWt: 1.36, grossWt: 1.52, packsPerBox: 4, batchNo: "B-2291", mfgDate: "2026-10-01", expDate: "2027-09-30" };
+  netWt: 1.36, grossWt: 1.52, packsPerBox: 4, weightPerPackG: 340, packWeightUnit: "g",
+  batchNo: "B-2291", mfgDate: "2026-10-01", expDate: "2027-09-30", inrRate: 1571.22, inrAmount: 377092.8 };
 const pi = {
   id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", docNo: "SFPI2627EXP70031", date: "2026-10-03", type: "international", currency: "USD",
   buyerName: "Crosschannel Imports Inc.", buyerAddress: "Newark, NJ", consigneeName: "Crosschannel Logistics",
@@ -38,7 +39,7 @@ const s = shipmentFromRow({
   buyer_name: pi.buyerName, buyer_address: pi.buyerAddress, order_no: "PO-77", order_date: "2026-10-01",
   exchange_rate: 88.42, container_no: "MSCU-1", vehicle_no: "GJ01AB1234", customs_seal: "CS-1", line_seal: "LS-2",
   port_of_loading: "Mundra", incoterm: "FOB", gst_percent: 5, round_off: 0, freight: 0, other_adjustment: 0, other_reason: "",
-  tax_invoice: { consignee: "TO THE ORDER", currency: "INR", total: 377092.46, gst: 18854.62, roundOff: 0, grandTotal: 395947.08 },
+  tax_invoice: { consignee: "TO THE ORDER", currency: "INR", total: 377092.8, gst: 18854.64, roundOff: 0, grandTotal: 395947.44 },
   commercial_invoice: { consignee: "Crosschannel Logistics", currency: "USD", total: 4264.8 },
   packing_list: { totalBoxes: 240, totalPacks: 960, netWeight: 326.4, grossWeight: 364.8 },
   company_snapshot: { name: "Example Foods Pvt. Ltd.", address: "1 Sample Road, Testville" },
@@ -124,20 +125,22 @@ describe("no round off anywhere (db/030)", () => {
     expect(form).not.toContain("setRoundOff");
   });
 
-  it("the grand total is the taxable value plus GST, and nothing else", () => {
+  it("the grand total is the taxable value plus IGST, and nothing else", () => {
     const t = shipmentTotals({ items: [line], type: "international", currency: "USD", exchangeRate: 88.42,
       gstPercent: 5, freight: 0, otherAdj: 0, commercialCurrency: "USD" });
     expect(t.docTotal).toBe(4264.8);
-    // 240 × 17.77 = 4,264.80 USD; × 88.42 = ₹3,77,093.62; 5% = ₹18,854.68
-    expect(t.inrTotal).toBe(377093.62);
-    expect(t.gst).toBe(18854.68);
+    // The rupee figures line by line, as the database stores them (db/031):
+    // 17.77 × 88.42 = 1,571.2234 → ₹1,571.22 a carton; 240 × 1,571.22 =
+    // ₹3,77,092.80; IGST 5% = ₹18,854.64.
+    expect(t.inrTotal).toBe(377092.8);
+    expect(t.gst).toBe(18854.64);
     expect(t.grandTotal).toBe(Math.round((t.inrTotal + t.gst) * 100) / 100);
   });
 
   it("no document prints a round-off row", () => {
     const m = shipmentModel(s, pi);
     expect(taxInvoiceTotals(m).map((r) => r[0])).toEqual([
-      "Exchange rate (INR per USD)", "Taxable value (INR)", "GST @ 5%", "Grand total (INR)",
+      "Taxable value (₹)", "IGST @ 5%", "GRAND TOTAL (₹)",
     ]);
     expect(JSON.stringify(taxInvoiceRows(s, pi, company))).not.toMatch(/round off/i);
     expect(renderToString(<ShipmentDocuments s={s} pi={pi} company={company} />)).not.toMatch(/Round off/i);

@@ -176,6 +176,10 @@ export const shipmentFromRow = (r) => ({
   exchangeRate: num(r.exchange_rate), containerNo: r.container_no, vehicleNo: r.vehicle_no,
   customSeal: r.customs_seal, lineSeal: r.line_seal,
   portOfLoading: r.port_of_loading, incoterm: r.incoterm,
+  // What the export documents carry of their own (db/031). Blank on a
+  // shipment invoiced before the columns existed.
+  shippingBillNo: r.shipping_bill_no || "", shippingBillDate: r.shipping_bill_date || "",
+  preCarriage: r.pre_carriage || "", portOfReceipt: r.port_of_receipt || "", exporterRef: r.exporter_ref || "",
   gstPercent: num(r.gst_percent), roundOff: num(r.round_off), freight: num(r.freight),
   otherAdj: num(r.other_adjustment), otherReason: r.other_reason,
   taxInvoice: r.tax_invoice || {}, commercialInvoice: r.commercial_invoice || {},
