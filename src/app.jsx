@@ -42,7 +42,7 @@ const NAV_KEY = "das-superfoods-erp/sections-open";
    cannot drift apart.                                                      */
 const SECTIONS = [
   { key: "overview", label: "Overview", note: "the home page" },
-  { key: "parties", label: "Parties", note: "buyer, consignee, product and pricing records" },
+  { key: "parties", label: "Party creation", note: "buyer, consignee, product and pricing records" },
   { key: "quotations", label: "Quotations", note: "create, edit and print quotations" },
   { key: "proforma", label: "Proforma invoice", note: "raise proforma invoices" },
   { key: "shipments", label: "Invoice", note: "invoice a shipment against a proforma" },
@@ -1084,7 +1084,7 @@ function PartiesPage({ initialView = "create" }) {
   return (
     <div>
       <div className="flex items-start justify-between gap-6">
-        <PageHead title={view === "create" ? "Parties" : "View or edit parties"}
+        <PageHead title={view === "create" ? "Party creation" : "View or edit parties"}
           blurb={view === "create"
             ? "Create a party: buyer, consignee or ship-to, terms and per-product pricing. Everything downstream reads from here."
             : "Every party on file, international and private label. Edit one, or remove it from the list."} />
@@ -1133,7 +1133,7 @@ function PartiesPage({ initialView = "create" }) {
           {/* Only what is NOT a party yet is listed here. */}
           <DraftList drafts={partyDrafts.filter((d) => !formDraft || d.id !== formDraft.id)} onResume={resumeDraft} onDiscard={discardDraft}
             title="Draft parties"
-            note="Saved part-way and not created yet. Anyone with access to Parties can continue one. Once a party is created it leaves this list and appears under View or Edit party." />
+            note="Saved part-way and not created yet. Anyone with access to Party creation can continue one. Once a party is created it leaves this list and appears under View or Edit party." />
         </React.Fragment>
       )}
 
@@ -1859,7 +1859,7 @@ function ProformaForm({ type, draft, editing, onSave, onSaveDraft, onCancel }) {
   if (!party) {
     return (
       <div className={card + " mb-6 p-6"}>
-        <p className="text-sm text-[var(--muted)]">No {isIntl ? "international" : "private-label"} party exists yet — create one under Parties first.</p>
+        <p className="text-sm text-[var(--muted)]">No {isIntl ? "international" : "private-label"} party exists yet — create one under Party creation first.</p>
         <button onClick={onCancel} className={btnGhost + " mt-4"}>Close</button>
       </div>
     );
@@ -1958,7 +1958,7 @@ function ProformaForm({ type, draft, editing, onSave, onSaveDraft, onCancel }) {
       {isManual && (
         <div className={panel + " mb-5 p-4"}>
           <p className="mb-1 text-sm font-medium">Buyer and terms, typed by hand</p>
-          <p className="mb-3 text-xs text-[var(--muted)]">Used on this proforma only. Nothing is added to Parties.</p>
+          <p className="mb-3 text-xs text-[var(--muted)]">Used on this proforma only. Nothing is added to Party creation.</p>
           <div className="mb-4 grid gap-4 md:grid-cols-3">
             <Field label="Buyer name"><input className={input} value={manual.buyerName} onChange={(e) => setM("buyerName", e.target.value)} /></Field>
             <Field label="Buyer address" className="md:col-span-2"><input className={input} value={manual.buyerAddress} onChange={(e) => setM("buyerAddress", e.target.value)} /></Field>
@@ -2068,7 +2068,7 @@ function ProformaForm({ type, draft, editing, onSave, onSaveDraft, onCancel }) {
         </p>
         {!isManual && party && conditionsFromText(party.conditions).length === 0 && (
           <p className="mb-3 text-xs text-[var(--status-warn)]">
-            This party has no conditions saved. Type them here for this proforma, or add them to the party (Parties → View or Edit party → Edit) so every proforma for it starts with them.
+            This party has no conditions saved. Type them here for this proforma, or add them to the party (Party creation → View or Edit party → Edit) so every proforma for it starts with them.
           </p>
         )}
         {terms.map((t, i) => (
@@ -2669,7 +2669,7 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
       {missingWeights && (
         <p className="mb-6 flex items-start gap-2 text-xs text-[var(--status-warn)]">
           <TriangleAlert className="mt-px h-3.5 w-3.5 shrink-0" />
-          A line has no net or gross weight on the party master, so the packing list totals will be short. Fill the weights under Parties and raise the proforma again.
+          A line has no net or gross weight on the party master, so the packing list totals will be short. Fill the weights under Party creation and raise the proforma again.
         </p>
       )}
 
@@ -3594,7 +3594,7 @@ function UsersPage() {
       </div>
 
       <p className="mt-4 max-w-4xl text-xs leading-relaxed text-[var(--muted)]">
-        Note: raising a proforma picks its buyer from the party master, so a person who needs Proforma also needs Parties.
+        Note: raising a proforma picks its buyer from the party master, so a person who needs Proforma also needs Party creation.
         Shipments can read proformas without the Proforma grant, because a shipment is always raised against one.
         Deactivating blocks an account at once without removing anything it created — accounts are never deleted, so the
         audit trail always has a name behind it.

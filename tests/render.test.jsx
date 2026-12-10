@@ -132,7 +132,7 @@ describe("every screen renders", () => {
     for (const s of ["Add a user", "Password", "Generate", "Create user", "Set password", "ecom02@pintola.in", "Deactivate", "Excel", "Tick all"]) {
       expect(html).toContain(s);
     }
-    for (const s of ["Overview", "Parties", "Quotations", "Proforma", "Shipments", "Analytics", "Company", "Users"]) {
+    for (const s of ["Overview", "Party creation", "Quotations", "Proforma", "Shipments", "Analytics", "Company", "Users"]) {
       expect(html, `tick-box for ${s}`).toContain(s);
     }
   });

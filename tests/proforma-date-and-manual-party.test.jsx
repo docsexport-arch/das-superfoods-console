@@ -146,7 +146,7 @@ describe("Manual entry in the Party list", () => {
   it("with no party of that kind on file the form opens on Manual entry instead of a dead end", () => {
     const html = draw(<ProformaForm type="domestic" {...noop} />, [party]);       // the only party is international
     expect(chosen(html, "Party")).toEqual(["", "Manual entry — type the details"]);
-    expect(html).not.toContain("create one under Parties first");
+    expect(html).not.toContain("create one under Party creation first");
     expect(labels(html)).toContain("Buyer name");
   });
 
@@ -156,7 +156,7 @@ describe("Manual entry in the Party list", () => {
       expect(labels(html), l).toContain(l);
     }
     expect(html).toContain("Add another term");
-    expect(html).toContain("Nothing is added to Parties.");
+    expect(html).toContain("Nothing is added to Party creation.");
     // the pickers for a party's several names have no place here
     expect(labels(html)).not.toContain("Buyer on this proforma");
   });

@@ -85,7 +85,7 @@ describe("a party with no conditions", () => {
   it("gives one empty box to type in, and says the party has none", () => {
     expect(termBoxes(html)).toEqual([""]);
     expect(html).toContain("This party has no conditions saved.");
-    expect(html).toContain("Parties → View or Edit party → Edit");
+    expect(html).toContain("Party creation → View or Edit party → Edit");
   });
 
   it("says plainly when nothing will print", () => {
