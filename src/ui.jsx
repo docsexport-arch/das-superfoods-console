@@ -1,5 +1,5 @@
 // Shared building blocks. Every class here resolves to a token in tokens.css.
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 import { FileSpreadsheet, TriangleAlert, RefreshCw } from "lucide-react";
 import { exportExcel } from "./lib/excel.js";
 
@@ -37,11 +37,54 @@ export function Chip({ children, tone = "neutral" }) {
   return <span className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] ${tones[tone]}`}>{children}</span>;
 }
 
+/* What a page is for, folded behind a round "!" beside its heading
+   (decisions/056). The page itself carries the title alone; the note opens on
+   hover or on focus, and a click pins it open while it is read. It shuts on a
+   second click, on Escape, or on a click anywhere else. */
+export function PageNote({ text }) {
+  const id = useId();
+  const wrap = useRef(null);
+  const [showing, setShowing] = useState(false);
+  const [pinned, setPinned] = useState(false);
+  const open = showing || pinned;
+
+  useEffect(() => {
+    if (!pinned) return undefined;
+    const away = (e) => { if (wrap.current && !wrap.current.contains(e.target)) setPinned(false); };
+    const esc = (e) => { if (e.key === "Escape") setPinned(false); };
+    document.addEventListener("mousedown", away);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("mousedown", away);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [pinned]);
+
+  return (
+    <span ref={wrap} className="relative inline-flex"
+      onMouseEnter={() => setShowing(true)} onMouseLeave={() => setShowing(false)}>
+      <button type="button" aria-expanded={open} aria-controls={id}
+        onClick={() => setPinned((v) => !v)}
+        onFocus={() => setShowing(true)} onBlur={() => setShowing(false)}
+        className={`flex h-6 w-6 items-center justify-center rounded-full border border-[var(--line)] text-xs font-medium leading-none text-[var(--muted)] hover:border-[var(--muted)] hover:text-[var(--text)] ${press}`}>
+        <span aria-hidden="true">!</span>
+        <span className="sr-only">What this page is for</span>
+      </button>
+      <span id={id} role="note"
+        className={`absolute left-0 top-full z-30 mt-2 w-80 rounded-lg border border-[var(--line)] bg-[var(--panel)] p-3 text-sm leading-relaxed text-[var(--muted)] shadow-lg ${open ? "" : "hidden"}`}>
+        {text}
+      </span>
+    </span>
+  );
+}
+
 export function PageHead({ title, blurb }) {
   return (
     <div className="mb-8">
-      <h1 className="font-display text-3xl tracking-tight text-[var(--text)]">{title}</h1>
-      {blurb && <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[var(--muted)]">{blurb}</p>}
+      <div className="flex items-center gap-2.5">
+        <h1 className="font-display text-3xl tracking-tight text-[var(--text)]">{title}</h1>
+        {blurb && <PageNote text={blurb} />}
+      </div>
     </div>
   );
 }
