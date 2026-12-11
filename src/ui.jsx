@@ -135,12 +135,13 @@ export function ToolMenu({ icon: Icon, label, width = "w-80", children }) {
 export function ListTools({
   total, matching, filter, onFilter, findLabel, searchLabel, choiceLabel, anyChoice, choices = [],
   range, onRange, rangeCount, rangeText, onExport, exporting, exportName = "Excel",
+  exportChoices = [], exportAnyLabel = "Both",
   allColumns, columns, onColumns, onResetColumns, resetLabel,
 }) {
   const empty = { text: "", choice: "", from: "", to: "" };
   return (
     <React.Fragment>
-      <ToolMenu icon={FileDown} label="Export data">
+      <ToolMenu icon={FileDown} label="Export data" width={exportChoices.length ? "w-96" : "w-80"}>
         {({ close }) => (
           <div className="space-y-3">
             <p className="text-sm font-medium">Export to {exportName}</p>
@@ -150,6 +151,15 @@ export function ListTools({
                   className={`flex-1 rounded-md px-2 py-1.5 text-xs ${range.mode === k ? "bg-[var(--field)] text-[var(--text)]" : "text-[var(--muted)]"}`}>{l}</button>
               ))}
             </div>
+            {exportChoices.length > 0 && (
+              <div className="flex gap-1 rounded-lg border border-[var(--line)] p-1">
+                {[{ value: "", label: exportAnyLabel }, ...exportChoices].map((c) => (
+                  <button key={c.value || "any"} type="button" onClick={() => onRange({ ...range, choice: c.value })}
+                    aria-pressed={(range.choice || "") === c.value}
+                    className={`flex-1 rounded-md px-2 py-1.5 text-xs ${(range.choice || "") === c.value ? "bg-[var(--field)] text-[var(--text)]" : "text-[var(--muted)]"}`}>{c.label}</button>
+                ))}
+              </div>
+            )}
             {range.mode === "month" && (
               <Field label="Month">
                 <input type="month" className={input} value={range.month} onChange={(e) => onRange({ ...range, month: e.target.value })} />

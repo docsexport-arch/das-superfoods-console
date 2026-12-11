@@ -69,12 +69,27 @@ describe("the three controls over the proforma list", () => {
   it("the kind can be narrowed to International or Private label", () => {
     expect(html).toContain("Either kind");
     expect(html).toContain('<option value="international">International</option>');
-    expect(html).toContain('<option value="domestic">Private label</option>');
+    expect(html).toContain('<option value="domestic">Private label / India</option>');
+  });
+
+  it("the export can be narrowed to one kind as well as to a month or dates", () => {
+    // The same two kinds the filter offers, plus both together.
+    expect(html).toContain("Both kinds");
+    expect(html.match(/International/g).length).toBeGreaterThanOrEqual(2);
+    expect(page).toContain('exportChoices={PROFORMA_KINDS} exportAnyLabel="Both kinds"');
+    expect(page).toContain("const forExport = rowsForExport(list, range, fields);");
+    // What is counted says which kind it counted.
+    expect(page).toContain("rangeText={exportKind ? `${exportKind.label} · ${rangeLabel(range)}` : rangeLabel(range)}");
+  });
+
+  it("the filter and the export offer the same two kinds, from one list", () => {
+    expect(appSource).toContain("const PROFORMA_KINDS = [");
+    expect(page).toContain("choices={PROFORMA_KINDS}");
   });
 
   it("every control works on what the tab is showing, not on every proforma ever raised", () => {
     expect(page).toContain("const rows = filterRows(list, filter, fields);");
-    expect(page).toContain("const forExport = rowsInRange(list, range, (pi) => pi.date);");
+    expect(page).toContain("const forExport = rowsForExport(list, range, fields);");
     expect(page).toContain("total={list.length} matching={rows.length}");
   });
 

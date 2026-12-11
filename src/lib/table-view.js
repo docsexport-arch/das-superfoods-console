@@ -45,7 +45,7 @@ export const PROFORMA_COLUMNS_DEFAULT = ["docNo", "date", "buyer", "type", "boxe
 /* One filter shape for every list: free text, one choice from a list the page
    decides (the country on quotations, the kind on proforma), and two dates. */
 export const EMPTY_FILTER = { text: "", choice: "", from: "", to: "" };
-export const ALL_DATES = { mode: "all", month: "", from: "", to: "" };
+export const ALL_DATES = { mode: "all", month: "", from: "", to: "", choice: "" };
 
 const lower = (v) => String(v === null || v === undefined ? "" : v).toLowerCase();
 
@@ -107,6 +107,14 @@ export function inRange(date, range) {
 }
 
 export const rowsInRange = (rows, range, dateOf) => rows.filter((r) => inRange(dateOf(r), range));
+
+/* What an export sends: the rows inside the dates, and — when the page offers
+   the choice and one is made — of that kind only. */
+export function rowsForExport(rows, range, fields) {
+  const r = { ...ALL_DATES, ...(range || {}) };
+  return rows.filter((row) => inRange(fields.date(row), r)
+    && (!r.choice || !fields.choice || lower(fields.choice(row)) === lower(r.choice)));
+}
 
 const MONTHS = ["January", "February", "March", "April", "May", "June",
   "July", "August", "September", "October", "November", "December"];

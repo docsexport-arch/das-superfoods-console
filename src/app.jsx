@@ -16,7 +16,7 @@ import { computeMigrationDrift, describeDrift } from "./lib/migrations.js";
 import {
   QUOTATION_COLUMNS, QUOTATION_COLUMNS_DEFAULT, PROFORMA_COLUMNS, PROFORMA_COLUMNS_DEFAULT,
   EMPTY_FILTER, ALL_DATES,
-  shownColumns, readColumns, writeColumns, filterRows, isFiltering, rowsInRange, rangeLabel,
+  shownColumns, readColumns, writeColumns, filterRows, isFiltering, rowsInRange, rowsForExport, rangeLabel,
 } from "./lib/table-view.js";
 import { useRoute } from "./lib/route.js";
 import { useNewBuild, shouldReloadNow, rememberTry, triedFor } from "./lib/update.js";
@@ -2335,6 +2335,13 @@ function ProformaDocument({ pi, company }) {
   );
 }
 
+/* The two kinds of proforma, named the way the console names them
+   everywhere else. One list drives the filter and the export (decisions/059). */
+const PROFORMA_KINDS = [
+  { value: "international", label: "International" },
+  { value: "domestic", label: "Private label / India" },
+];
+
 function ProformaPage({ initialTab = "open" }) {
   const { store, refresh } = useApp();
   const [form, setForm] = useState(null);           // null | { type, draft, editing }
@@ -2466,7 +2473,8 @@ function ProformaPage({ initialTab = "open" }) {
     date: (pi) => pi.date,
   };
   const rows = filterRows(list, filter, fields);
-  const forExport = rowsInRange(list, range, (pi) => pi.date);
+  const forExport = rowsForExport(list, range, fields);
+  const exportKind = PROFORMA_KINDS.find((k) => k.value === range.choice);
   const shown = shownColumns(PROFORMA_COLUMNS, columns);
   const cells = {
     docNo: (pi) => <td key="docNo" className={td + " font-num text-xs"}>{pi.docNo}</td>,
@@ -2506,8 +2514,10 @@ function ProformaPage({ initialTab = "open" }) {
             filter={filter} onFilter={setFilter}
             findLabel="Find a proforma" searchLabel="Buyer, proforma no. or order no."
             choiceLabel="Kind" anyChoice="Either kind"
-            choices={[{ value: "international", label: "International" }, { value: "domestic", label: "Private label" }]}
-            range={range} onRange={setRange} rangeCount={forExport.length} rangeText={rangeLabel(range)}
+            choices={PROFORMA_KINDS}
+            range={range} onRange={setRange} rangeCount={forExport.length}
+            rangeText={exportKind ? `${exportKind.label} · ${rangeLabel(range)}` : rangeLabel(range)}
+            exportChoices={PROFORMA_KINDS} exportAnyLabel="Both kinds"
             onExport={exportList} exporting={exporting}
             allColumns={PROFORMA_COLUMNS} columns={columns} onColumns={chooseColumns}
             onResetColumns={() => chooseColumns(PROFORMA_COLUMNS_DEFAULT)} resetLabel="Reset to the usual eight" />

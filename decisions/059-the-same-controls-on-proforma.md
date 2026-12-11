@@ -18,7 +18,12 @@ the choices and the labels; it hands back what the user picked.
 
 ## On the proforma list
 
-- **Export data** — All, By month, or By date, counting before it sends.
+- **Export data** — All, By month, or By date, **and** which kind: Both
+  kinds, International, or Private label / India (asked for the same day:
+  "in export data icon, add more option of international and private label /
+  india to download data"). The panel counts before it sends and says what it
+  counted — "1 of 3 · Private label / India · every date". The kind and the
+  dates both have to hold.
 - **Filter** — buyer, proforma number or order number (any part, any case);
   **Kind**: International or Private label; and a raised-from / raised-to
   pair. Under the tabs it says "2 of 3 shown · Clear filter".
@@ -28,6 +33,12 @@ the choices and the labels; it hands back what the user picked.
 
 The Excel button that used to sit there is gone: the export panel does its job
 and chooses dates as well.
+
+## The two kinds are named once
+
+`PROFORMA_KINDS` holds International and Private label / India, and both the
+filter and the export read it, so the two can never offer different words for
+the same thing.
 
 ## It works on what the tab shows
 

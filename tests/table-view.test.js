@@ -8,7 +8,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import {
   QUOTATION_COLUMNS, QUOTATION_COLUMNS_DEFAULT, EMPTY_FILTER, ALL_DATES,
   shownColumns, readColumns, writeColumns, matchesFilter, filterRows, isFiltering,
-  inRange, rowsInRange, rangeLabel,
+  inRange, rowsInRange, rowsForExport, rangeLabel,
 } from "../src/lib/table-view.js";
 
 const fields = {
@@ -141,5 +141,31 @@ describe("the dates an export covers", () => {
     expect(inRange("2026-11-02", { mode: "range", from: "2026-11-02", to: "2026-11-02" })).toBe(true);
     expect(rangeLabel({ mode: "range", from: "2026-10-01", to: "2026-10-31" })).toBe("01/10/2026 to 31/10/2026");
     expect(rangeLabel({ mode: "range", from: "2026-10-01" })).toBe("from 01/10/2026");
+  });
+});
+
+describe("an export narrowed to one kind", () => {
+  const fieldsOf = { date: (r) => r.date, choice: (r) => r.choice };
+  const mixed = [
+    { docNo: "PI/1", date: "2026-11-02", choice: "international" },
+    { docNo: "PI/2", date: "2026-11-20", choice: "domestic" },
+    { docNo: "PI/3", date: "2026-10-06", choice: "international" },
+  ];
+
+  it("no kind chosen sends every kind", () => {
+    expect(rowsForExport(mixed, ALL_DATES, fieldsOf)).toHaveLength(3);
+  });
+
+  it("a kind chosen sends that kind only", () => {
+    expect(rowsForExport(mixed, { ...ALL_DATES, choice: "domestic" }, fieldsOf).map((r) => r.docNo)).toEqual(["PI/2"]);
+  });
+
+  it("the kind and the dates both have to hold", () => {
+    const november = { ...ALL_DATES, mode: "month", month: "2026-11", choice: "international" };
+    expect(rowsForExport(mixed, november, fieldsOf).map((r) => r.docNo)).toEqual(["PI/1"]);
+  });
+
+  it("a list with no kind to look at is not emptied by a kind nobody chose", () => {
+    expect(rowsForExport(mixed, ALL_DATES, { date: (r) => r.date })).toHaveLength(3);
   });
 });
