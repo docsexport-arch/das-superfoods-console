@@ -50,10 +50,10 @@ describe("the three controls over the proforma list", () => {
     expect(html.match(/aria-expanded="false"/g).length).toBeGreaterThanOrEqual(3);
   });
 
-  it("they are the same component the quotation list uses, so neither can drift", () => {
+  it("it is the one component every list uses, so none of them can drift", () => {
     expect(ui).toContain("export function ListTools({");
     expect(page).toContain("<ListTools");
-    expect(appSource.match(/<ListTools/g)).toHaveLength(2);
+    expect(appSource.match(/<ListTools/g)).toHaveLength(3);   // quotations, proforma, invoice
   });
 
   it("export offers all, a month or a date range, and counts before it sends", () => {

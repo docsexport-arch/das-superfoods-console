@@ -15,7 +15,7 @@ import { quotationTotals, proformaTotals, shipmentTotals, freightIntoRate } from
 import { computeMigrationDrift, describeDrift } from "./lib/migrations.js";
 import {
   QUOTATION_COLUMNS, QUOTATION_COLUMNS_DEFAULT, PROFORMA_COLUMNS, PROFORMA_COLUMNS_DEFAULT,
-  EMPTY_FILTER, ALL_DATES,
+  INVOICE_COLUMNS, INVOICE_COLUMNS_DEFAULT, EMPTY_FILTER, ALL_DATES,
   shownColumns, readColumns, writeColumns, filterRows, isFiltering, rowsInRange, rowsForExport, rangeLabel,
 } from "./lib/table-view.js";
 import { useRoute } from "./lib/route.js";
@@ -3124,6 +3124,14 @@ function ShipmentsPage() {
   const [printing, setPrinting] = useState(null);     // { s, pi } while the set is being printed
   const [saveError, setSaveError] = useState("");
   const [notice, setNotice] = useState("");
+  const [exporting, setExporting] = useState(false);
+  /* The same three controls as the other two lists (decisions/060). An
+     invoice has no kind of its own — it takes the kind of the proforma it was
+     raised against, which is where International or Private label is decided. */
+  const [filter, setFilter] = useState(EMPTY_FILTER);
+  const [range, setRange] = useState(ALL_DATES);
+  const [columns, setColumns] = useState(() => readColumns("invoices", INVOICE_COLUMNS, INVOICE_COLUMNS_DEFAULT));
+  const chooseColumns = (keys) => { setColumns(keys); writeColumns("invoices", keys); };
 
   const openPis = store.pis.filter((p) => !p.linkedFinalInvoiceId);
   const editing = editingId ? store.finalInvoices.find((f) => f.id === editingId) || null : null;
@@ -3248,6 +3256,41 @@ function ShipmentsPage() {
     { label: "Commercial value", value: (f) => f.commercialInvoice.total },
   ];
 
+  const kindOf = (fi) => { const its = piOf(fi); return its ? its.type : ""; };
+  const fields = {
+    search: (fi) => [fi.docNo, fi.buyerName, fi.piNo, fi.containerNo],
+    choice: kindOf,
+    date: (fi) => fi.date,
+  };
+  const invoices = store.finalInvoices;
+  const rows = filterRows(invoices, filter, fields);
+  const forExport = rowsForExport(invoices, range, fields);
+  const exportKind = PROFORMA_KINDS.find((k) => k.value === range.choice);
+  const shown = shownColumns(INVOICE_COLUMNS, columns);
+  const money = (value, currency) => fmtMoney(value, currency);
+  const cells = {
+    docNo: (fi) => <td key="docNo" className={td + " font-num text-xs"}>{fi.docNo}</td>,
+    date: (fi) => <td key="date" className={td + " text-[var(--muted)]"}>{fmtDate(fi.date)}</td>,
+    buyer: (fi) => <td key="buyer" className={td}>{fi.buyerName}</td>,
+    piNo: (fi) => <td key="piNo" className={td + " font-num text-xs text-[var(--muted)]"}>{fi.piNo}</td>,
+    container: (fi) => <td key="container" className={td + " font-num text-xs text-[var(--muted)]"}>{fi.containerNo || "—"}</td>,
+    boxes: (fi) => <td key="boxes" className={tdNum}>{fi.packingList.totalBoxes}</td>,
+    units: (fi) => <td key="units" className={tdNum}>{fi.packingList.totalPacks}</td>,
+    weight: (fi) => <td key="weight" className={tdNum + " text-[var(--muted)]"}>{fmtNum(fi.packingList.netWeight)} / {fmtNum(fi.packingList.grossWeight)}</td>,
+    total: (fi) => <td key="total" className={tdNum}>{money(fi.taxInvoice.total, "INR")}</td>,
+    igst: (fi) => <td key="igst" className={tdNum}>{money(fi.taxInvoice.gst, "INR")}</td>,
+    grand: (fi) => <td key="grand" className={tdNum}>{money(fi.taxInvoice.grandTotal, "INR")}</td>,
+    commercial: (fi) => <td key="commercial" className={tdNum}>{money(fi.commercialInvoice.total, fi.commercialInvoice.currency)}</td>,
+    exchangeRate: (fi) => <td key="exchangeRate" className={tdNum + " text-[var(--muted)]"}>{fmtNum(fi.exchangeRate)}</td>,
+  };
+
+  const exportList = async (close) => {
+    setExporting(true);
+    setSaveError(await attempt(() => exportExcel("shipments", excelColumns, forExport)));
+    setExporting(false);
+    close();
+  };
+
   return (
     <div>
       <PageHead title="Invoice" blurb="Raised after stuffing, against the boxes actually packed. One entry produces three documents: the tax invoice, the commercial invoice and the packing list." />
@@ -3297,29 +3340,41 @@ function ShipmentsPage() {
       {pi && <ShipmentForm key={pi.id + (formDraft ? formDraft.id : "") + (editing ? editing.id : "")} pi={pi} draft={formDraft} editing={editing} error={saveError}
         onCancel={closeForm} onSave={createShipment} onSaveDraft={editing ? undefined : saveDraft} />}
 
-      <div className="mb-3 flex justify-end">
-        <ExcelButton name="shipments" columns={excelColumns} rows={store.finalInvoices} />
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-[var(--muted)]">
+          {isFiltering(filter) ? (
+            <React.Fragment>
+              {rows.length} of {invoices.length} shown ·{" "}
+              <button onClick={() => setFilter(EMPTY_FILTER)} className="underline">Clear filter</button>
+            </React.Fragment>
+          ) : `${invoices.length} invoice${invoices.length === 1 ? "" : "s"} raised`}
+        </p>
+        <div className="flex items-center gap-2">
+          <ListTools
+            total={invoices.length} matching={rows.length}
+            filter={filter} onFilter={setFilter}
+            findLabel="Find an invoice" searchLabel="Buyer, invoice, proforma or container no."
+            choiceLabel="Kind" anyChoice="Either kind" choices={PROFORMA_KINDS}
+            range={range} onRange={setRange} rangeCount={forExport.length}
+            rangeText={exportKind ? `${exportKind.label} · ${rangeLabel(range)}` : rangeLabel(range)}
+            exportChoices={PROFORMA_KINDS} exportAnyLabel="Both kinds"
+            onExport={exportList} exporting={exporting}
+            allColumns={INVOICE_COLUMNS} columns={columns} onColumns={chooseColumns}
+            onResetColumns={() => chooseColumns(INVOICE_COLUMNS_DEFAULT)} resetLabel="Reset to the usual eight" />
+        </div>
       </div>
-      <div className={card + " overflow-hidden"}>
+      <div className={card + " overflow-x-auto"}>
         <table className="w-full">
           <thead className="bg-[var(--panel)]">
             <tr>
-              <th className={th}>Invoice</th><th className={th}>Date</th><th className={th}>Buyer</th><th className={th}>Against</th>
-              <th className={th + " text-right"}>Boxes / units</th>
-              <th className={th + " text-right"}>Grand total (INR)</th>
-              <th className={th + " text-right"}>Net / gross kg</th><th className={th + " text-right"}>Actions</th>
+              {shown.map((c) => <th key={c.key} className={th + (c.numeric ? " text-right" : "")}>{c.label}</th>)}
+              <th className={th + " text-right"}>Actions</th>
             </tr>
           </thead>
           <tbody>
-            {store.finalInvoices.map((fi) => (
+            {rows.map((fi) => (
               <tr key={fi.id} className="border-t border-[var(--line)]">
-                <td className={td + " font-num text-xs"}>{fi.docNo}</td>
-                <td className={td + " text-[var(--muted)]"}>{fmtDate(fi.date)}</td>
-                <td className={td}>{fi.buyerName}</td>
-                <td className={td + " font-num text-xs text-[var(--muted)]"}>{fi.piNo}</td>
-                <td className={tdNum}>{fi.packingList.totalBoxes} / {fi.packingList.totalPacks}</td>
-                <td className={tdNum}>{fmtMoney(fi.taxInvoice.grandTotal, "INR")}</td>
-                <td className={tdNum + " text-[var(--muted)]"}>{fmtNum(fi.packingList.netWeight)} / {fmtNum(fi.packingList.grossWeight)}</td>
+                {shown.map((c) => cells[c.key](fi))}
                 <td className={td + " whitespace-nowrap text-right"}>
                   {downloadId === fi.id ? (
                     <span className="flex items-center justify-end gap-3">
@@ -3360,9 +3415,11 @@ function ShipmentsPage() {
                 </td>
               </tr>
             ))}
-            {store.finalInvoices.length === 0 && (
-              <tr><td colSpan={8} className="px-4 py-10 text-center text-sm text-[var(--muted)]">
-                No shipments invoiced yet — pick an open proforma above to raise the first.
+            {rows.length === 0 && (
+              <tr><td colSpan={shown.length + 1} className="px-4 py-10 text-center text-sm text-[var(--muted)]">
+                {isFiltering(filter)
+                  ? "No invoice matches the filter. Clear it to see them all."
+                  : "No shipments invoiced yet — pick an open proforma above to raise the first."}
               </td></tr>
             )}
           </tbody>

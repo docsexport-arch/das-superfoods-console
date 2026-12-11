@@ -42,6 +42,26 @@ export const PROFORMA_COLUMNS = [
 
 export const PROFORMA_COLUMNS_DEFAULT = ["docNo", "date", "buyer", "type", "boxes", "units", "value", "status"];
 
+/* And for the invoice list. One entry carries three documents, so the figures
+   here are the tax invoice's unless a column says otherwise. */
+export const INVOICE_COLUMNS = [
+  { key: "docNo", label: "Invoice", fixed: true },
+  { key: "date", label: "Date" },
+  { key: "buyer", label: "Buyer", fixed: true },
+  { key: "piNo", label: "Against" },
+  { key: "container", label: "Container" },
+  { key: "boxes", label: "Boxes", numeric: true },
+  { key: "units", label: "Units", numeric: true },
+  { key: "weight", label: "Net / gross kg", numeric: true },
+  { key: "total", label: "Invoice total (INR)", numeric: true },
+  { key: "igst", label: "IGST (INR)", numeric: true },
+  { key: "grand", label: "Grand total (INR)", numeric: true },
+  { key: "commercial", label: "Commercial value", numeric: true },
+  { key: "exchangeRate", label: "Exchange rate", numeric: true },
+];
+
+export const INVOICE_COLUMNS_DEFAULT = ["docNo", "date", "buyer", "piNo", "boxes", "units", "weight", "grand"];
+
 /* One filter shape for every list: free text, one choice from a list the page
    decides (the country on quotations, the kind on proforma), and two dates. */
 export const EMPTY_FILTER = { text: "", choice: "", from: "", to: "" };
