@@ -24,7 +24,27 @@ export const QUOTATION_COLUMNS = [
 
 export const QUOTATION_COLUMNS_DEFAULT = ["docNo", "date", "buyer", "country", "shipmentTerm", "boxes", "value"];
 
-export const EMPTY_FILTER = { text: "", country: "", from: "", to: "" };
+/* The same for the proforma list. "Type" is international or private label,
+   "Status" is open or invoiced. */
+export const PROFORMA_COLUMNS = [
+  { key: "docNo", label: "Document", fixed: true },
+  { key: "date", label: "Date" },
+  { key: "buyer", label: "Buyer", fixed: true },
+  { key: "type", label: "Type" },
+  { key: "orderNo", label: "Order no." },
+  { key: "orderDate", label: "Order date" },
+  { key: "currency", label: "Currency" },
+  { key: "boxes", label: "Boxes", numeric: true },
+  { key: "units", label: "Units", numeric: true },
+  { key: "value", label: "Value", numeric: true },
+  { key: "status", label: "Status" },
+];
+
+export const PROFORMA_COLUMNS_DEFAULT = ["docNo", "date", "buyer", "type", "boxes", "units", "value", "status"];
+
+/* One filter shape for every list: free text, one choice from a list the page
+   decides (the country on quotations, the kind on proforma), and two dates. */
+export const EMPTY_FILTER = { text: "", choice: "", from: "", to: "" };
 export const ALL_DATES = { mode: "all", month: "", from: "", to: "" };
 
 const lower = (v) => String(v === null || v === undefined ? "" : v).toLowerCase();
@@ -53,12 +73,12 @@ export function writeColumns(name, keys) {
   try { localStorage.setItem(COLUMN_KEY + name, JSON.stringify(keys)); } catch (e) { /* a full or blocked store is not an error worth stopping for */ }
 }
 
-/* fields: { search: (row) => [values], country: (row) => value, date: (row) => "YYYY-MM-DD" } */
+/* fields: { search: (row) => [values], choice: (row) => value, date: (row) => "YYYY-MM-DD" } */
 export function matchesFilter(row, filter, fields) {
   const f = { ...EMPTY_FILTER, ...(filter || {}) };
   const needle = String(f.text || "").trim().toLowerCase();
   if (needle && !fields.search(row).some((v) => lower(v).includes(needle))) return false;
-  if (f.country && lower(fields.country(row)) !== lower(f.country)) return false;
+  if (f.choice && lower(fields.choice(row)) !== lower(f.choice)) return false;
   const date = String(fields.date(row) || "");
   if (f.from && (!date || date < f.from)) return false;
   if (f.to && (!date || date > f.to)) return false;
@@ -69,7 +89,7 @@ export const filterRows = (rows, filter, fields) => rows.filter((r) => matchesFi
 
 export const isFiltering = (filter) => {
   const f = { ...EMPTY_FILTER, ...(filter || {}) };
-  return Boolean(String(f.text || "").trim() || f.country || f.from || f.to);
+  return Boolean(String(f.text || "").trim() || f.choice || f.from || f.to);
 };
 
 /* A date range for an export: every row, one month, or between two dates.

@@ -1,6 +1,6 @@
 // Shared building blocks. Every class here resolves to a token in tokens.css.
 import React, { useEffect, useId, useRef, useState } from "react";
-import { FileSpreadsheet, TriangleAlert, RefreshCw } from "lucide-react";
+import { FileSpreadsheet, TriangleAlert, RefreshCw, FileDown, Filter, Columns3 } from "lucide-react";
 import { exportExcel } from "./lib/excel.js";
 
 const press = "transition-transform duration-150 ease-emil active:scale-[0.97]";
@@ -123,6 +123,94 @@ export function ToolMenu({ icon: Icon, label, width = "w-80", children }) {
         {typeof children === "function" ? children({ close: () => setOpen(false) }) : children}
       </div>
     </span>
+  );
+}
+
+/* The three controls that sit over a list (decisions/058, 059): export it,
+   narrow it, choose its columns. Every list in the console uses this one, so
+   they cannot drift apart. It knows nothing about quotations or proforma —
+   the page hands it the rows' counts, the choices and the labels.
+
+   filter: { text, choice, from, to } · range: { mode, month, from, to }      */
+export function ListTools({
+  total, matching, filter, onFilter, findLabel, searchLabel, choiceLabel, anyChoice, choices = [],
+  range, onRange, rangeCount, rangeText, onExport, exporting, exportName = "Excel",
+  allColumns, columns, onColumns, onResetColumns, resetLabel,
+}) {
+  const empty = { text: "", choice: "", from: "", to: "" };
+  return (
+    <React.Fragment>
+      <ToolMenu icon={FileDown} label="Export data">
+        {({ close }) => (
+          <div className="space-y-3">
+            <p className="text-sm font-medium">Export to {exportName}</p>
+            <div className="flex gap-1 rounded-lg border border-[var(--line)] p-1">
+              {[["all", "All"], ["month", "By month"], ["range", "By date"]].map(([k, l]) => (
+                <button key={k} type="button" onClick={() => onRange({ ...range, mode: k })} aria-pressed={range.mode === k}
+                  className={`flex-1 rounded-md px-2 py-1.5 text-xs ${range.mode === k ? "bg-[var(--field)] text-[var(--text)]" : "text-[var(--muted)]"}`}>{l}</button>
+              ))}
+            </div>
+            {range.mode === "month" && (
+              <Field label="Month">
+                <input type="month" className={input} value={range.month} onChange={(e) => onRange({ ...range, month: e.target.value })} />
+              </Field>
+            )}
+            {range.mode === "range" && (
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="From"><input type="date" className={input} value={range.from} onChange={(e) => onRange({ ...range, from: e.target.value })} /></Field>
+                <Field label="To"><input type="date" className={input} value={range.to} onChange={(e) => onRange({ ...range, to: e.target.value })} /></Field>
+              </div>
+            )}
+            <p className="text-xs text-[var(--muted)]">{rangeCount} of {total} · {rangeText}</p>
+            <button type="button" onClick={() => onExport(close)} disabled={exporting || rangeCount === 0}
+              className={btn + " w-full"}>{exporting ? "Preparing…" : `Download ${exportName}`}</button>
+          </div>
+        )}
+      </ToolMenu>
+
+      <ToolMenu icon={Filter} label="Filter">
+        {({ close }) => (
+          <div className="space-y-3">
+            <p className="text-sm font-medium">{findLabel}</p>
+            <Field label={searchLabel}>
+              <input className={input} value={filter.text} placeholder="Any part of it"
+                onChange={(e) => onFilter({ ...filter, text: e.target.value })} />
+            </Field>
+            <Field label={choiceLabel}>
+              <select className={input} value={filter.choice} onChange={(e) => onFilter({ ...filter, choice: e.target.value })}>
+                <option value="">{anyChoice}</option>
+                {choices.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+              </select>
+            </Field>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Raised from"><input type="date" className={input} value={filter.from} onChange={(e) => onFilter({ ...filter, from: e.target.value })} /></Field>
+              <Field label="Raised to"><input type="date" className={input} value={filter.to} onChange={(e) => onFilter({ ...filter, to: e.target.value })} /></Field>
+            </div>
+            <p className="text-xs text-[var(--muted)]">{matching} of {total} match.</p>
+            <div className="flex gap-2">
+              <button type="button" onClick={() => onFilter(empty)} className={btnGhost + " flex-1"}>Clear</button>
+              <button type="button" onClick={close} className={btn + " flex-1"}>Done</button>
+            </div>
+          </div>
+        )}
+      </ToolMenu>
+
+      <ToolMenu icon={Columns3} label="Configure columns" width="w-64">
+        <div className="space-y-3">
+          <p className="text-sm font-medium">Columns</p>
+          <div className="space-y-2">
+            {allColumns.map((c) => (
+              <label key={c.key} className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={Boolean(c.fixed) || columns.includes(c.key)} disabled={Boolean(c.fixed)}
+                  onChange={(e) => onColumns(e.target.checked ? [...columns, c.key] : columns.filter((k) => k !== c.key))} />
+                <span className={c.fixed ? "text-[var(--muted)]" : ""}>{c.label}{c.fixed ? " (always)" : ""}</span>
+              </label>
+            ))}
+          </div>
+          <button type="button" onClick={onResetColumns} className={btnGhost + " w-full"}>{resetLabel}</button>
+        </div>
+      </ToolMenu>
+    </React.Fragment>
   );
 }
 

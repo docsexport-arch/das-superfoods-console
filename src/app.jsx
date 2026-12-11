@@ -6,7 +6,7 @@ import { createPortal } from "react-dom";
 import {
   Lock, Plus, X, ChevronRight, Check, Trash2, Boxes, KeyRound, History,
   Download, TriangleAlert, Search, Sun, Moon, ArrowLeft, RefreshCw, PanelLeft, Settings, ChevronDown,
-  ChevronLeft, Filter, Columns3, FileDown,
+  ChevronLeft,
 } from "lucide-react";
 import { BOOT_TIMEOUT_MS } from "./config.js";
 import { sb, call, fetchStore, adminApi, emptyStore, accessOf, userFromRow, partyNames, withTimeout, humanise } from "./lib/db.js";
@@ -14,7 +14,8 @@ import { todayIST, fmtDate, fmtWhen, fmtNum, fmtMoney, amountInWords, tempId, to
 import { quotationTotals, proformaTotals, shipmentTotals, freightIntoRate } from "./lib/money.js";
 import { computeMigrationDrift, describeDrift } from "./lib/migrations.js";
 import {
-  QUOTATION_COLUMNS, QUOTATION_COLUMNS_DEFAULT, EMPTY_FILTER, ALL_DATES,
+  QUOTATION_COLUMNS, QUOTATION_COLUMNS_DEFAULT, PROFORMA_COLUMNS, PROFORMA_COLUMNS_DEFAULT,
+  EMPTY_FILTER, ALL_DATES,
   shownColumns, readColumns, writeColumns, filterRows, isFiltering, rowsInRange, rangeLabel,
 } from "./lib/table-view.js";
 import { useRoute } from "./lib/route.js";
@@ -30,7 +31,7 @@ import {
 } from "./lib/payloads.js";
 import {
   card, panel, input, btn, btnGhost, th, td, tdNum, label, errText,
-  Field, Chip, PageHead, ErrorPanel, ExcelButton, Dialog, ToolMenu,
+  Field, Chip, PageHead, ErrorPanel, ExcelButton, Dialog, ToolMenu, ListTools,
 } from "./ui.jsx";
 
 const THEME_KEY = "das-superfoods-erp/theme";
@@ -1629,7 +1630,7 @@ function QuotationsPage({ initialView = "list" }) {
      and the columns ticked. Each is a plain function in lib/table-view.js. */
   const fields = {
     search: (q) => [q.docNo, q.buyerName, q.country, q.shipmentTerm, q.paymentTerm],
-    country: (q) => q.country,
+    choice: (q) => q.country,
     date: (q) => q.date,
   };
   const rows = filterRows(store.quotations, filter, fields);
@@ -1707,76 +1708,16 @@ function QuotationsPage({ initialView = "list" }) {
             ) : `${count} quotation${count === 1 ? "" : "s"}`}
           </p>
           <div className="flex items-center gap-2">
-            <ToolMenu icon={FileDown} label="Export data">
-              {({ close }) => (
-                <div className="space-y-3">
-                  <p className="text-sm font-medium">Export to Excel</p>
-                  <div className="flex gap-1 rounded-lg border border-[var(--line)] p-1">
-                    {[["all", "All"], ["month", "By month"], ["range", "By date"]].map(([k, l]) => (
-                      <button key={k} type="button" onClick={() => setRange({ ...range, mode: k })} aria-pressed={range.mode === k}
-                        className={`flex-1 rounded-md px-2 py-1.5 text-xs ${range.mode === k ? "bg-[var(--field)] text-[var(--text)]" : "text-[var(--muted)]"}`}>{l}</button>
-                    ))}
-                  </div>
-                  {range.mode === "month" && (
-                    <Field label="Month">
-                      <input type="month" className={input} value={range.month} onChange={(e) => setRange({ ...range, month: e.target.value })} />
-                    </Field>
-                  )}
-                  {range.mode === "range" && (
-                    <div className="grid grid-cols-2 gap-3">
-                      <Field label="From"><input type="date" className={input} value={range.from} onChange={(e) => setRange({ ...range, from: e.target.value })} /></Field>
-                      <Field label="To"><input type="date" className={input} value={range.to} onChange={(e) => setRange({ ...range, to: e.target.value })} /></Field>
-                    </div>
-                  )}
-                  <p className="text-xs text-[var(--muted)]">{forExport.length} of {count} · {rangeLabel(range)}</p>
-                  <button type="button" onClick={() => downloadExcel(close)} disabled={exporting || forExport.length === 0}
-                    className={btn + " w-full"}>{exporting ? "Preparing…" : "Download Excel"}</button>
-                </div>
-              )}
-            </ToolMenu>
-
-            <ToolMenu icon={Filter} label="Filter">
-              {({ close }) => (
-                <div className="space-y-3">
-                  <p className="text-sm font-medium">Find a quotation</p>
-                  <Field label="Buyer or quotation no.">
-                    <input className={input} value={filter.text} placeholder="Any part of it"
-                      onChange={(e) => setFilter({ ...filter, text: e.target.value })} />
-                  </Field>
-                  <Field label="Country">
-                    <select className={input} value={filter.country} onChange={(e) => setFilter({ ...filter, country: e.target.value })}>
-                      <option value="">Any country</option>
-                      {countries.map((c) => <option key={c} value={c}>{c}</option>)}
-                    </select>
-                  </Field>
-                  <div className="grid grid-cols-2 gap-3">
-                    <Field label="Raised from"><input type="date" className={input} value={filter.from} onChange={(e) => setFilter({ ...filter, from: e.target.value })} /></Field>
-                    <Field label="Raised to"><input type="date" className={input} value={filter.to} onChange={(e) => setFilter({ ...filter, to: e.target.value })} /></Field>
-                  </div>
-                  <p className="text-xs text-[var(--muted)]">{rows.length} of {count} match.</p>
-                  <div className="flex gap-2">
-                    <button type="button" onClick={() => setFilter(EMPTY_FILTER)} className={btnGhost + " flex-1"}>Clear</button>
-                    <button type="button" onClick={close} className={btn + " flex-1"}>Done</button>
-                  </div>
-                </div>
-              )}
-            </ToolMenu>
-
-            <ToolMenu icon={Columns3} label="Configure columns" width="w-64">
-              <div className="space-y-3">
-                <p className="text-sm font-medium">Columns</p>
-                <div className="space-y-2">
-                  {QUOTATION_COLUMNS.map((c) => (
-                    <label key={c.key} className="flex items-center gap-2 text-sm">
-                      <input type="checkbox" checked={Boolean(c.fixed) || columns.includes(c.key)} disabled={Boolean(c.fixed)}
-                        onChange={(e) => chooseColumns(e.target.checked ? [...columns, c.key] : columns.filter((k) => k !== c.key))} />
-                      <span className={c.fixed ? "text-[var(--muted)]" : ""}>{c.label}{c.fixed ? " (always)" : ""}</span>
-                    </label>
-                  ))}
-                </div>
-                <button type="button" onClick={() => chooseColumns(QUOTATION_COLUMNS_DEFAULT)} className={btnGhost + " w-full"}>Reset to the usual seven</button>
-              </div>
-            </ToolMenu>
+            <ListTools
+              total={count} matching={rows.length}
+              filter={filter} onFilter={setFilter}
+              findLabel="Find a quotation" searchLabel="Buyer or quotation no."
+              choiceLabel="Country" anyChoice="Any country"
+              choices={countries.map((c) => ({ value: c, label: c }))}
+              range={range} onRange={setRange} rangeCount={forExport.length} rangeText={rangeLabel(range)}
+              onExport={downloadExcel} exporting={exporting}
+              allColumns={QUOTATION_COLUMNS} columns={columns} onColumns={chooseColumns}
+              onResetColumns={() => chooseColumns(QUOTATION_COLUMNS_DEFAULT)} resetLabel="Reset to the usual seven" />
 
             <button onClick={() => show("create")} className={btn + " flex items-center gap-1.5"}>
               <Plus className="h-4 w-4" /> New quotation
@@ -2400,6 +2341,14 @@ function ProformaPage({ initialTab = "open" }) {
   const [tab, setTab] = useState(initialTab);
   const [saveError, setSaveError] = useState("");
   const [notice, setNotice] = useState("");
+  const [exporting, setExporting] = useState(false);
+  /* The same three controls as the quotation list (decisions/059). They work
+     on what the Open / All tabs are showing, so what is counted, filtered and
+     exported is always what is on the screen. */
+  const [filter, setFilter] = useState(EMPTY_FILTER);
+  const [range, setRange] = useState(ALL_DATES);
+  const [columns, setColumns] = useState(() => readColumns("proforma", PROFORMA_COLUMNS, PROFORMA_COLUMNS_DEFAULT));
+  const chooseColumns = (keys) => { setColumns(keys); writeColumns("proforma", keys); };
   const list = tab === "open" ? store.pis.filter((p) => !p.linkedFinalInvoiceId) : store.pis;
   const drafts = store.drafts.filter((d) => d.kind === "proforma");
   const open = (type, draft = null, editing = null) => { setSaveError(""); setNotice(""); setForm({ type, draft, editing }); };
@@ -2511,6 +2460,35 @@ function ProformaPage({ initialTab = "open" }) {
     { label: "Status", value: (p) => (p.linkedFinalInvoiceId ? "Invoiced" : "Open") },
   ];
 
+  const fields = {
+    search: (pi) => [pi.docNo, pi.buyerName, pi.buyerOrderNo, pi.type],
+    choice: (pi) => pi.type,
+    date: (pi) => pi.date,
+  };
+  const rows = filterRows(list, filter, fields);
+  const forExport = rowsInRange(list, range, (pi) => pi.date);
+  const shown = shownColumns(PROFORMA_COLUMNS, columns);
+  const cells = {
+    docNo: (pi) => <td key="docNo" className={td + " font-num text-xs"}>{pi.docNo}</td>,
+    date: (pi) => <td key="date" className={td + " text-[var(--muted)]"}>{fmtDate(pi.date)}</td>,
+    buyer: (pi) => <td key="buyer" className={td + " font-medium"}>{pi.buyerName}</td>,
+    type: (pi) => <td key="type" className={td + " capitalize text-[var(--muted)]"}>{pi.type}</td>,
+    orderNo: (pi) => <td key="orderNo" className={td + " text-[var(--muted)]"}>{pi.buyerOrderNo || "—"}</td>,
+    orderDate: (pi) => <td key="orderDate" className={td + " text-[var(--muted)]"}>{pi.buyerOrderDate ? fmtDate(pi.buyerOrderDate) : "—"}</td>,
+    currency: (pi) => <td key="currency" className={td}>{pi.currency}</td>,
+    boxes: (pi) => <td key="boxes" className={tdNum}>{pi.totalBoxes}</td>,
+    units: (pi) => <td key="units" className={tdNum}>{unitsOf(pi)}</td>,
+    value: (pi) => <td key="value" className={tdNum}>{fmtMoney(pi.grandTotal, pi.currency)}</td>,
+    status: (pi) => <td key="status" className={td}>{pi.linkedFinalInvoiceId ? <Chip tone="ok">Invoiced</Chip> : <Chip tone="warn">Open</Chip>}</td>,
+  };
+
+  const exportList = async (close) => {
+    setExporting(true);
+    setSaveError(await attempt(() => exportExcel("proforma-invoices", excelColumns, forExport)));
+    setExporting(false);
+    close();
+  };
+
   return (
     <div>
       <PageHead title="Proforma invoices" blurb="Raised against a buyer's purchase order. A proforma leaves the open list once its shipment is invoiced; the record is kept." />
@@ -2522,8 +2500,17 @@ function ProformaPage({ initialTab = "open" }) {
               className={`rounded-md px-3 py-1.5 text-sm ${tab === k ? "bg-[var(--field)] text-[var(--text)]" : "text-[var(--muted)]"}`}>{l}</button>
           ))}
         </div>
-        <div className="flex items-center gap-3">
-          <ExcelButton name="proforma-invoices" columns={excelColumns} rows={list} />
+        <div className="flex items-center gap-2">
+          <ListTools
+            total={list.length} matching={rows.length}
+            filter={filter} onFilter={setFilter}
+            findLabel="Find a proforma" searchLabel="Buyer, proforma no. or order no."
+            choiceLabel="Kind" anyChoice="Either kind"
+            choices={[{ value: "international", label: "International" }, { value: "domestic", label: "Private label" }]}
+            range={range} onRange={setRange} rangeCount={forExport.length} rangeText={rangeLabel(range)}
+            onExport={exportList} exporting={exporting}
+            allColumns={PROFORMA_COLUMNS} columns={columns} onColumns={chooseColumns}
+            onResetColumns={() => chooseColumns(PROFORMA_COLUMNS_DEFAULT)} resetLabel="Reset to the usual eight" />
           {/* The lit button is the kind of proforma whose form is open — and only that
               one. With no form open neither is lit: nothing has been chosen yet. */}
           {[["international", "International"], ["domestic", "Private label"]].map(([kind, name]) => {
@@ -2538,6 +2525,15 @@ function ProformaPage({ initialTab = "open" }) {
         </div>
       </div>
 
+      <div className="mb-4 text-sm text-[var(--muted)]">
+        {isFiltering(filter) ? (
+          <React.Fragment>
+            {rows.length} of {list.length} shown ·{" "}
+            <button onClick={() => setFilter(EMPTY_FILTER)} className="underline">Clear filter</button>
+          </React.Fragment>
+        ) : `${list.length} proforma invoice${list.length === 1 ? "" : "s"}${tab === "open" ? " open" : ""}`}
+      </div>
+
       <div aria-live="polite">
         {saveError && <p className={errText + " mb-4"}>{saveError}</p>}
         {notice && !saveError && <p className="mb-4 text-sm text-[var(--status-ok)]">{notice}</p>}
@@ -2548,27 +2544,18 @@ function ProformaPage({ initialTab = "open" }) {
       {!form && <DraftList drafts={drafts} onDiscard={discardDraft}
         onResume={(d) => open(d.payload.type === "domestic" ? "domestic" : "international", d)} />}
 
-      <div className={card + " overflow-hidden"}>
+      <div className={card + " overflow-x-auto"}>
         <table className="w-full">
           <thead className="bg-[var(--panel)]">
             <tr>
-              <th className={th}>Document</th><th className={th}>Date</th><th className={th}>Buyer</th><th className={th}>Type</th>
-              <th className={th + " text-right"}>Boxes</th><th className={th + " text-right"}>Units</th>
-              <th className={th + " text-right"}>Value</th><th className={th}>Status</th>
+              {shown.map((c) => <th key={c.key} className={th + (c.numeric ? " text-right" : "")}>{c.label}</th>)}
               <th className={th + " text-right"}>Actions</th>
             </tr>
           </thead>
           <tbody>
-            {list.map((pi) => (
+            {rows.map((pi) => (
               <tr key={pi.id} className="border-t border-[var(--line)]">
-                <td className={td + " font-num text-xs"}>{pi.docNo}</td>
-                <td className={td + " text-[var(--muted)]"}>{fmtDate(pi.date)}</td>
-                <td className={td + " font-medium"}>{pi.buyerName}</td>
-                <td className={td + " capitalize text-[var(--muted)]"}>{pi.type}</td>
-                <td className={tdNum}>{pi.totalBoxes}</td>
-                <td className={tdNum}>{unitsOf(pi)}</td>
-                <td className={tdNum}>{fmtMoney(pi.grandTotal, pi.currency)}</td>
-                <td className={td}>{pi.linkedFinalInvoiceId ? <Chip tone="ok">Invoiced</Chip> : <Chip tone="warn">Open</Chip>}</td>
+                {shown.map((c) => cells[c.key](pi))}
                 <td className={td + " whitespace-nowrap text-right"}>
                   {downloadId === pi.id ? (
                     <span className="flex items-center justify-end gap-3">
@@ -2619,9 +2606,11 @@ function ProformaPage({ initialTab = "open" }) {
                 </td>
               </tr>
             ))}
-            {list.length === 0 && (
-              <tr><td colSpan={9} className="px-4 py-10 text-center text-sm text-[var(--muted)]">
-                {tab === "open" ? "No open proforma invoices — every one raised so far has been invoiced." : "No proforma invoices yet."}
+            {rows.length === 0 && (
+              <tr><td colSpan={shown.length + 1} className="px-4 py-10 text-center text-sm text-[var(--muted)]">
+                {isFiltering(filter)
+                  ? "No proforma matches the filter. Clear it to see them all."
+                  : tab === "open" ? "No open proforma invoices — every one raised so far has been invoiced." : "No proforma invoices yet."}
               </td></tr>
             )}
           </tbody>

@@ -13,7 +13,7 @@ import {
 
 const fields = {
   search: (q) => [q.docNo, q.buyerName, q.country, q.shipmentTerm, q.paymentTerm],
-  country: (q) => q.country,
+  choice: (q) => q.country,
   date: (q) => q.date,
 };
 const q = (over) => ({ docNo: "SFPI2627EXP123", buyerName: "Sample Importers Inc.", country: "Canada", shipmentTerm: "FOB", paymentTerm: "100% advance", date: "2026-10-10", ...over });
@@ -84,7 +84,7 @@ describe("the filter", () => {
     expect(filterRows(list, EMPTY_FILTER, fields)).toHaveLength(3);
     expect(isFiltering(EMPTY_FILTER)).toBe(false);
     expect(isFiltering({ ...EMPTY_FILTER, text: "   " })).toBe(false);
-    expect(isFiltering({ ...EMPTY_FILTER, country: "India" })).toBe(true);
+    expect(isFiltering({ ...EMPTY_FILTER, choice: "India" })).toBe(true);
   });
 
   it("the text matches any part of the number, the buyer, the country or either term, in any case", () => {
@@ -94,9 +94,9 @@ describe("the filter", () => {
     expect(filterRows(list, { ...EMPTY_FILTER, text: "nobody" }, fields)).toHaveLength(0);
   });
 
-  it("the country has to match exactly, not partly — U.A.E. is not India", () => {
-    expect(filterRows(list, { ...EMPTY_FILTER, country: "India" }, fields)).toHaveLength(1);
-    expect(filterRows(list, { ...EMPTY_FILTER, country: "Ind" }, fields)).toHaveLength(0);
+  it("the chosen value has to match exactly, not partly — U.A.E. is not India", () => {
+    expect(filterRows(list, { ...EMPTY_FILTER, choice: "India" }, fields)).toHaveLength(1);
+    expect(filterRows(list, { ...EMPTY_FILTER, choice: "Ind" }, fields)).toHaveLength(0);
   });
 
   it("the dates include both ends, and one end alone is enough", () => {
@@ -105,9 +105,9 @@ describe("the filter", () => {
     expect(filterRows(list, { ...EMPTY_FILTER, from: "2026-11-01", to: "2026-11-15" }, fields).map((r) => r.docNo)).toEqual(["DS-QUO-2026-0003"]);
   });
 
-  it("the tests stack: text and country and dates all have to hold", () => {
-    expect(matchesFilter(list[2], { ...EMPTY_FILTER, text: "mrk", country: "India", from: "2026-11-01" }, fields)).toBe(true);
-    expect(matchesFilter(list[2], { ...EMPTY_FILTER, text: "mrk", country: "Canada" }, fields)).toBe(false);
+  it("the tests stack: text and choice and dates all have to hold", () => {
+    expect(matchesFilter(list[2], { ...EMPTY_FILTER, text: "mrk", choice: "India", from: "2026-11-01" }, fields)).toBe(true);
+    expect(matchesFilter(list[2], { ...EMPTY_FILTER, text: "mrk", choice: "Canada" }, fields)).toBe(false);
   });
 
   it("a row with no date is kept until a date is asked for", () => {
