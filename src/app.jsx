@@ -6,15 +6,20 @@ import { createPortal } from "react-dom";
 import {
   Lock, Plus, X, ChevronRight, Check, Trash2, Boxes, KeyRound, History,
   Download, TriangleAlert, Search, Sun, Moon, ArrowLeft, RefreshCw, PanelLeft, Settings, ChevronDown,
+  ChevronLeft, Filter, Columns3, FileDown,
 } from "lucide-react";
 import { BOOT_TIMEOUT_MS } from "./config.js";
 import { sb, call, fetchStore, adminApi, emptyStore, accessOf, userFromRow, partyNames, withTimeout, humanise } from "./lib/db.js";
 import { todayIST, fmtDate, fmtWhen, fmtNum, fmtMoney, amountInWords, tempId, toNumber, unitsFromBoxes, WEIGHT_UNITS, weightUnitOf, kgFromWeight, weightFromKg, conditionsFromText, conditionsToText, shelfLifeText, SHELF_LIFE_UNITS, gramsFromWeight, weightFromGrams, packWeightText, packLabel, QUOTE_CURRENCIES, quoteCurrencyOf, docMoney, docAmountInWords } from "./lib/format.js";
 import { quotationTotals, proformaTotals, shipmentTotals, freightIntoRate } from "./lib/money.js";
 import { computeMigrationDrift, describeDrift } from "./lib/migrations.js";
+import {
+  QUOTATION_COLUMNS, QUOTATION_COLUMNS_DEFAULT, EMPTY_FILTER, ALL_DATES,
+  shownColumns, readColumns, writeColumns, filterRows, isFiltering, rowsInRange, rangeLabel,
+} from "./lib/table-view.js";
 import { useRoute } from "./lib/route.js";
 import { useNewBuild, shouldReloadNow, rememberTry, triedFor } from "./lib/update.js";
-import { exportRows, exportBook } from "./lib/excel.js";
+import { exportRows, exportBook, exportExcel } from "./lib/excel.js";
 import {
   shipmentCompany, shipmentDocModel, shipmentSheets,
 } from "./lib/shipment-docs.js";
@@ -25,7 +30,7 @@ import {
 } from "./lib/payloads.js";
 import {
   card, panel, input, btn, btnGhost, th, td, tdNum, label, errText,
-  Field, Chip, PageHead, ErrorPanel, ExcelButton, Dialog,
+  Field, Chip, PageHead, ErrorPanel, ExcelButton, Dialog, ToolMenu,
 } from "./ui.jsx";
 
 const THEME_KEY = "das-superfoods-erp/theme";
@@ -1333,6 +1338,10 @@ function QuotationForm({ initial, onCancel, onSubmit, cancelLabel = "Cancel" }) 
   const totals = quotationTotals({ items, country, igst, igstRate });
   const isDomestic = totals.domestic;
   const total = totals.total, igstAmt = totals.tax, grand = totals.grand;
+  // For the rail beside the form (decisions/058): a line counts once it names
+  // a product, and the boxes are every box typed.
+  const lineCount = items.filter((i) => String(i.product || "").trim() !== "").length;
+  const boxCount = items.reduce((sum, i) => sum + toNumber(i.boxQty), 0);
   const pickedParty = store.parties.find((x) => x.id === partyId);
   const currency = currencyPick || (pickedParty && quoteCurrencyOf(pickedParty.currency)) || (isDomestic ? "INR" : "USD");
   const updateItem = (id, k, v) => setItems(items.map((i) => (i.id === id ? { ...i, [k]: v } : i)));
@@ -1357,7 +1366,8 @@ function QuotationForm({ initial, onCancel, onSubmit, cancelLabel = "Cancel" }) 
   };
 
   return (
-    <div className={card + " mb-6 p-6"}>
+    <div className="mb-6 grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_17rem]">
+      <div className={card + " p-6"}>
       <p className="mb-5 font-display text-lg">{isEdit ? `Edit ${initial.docNo}` : "New quotation"}</p>
       <div className="mb-5 grid gap-4 md:grid-cols-4">
         <Field label="Quotation no." hint={isEdit ? undefined : "Leave empty for an automatic number"}>
@@ -1461,43 +1471,81 @@ function QuotationForm({ initial, onCancel, onSubmit, cancelLabel = "Cancel" }) 
         </button>
       </div>
 
-      <div className="flex items-end justify-between">
-        <div className="text-sm text-[var(--muted)]">
-          <p>Total <span className="text-[var(--text)]">{docMoney(total, currency)}</span>
-            {igstAmt > 0 && <span> · IGST <span className="text-[var(--text)]">{docMoney(igstAmt, currency)}</span></span>}
-            {" "}· Grand total <span className="text-[var(--text)]">{docMoney(grand, currency)}</span></p>
-          <p className="mt-1 text-xs italic">{docAmountInWords(grand, currency)}</p>
-        </div>
-        <div className="flex items-center gap-3">
-          {error && <span className={errText}>{error}</span>}
-          <button onClick={onCancel} className={btnGhost}>{cancelLabel}</button>
-          <button onClick={submit} disabled={busy} className={btn}>
-            {busy ? "Saving…" : isEdit ? "Save changes" : "Create quotation"}
-          </button>
-        </div>
+      <div className="text-sm text-[var(--muted)]">
+        <p>Total <span className="text-[var(--text)]">{docMoney(total, currency)}</span>
+          {igstAmt > 0 && <span> · IGST <span className="text-[var(--text)]">{docMoney(igstAmt, currency)}</span></span>}
+          {" "}· Grand total <span className="text-[var(--text)]">{docMoney(grand, currency)}</span></p>
+        <p className="mt-1 text-xs italic">{docAmountInWords(grand, currency)}</p>
       </div>
+      </div>
+
+      {/* Beside the form, and it stays there as the form scrolls
+          (decisions/058): what has been typed so far, and the two buttons, so
+          neither the figures nor the way to save is ever a scroll away. */}
+      <aside className={card + " p-5 lg:sticky lg:top-6"}>
+        <p className="font-display text-base">{isEdit ? `Editing ${initial.docNo}` : "This quotation"}</p>
+        <dl className="mt-3 space-y-1.5 text-sm">
+          <div className="flex items-baseline justify-between gap-3">
+            <dt className="text-[var(--muted)]">Product lines</dt><dd className="font-num tabular-nums">{lineCount}</dd>
+          </div>
+          <div className="flex items-baseline justify-between gap-3">
+            <dt className="text-[var(--muted)]">Boxes</dt><dd className="font-num tabular-nums">{fmtNum(boxCount, 0)}</dd>
+          </div>
+          <div className="flex items-baseline justify-between gap-3">
+            <dt className="text-[var(--muted)]">Total</dt><dd className="font-num tabular-nums">{docMoney(total, currency)}</dd>
+          </div>
+          {igstAmt > 0 && (
+            <div className="flex items-baseline justify-between gap-3">
+              <dt className="text-[var(--muted)]">IGST</dt><dd className="font-num tabular-nums">{docMoney(igstAmt, currency)}</dd>
+            </div>
+          )}
+          <div className="flex items-baseline justify-between gap-3 border-t border-[var(--line)] pt-1.5 font-medium">
+            <dt>Grand total</dt><dd className="font-num tabular-nums">{docMoney(grand, currency)}</dd>
+          </div>
+        </dl>
+        {error && <p className={errText + " mt-3"}>{error}</p>}
+        <button onClick={submit} disabled={busy} className={btn + " mt-4 w-full"}>
+          {busy ? "Saving…" : isEdit ? "Save changes" : "Create quotation"}
+        </button>
+        <button onClick={onCancel} className={btnGhost + " mt-2 w-full"}>{cancelLabel}</button>
+        <p className="mt-3 text-xs text-[var(--muted)]">
+          {isEdit
+            ? "Saving rewrites this quotation. A document already downloaded keeps the figures it was made with."
+            : "Nothing is saved until Create quotation. The number is taken at that moment."}
+        </p>
+      </aside>
     </div>
   );
 }
 
-/* Two views of one page (decisions/032), as Parties has (decisions/018).
-   "create" is quotation creation: the form, open, and nothing else. "list" is
-   View or Edit quotation: every quotation made, each with PDF, Word, Edit and
-   Delete. The list is kept off the creation screen on purpose.              */
-function QuotationsPage({ initialView = "create" }) {
+/* Two views of one place (decisions/032, rebuilt in decisions/058). The
+   section OPENS ON THE LIST — every quotation raised, with export, filter and
+   column controls over it — and "New quotation" opens the form on its own
+   screen. Editing one happens on the list screen, above the table.          */
+function QuotationsPage({ initialView = "list" }) {
   const { store, refresh, route, navigate } = useApp();
   // Inside the console the two screens are places in the address bar
   // (#/quotations and #/quotations/list), so Back moves between them. Drawn on
   // its own — as the tests do — the page keeps the choice itself.
   const routed = typeof navigate === "function" && Boolean(route);
   const [localView, setLocalView] = useState(initialView);
-  const view = routed ? (route.view === "list" ? "list" : "create") : localView;
-  const setView = (next) => (routed ? navigate("quotations", next === "list" ? "list" : "") : setLocalView(next));
+  // #/quotations is the list, #/quotations/new is the form. "list" is still
+  // understood, so an address written down before decisions/058 still opens.
+  const view = routed ? (route.view === "new" ? "create" : "list") : localView;
+  const setView = (next) => (routed ? navigate("quotations", next === "create" ? "new" : "") : setLocalView(next));
   const [formKey, setFormKey] = useState(0);            // a new number gives a clean creation form
   const [editingId, setEditingId] = useState(null);
   const [confirmId, setConfirmId] = useState(null);
   const [printing, setPrinting] = useState(null);
   const [pageError, setPageError] = useState("");
+  const [exporting, setExporting] = useState(false);
+  /* What the list shows (decisions/058). The ticked columns are remembered in
+     this browser; the filter and the export dates are not — a list that opens
+     already hiding rows looks empty for no reason anyone can see. */
+  const [filter, setFilter] = useState(EMPTY_FILTER);
+  const [range, setRange] = useState(ALL_DATES);
+  const [columns, setColumns] = useState(() => readColumns("quotations", QUOTATION_COLUMNS, QUOTATION_COLUMNS_DEFAULT));
+  const chooseColumns = (keys) => { setColumns(keys); writeColumns("quotations", keys); };
   // What just happened, and whether it ends with the way to the list — only
   // "a quotation was created" does.
   const [notice, setNoticeState] = useState({ text: "", toList: false });
@@ -1576,29 +1624,54 @@ function QuotationsPage({ initialView = "create" }) {
   ];
 
   const count = store.quotations.length;
+  /* Everything the list draws is decided here: the rows the filter keeps, the
+     rows the chosen dates would export, the countries the filter can offer,
+     and the columns ticked. Each is a plain function in lib/table-view.js. */
+  const fields = {
+    search: (q) => [q.docNo, q.buyerName, q.country, q.shipmentTerm, q.paymentTerm],
+    country: (q) => q.country,
+    date: (q) => q.date,
+  };
+  const rows = filterRows(store.quotations, filter, fields);
+  const forExport = rowsInRange(store.quotations, range, (q) => q.date);
+  const countries = Array.from(new Set(store.quotations.map((q) => q.country).filter(Boolean))).sort();
+  const shown = shownColumns(QUOTATION_COLUMNS, columns);
+  const cells = {
+    docNo: (q) => <td key="docNo" className={td + " font-num text-xs"}>{q.docNo}</td>,
+    date: (q) => <td key="date" className={td + " text-[var(--muted)]"}>{fmtDate(q.date)}</td>,
+    buyer: (q) => <td key="buyer" className={td + " font-medium"}>{q.buyerName}</td>,
+    country: (q) => <td key="country" className={td}>{q.country}</td>,
+    shipmentTerm: (q) => <td key="shipmentTerm" className={td + " text-[var(--muted)]"}>{q.shipmentTerm}</td>,
+    paymentTerm: (q) => <td key="paymentTerm" className={td + " text-[var(--muted)]"}>{q.paymentTerm}</td>,
+    currency: (q) => <td key="currency" className={td}>{q.currency}</td>,
+    boxes: (q) => <td key="boxes" className={tdNum}>{boxesOf(q)}</td>,
+    total: (q) => <td key="total" className={tdNum}>{docMoney(q.totalValue, q.currency)}</td>,
+    igst: (q) => <td key="igst" className={tdNum}>{docMoney(q.igstAmt, q.currency)}</td>,
+    value: (q) => <td key="value" className={tdNum}>{docMoney(q.grandTotal, q.currency)}</td>,
+  };
+
+  const downloadExcel = async (close) => {
+    setExporting(true);
+    setPageError(await attempt(() => exportExcel("quotations", excelColumns, forExport)));
+    setExporting(false);
+    close();
+  };
 
   return (
     <div>
       <div className="flex items-start justify-between gap-6">
-        <PageHead title={view === "create" ? "Quotations" : "View or edit quotations"}
+        <PageHead title={view === "create" ? "New quotation" : "Quotations"}
           blurb={view === "create"
             ? "Price a first-time inquiry, before the buyer is set up as a party. Box rate only, no per-jar rate. IGST is added for Indian buyers only."
-            : "Every quotation raised. Download one as PDF or Word, edit it, or delete it."} />
-        <div className="flex shrink-0 items-center gap-3 pt-1">
-          {view === "create" ? (
-            <button onClick={() => show("list")} className={btn + " flex items-center gap-2"}>
-              View or Edit quotation
-              <span className="rounded-md bg-[var(--accent-ink)]/15 px-1.5 text-xs font-num tabular-nums" aria-label={`${count} made`}>{count}</span>
+            : "Every quotation raised, newest first. Open one to edit it, download it as PDF or Word, or delete it."} />
+        {view === "create" && (
+          <div className="flex shrink-0 items-center gap-3 pt-1">
+            <button onClick={() => show("list")} className={btnGhost + " flex items-center gap-1.5"}>
+              <ChevronLeft className="h-4 w-4" /> All quotations
+              <span className="rounded-md bg-[var(--field)] px-1.5 text-xs font-num tabular-nums" aria-label={`${count} made`}>{count}</span>
             </button>
-          ) : (
-            <React.Fragment>
-              <ExcelButton name="quotations" columns={excelColumns} rows={store.quotations} />
-              <button onClick={() => show("create")} className={btn + " flex items-center gap-1.5"}>
-                <Plus className="h-4 w-4" /> New quotation
-              </button>
-            </React.Fragment>
-          )}
-        </div>
+          </div>
+        )}
       </div>
 
       <div aria-live="polite">
@@ -1606,12 +1679,11 @@ function QuotationsPage({ initialView = "create" }) {
         {notice.text && !pageError && (
           <p className="mb-4 text-sm text-[var(--status-ok)]">
             {notice.text}
-            {notice.toList && <React.Fragment> <button onClick={() => show("list")} className="underline">View or Edit quotation</button>.</React.Fragment>}
+            {notice.toList && <React.Fragment> <button onClick={() => show("list")} className="underline">All quotations</button>.</React.Fragment>}
           </p>
         )}
       </div>
 
-      {/* The form is the page here: always open, cleared rather than closed. */}
       {view === "create" && (
         <QuotationForm key={formKey} cancelLabel="Clear form"
           onCancel={() => { setPageError(""); setNotice(""); setFormKey((k) => k + 1); }}
@@ -1622,32 +1694,115 @@ function QuotationsPage({ initialView = "create" }) {
           })} />
       )}
 
+      {/* Over the table: what is showing, then export, filter, columns and the
+          way to a new quotation (decisions/058). */}
+      {view === "list" && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-[var(--muted)]">
+            {isFiltering(filter) ? (
+              <React.Fragment>
+                {rows.length} of {count} shown ·{" "}
+                <button onClick={() => setFilter(EMPTY_FILTER)} className="underline">Clear filter</button>
+              </React.Fragment>
+            ) : `${count} quotation${count === 1 ? "" : "s"}`}
+          </p>
+          <div className="flex items-center gap-2">
+            <ToolMenu icon={FileDown} label="Export data">
+              {({ close }) => (
+                <div className="space-y-3">
+                  <p className="text-sm font-medium">Export to Excel</p>
+                  <div className="flex gap-1 rounded-lg border border-[var(--line)] p-1">
+                    {[["all", "All"], ["month", "By month"], ["range", "By date"]].map(([k, l]) => (
+                      <button key={k} type="button" onClick={() => setRange({ ...range, mode: k })} aria-pressed={range.mode === k}
+                        className={`flex-1 rounded-md px-2 py-1.5 text-xs ${range.mode === k ? "bg-[var(--field)] text-[var(--text)]" : "text-[var(--muted)]"}`}>{l}</button>
+                    ))}
+                  </div>
+                  {range.mode === "month" && (
+                    <Field label="Month">
+                      <input type="month" className={input} value={range.month} onChange={(e) => setRange({ ...range, month: e.target.value })} />
+                    </Field>
+                  )}
+                  {range.mode === "range" && (
+                    <div className="grid grid-cols-2 gap-3">
+                      <Field label="From"><input type="date" className={input} value={range.from} onChange={(e) => setRange({ ...range, from: e.target.value })} /></Field>
+                      <Field label="To"><input type="date" className={input} value={range.to} onChange={(e) => setRange({ ...range, to: e.target.value })} /></Field>
+                    </div>
+                  )}
+                  <p className="text-xs text-[var(--muted)]">{forExport.length} of {count} · {rangeLabel(range)}</p>
+                  <button type="button" onClick={() => downloadExcel(close)} disabled={exporting || forExport.length === 0}
+                    className={btn + " w-full"}>{exporting ? "Preparing…" : "Download Excel"}</button>
+                </div>
+              )}
+            </ToolMenu>
+
+            <ToolMenu icon={Filter} label="Filter">
+              {({ close }) => (
+                <div className="space-y-3">
+                  <p className="text-sm font-medium">Find a quotation</p>
+                  <Field label="Buyer or quotation no.">
+                    <input className={input} value={filter.text} placeholder="Any part of it"
+                      onChange={(e) => setFilter({ ...filter, text: e.target.value })} />
+                  </Field>
+                  <Field label="Country">
+                    <select className={input} value={filter.country} onChange={(e) => setFilter({ ...filter, country: e.target.value })}>
+                      <option value="">Any country</option>
+                      {countries.map((c) => <option key={c} value={c}>{c}</option>)}
+                    </select>
+                  </Field>
+                  <div className="grid grid-cols-2 gap-3">
+                    <Field label="Raised from"><input type="date" className={input} value={filter.from} onChange={(e) => setFilter({ ...filter, from: e.target.value })} /></Field>
+                    <Field label="Raised to"><input type="date" className={input} value={filter.to} onChange={(e) => setFilter({ ...filter, to: e.target.value })} /></Field>
+                  </div>
+                  <p className="text-xs text-[var(--muted)]">{rows.length} of {count} match.</p>
+                  <div className="flex gap-2">
+                    <button type="button" onClick={() => setFilter(EMPTY_FILTER)} className={btnGhost + " flex-1"}>Clear</button>
+                    <button type="button" onClick={close} className={btn + " flex-1"}>Done</button>
+                  </div>
+                </div>
+              )}
+            </ToolMenu>
+
+            <ToolMenu icon={Columns3} label="Configure columns" width="w-64">
+              <div className="space-y-3">
+                <p className="text-sm font-medium">Columns</p>
+                <div className="space-y-2">
+                  {QUOTATION_COLUMNS.map((c) => (
+                    <label key={c.key} className="flex items-center gap-2 text-sm">
+                      <input type="checkbox" checked={Boolean(c.fixed) || columns.includes(c.key)} disabled={Boolean(c.fixed)}
+                        onChange={(e) => chooseColumns(e.target.checked ? [...columns, c.key] : columns.filter((k) => k !== c.key))} />
+                      <span className={c.fixed ? "text-[var(--muted)]" : ""}>{c.label}{c.fixed ? " (always)" : ""}</span>
+                    </label>
+                  ))}
+                </div>
+                <button type="button" onClick={() => chooseColumns(QUOTATION_COLUMNS_DEFAULT)} className={btnGhost + " w-full"}>Reset to the usual seven</button>
+              </div>
+            </ToolMenu>
+
+            <button onClick={() => show("create")} className={btn + " flex items-center gap-1.5"}>
+              <Plus className="h-4 w-4" /> New quotation
+            </button>
+          </div>
+        </div>
+      )}
+
       {view === "list" && editing && (
         <QuotationForm key={editing.id} initial={editing} onCancel={() => setEditingId(null)}
           onSubmit={save({ id: editing.id, expectedUpdatedAt: editing.updatedAt }, (docNo) => { setEditingId(null); setNotice(`Quotation ${docNo} was updated.`); })} />
       )}
 
       {view === "list" && (
-      <div className={card + " overflow-hidden"}>
+      <div className={card + " overflow-x-auto"}>
         <table className="w-full">
           <thead className="bg-[var(--panel)]">
             <tr>
-              <th className={th}>Document</th><th className={th}>Date</th><th className={th}>Buyer</th>
-              <th className={th}>Country</th><th className={th}>Term</th>
-              <th className={th + " text-right"}>Boxes</th><th className={th + " text-right"}>Value</th>
+              {shown.map((c) => <th key={c.key} className={th + (c.numeric ? " text-right" : "")}>{c.label}</th>)}
               <th className={th + " text-right"}>Actions</th>
             </tr>
           </thead>
           <tbody>
-            {store.quotations.map((q) => (
+            {rows.map((q) => (
               <tr key={q.id} className="border-t border-[var(--line)]">
-                <td className={td + " font-num text-xs"}>{q.docNo}</td>
-                <td className={td + " text-[var(--muted)]"}>{fmtDate(q.date)}</td>
-                <td className={td + " font-medium"}>{q.buyerName}</td>
-                <td className={td}>{q.country}</td>
-                <td className={td + " text-[var(--muted)]"}>{q.shipmentTerm}</td>
-                <td className={tdNum}>{boxesOf(q)}</td>
-                <td className={tdNum}>{docMoney(q.grandTotal, q.currency)}</td>
+                {shown.map((c) => cells[c.key](q))}
                 <td className={td + " text-right"}>
                   {confirmId === q.id ? (
                     <span className="flex items-center justify-end gap-3">
@@ -1670,9 +1825,11 @@ function QuotationsPage({ initialView = "create" }) {
                 </td>
               </tr>
             ))}
-            {store.quotations.length === 0 && (
-              <tr><td colSpan={8} className="px-4 py-10 text-center text-sm text-[var(--muted)]">
-                No quotations yet — “New quotation” starts the first one.
+            {rows.length === 0 && (
+              <tr><td colSpan={shown.length + 1} className="px-4 py-10 text-center text-sm text-[var(--muted)]">
+                {count === 0
+                  ? "No quotations yet — “New quotation” starts the first one."
+                  : "No quotation matches the filter. Clear it to see them all."}
               </td></tr>
             )}
           </tbody>

@@ -1,0 +1,108 @@
+// How a list page shows itself (decisions/058): which columns are on, what a
+// typed filter keeps, and which rows a date range covers. Everything here is
+// a plain function over plain rows, so the behaviour can be proved without a
+// browser; only the column choice touches the browser, to be remembered.
+import { fmtDate } from "./format.js";
+
+const COLUMN_KEY = "das-superfoods-erp/columns/";
+
+/* Every column the quotation list can show. "fixed" is one that cannot be
+   switched off — without the number and the buyer a row names nothing. */
+export const QUOTATION_COLUMNS = [
+  { key: "docNo", label: "Document", fixed: true },
+  { key: "date", label: "Date" },
+  { key: "buyer", label: "Buyer", fixed: true },
+  { key: "country", label: "Country" },
+  { key: "shipmentTerm", label: "Shipment term" },
+  { key: "paymentTerm", label: "Payment term" },
+  { key: "currency", label: "Currency" },
+  { key: "boxes", label: "Boxes", numeric: true },
+  { key: "total", label: "Total", numeric: true },
+  { key: "igst", label: "IGST", numeric: true },
+  { key: "value", label: "Grand total", numeric: true },
+];
+
+export const QUOTATION_COLUMNS_DEFAULT = ["docNo", "date", "buyer", "country", "shipmentTerm", "boxes", "value"];
+
+export const EMPTY_FILTER = { text: "", country: "", from: "", to: "" };
+export const ALL_DATES = { mode: "all", month: "", from: "", to: "" };
+
+const lower = (v) => String(v === null || v === undefined ? "" : v).toLowerCase();
+
+/* The columns to draw, in the order they are declared — a fixed column is in
+   whatever was chosen, and an unknown key is ignored. */
+export function shownColumns(all, chosen) {
+  const wanted = new Set(Array.isArray(chosen) ? chosen : []);
+  return all.filter((c) => c.fixed || wanted.has(c.key));
+}
+
+export function readColumns(name, all, fallback) {
+  if (typeof localStorage === "undefined") return fallback;
+  try {
+    const saved = JSON.parse(localStorage.getItem(COLUMN_KEY + name) || "null");
+    if (!Array.isArray(saved)) return fallback;
+    const known = saved.filter((k) => all.some((c) => c.key === k));
+    return known.length ? known : fallback;
+  } catch (e) {
+    return fallback;
+  }
+}
+
+export function writeColumns(name, keys) {
+  if (typeof localStorage === "undefined") return;
+  try { localStorage.setItem(COLUMN_KEY + name, JSON.stringify(keys)); } catch (e) { /* a full or blocked store is not an error worth stopping for */ }
+}
+
+/* fields: { search: (row) => [values], country: (row) => value, date: (row) => "YYYY-MM-DD" } */
+export function matchesFilter(row, filter, fields) {
+  const f = { ...EMPTY_FILTER, ...(filter || {}) };
+  const needle = String(f.text || "").trim().toLowerCase();
+  if (needle && !fields.search(row).some((v) => lower(v).includes(needle))) return false;
+  if (f.country && lower(fields.country(row)) !== lower(f.country)) return false;
+  const date = String(fields.date(row) || "");
+  if (f.from && (!date || date < f.from)) return false;
+  if (f.to && (!date || date > f.to)) return false;
+  return true;
+}
+
+export const filterRows = (rows, filter, fields) => rows.filter((r) => matchesFilter(r, filter, fields));
+
+export const isFiltering = (filter) => {
+  const f = { ...EMPTY_FILTER, ...(filter || {}) };
+  return Boolean(String(f.text || "").trim() || f.country || f.from || f.to);
+};
+
+/* A date range for an export: every row, one month, or between two dates.
+   A month or a side left empty does not narrow anything by itself. */
+export function inRange(date, range) {
+  const r = { ...ALL_DATES, ...(range || {}) };
+  const d = String(date || "");
+  if (r.mode === "month") return Boolean(r.month) && d.slice(0, 7) === r.month;
+  if (r.mode === "range") {
+    if (r.from && (!d || d < r.from)) return false;
+    if (r.to && (!d || d > r.to)) return false;
+    return true;
+  }
+  return true;
+}
+
+export const rowsInRange = (rows, range, dateOf) => rows.filter((r) => inRange(dateOf(r), range));
+
+const MONTHS = ["January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December"];
+
+export function rangeLabel(range) {
+  const r = { ...ALL_DATES, ...(range || {}) };
+  if (r.mode === "month") {
+    if (!r.month) return "no month chosen yet";
+    const [y, m] = r.month.split("-");
+    return `${MONTHS[Number(m) - 1] || r.month} ${y}`;
+  }
+  if (r.mode === "range") {
+    if (r.from && r.to) return `${fmtDate(r.from)} to ${fmtDate(r.to)}`;
+    if (r.from) return `from ${fmtDate(r.from)}`;
+    if (r.to) return `up to ${fmtDate(r.to)}`;
+    return "no dates chosen yet";
+  }
+  return "every date";
+}

@@ -89,6 +89,43 @@ export function PageHead({ title, blurb }) {
   );
 }
 
+/* A round-cornered button over a table that opens a small panel under it
+   (decisions/058): export, filter, choose columns. One opens at a time, it
+   shuts on Escape or on a click anywhere else, and the panel is given a way
+   to shut itself once its work is done. The button is an icon, so it carries
+   a spoken name and a tooltip saying the same thing. */
+export function ToolMenu({ icon: Icon, label, width = "w-80", children }) {
+  const id = useId();
+  const wrap = useRef(null);
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const away = (e) => { if (wrap.current && !wrap.current.contains(e.target)) setOpen(false); };
+    const esc = (e) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", away);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("mousedown", away);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [open]);
+
+  return (
+    <span ref={wrap} className="relative inline-flex">
+      <button type="button" title={label} aria-label={label} aria-expanded={open} aria-controls={id}
+        onClick={() => setOpen((v) => !v)}
+        className={btnGhost + ` flex h-9 w-9 items-center justify-center p-0 ${open ? "border-[var(--accent)] text-[var(--accent)]" : ""}`}>
+        <Icon className="h-4 w-4" />
+      </button>
+      <div id={id} role="group" aria-label={label}
+        className={`absolute right-0 top-full z-30 mt-2 ${width} rounded-xl border border-[var(--line)] bg-[var(--card)] p-4 text-left shadow-xl ${open ? "" : "hidden"}`}>
+        {typeof children === "function" ? children({ close: () => setOpen(false) }) : children}
+      </div>
+    </span>
+  );
+}
+
 // A read that failed is shown as a failure — never as an empty table.
 export function ErrorPanel({ message, onRetry }) {
   return (

@@ -1,8 +1,9 @@
-// The Quotations page has two views (decisions/032), as Parties has: quotation
-// creation, and — behind "View or Edit quotation" at the top right — every
-// quotation made. Class prevented: a created quotation that cannot be found
-// again; the list creeping back onto the creation screen; a quotation with no
-// way to download, edit or remove it; the two screens not being separate
+// The Quotations section opens on the list of quotations raised (decisions/058),
+// with export, filter and column controls over the table and "New quotation"
+// at the right. The form is a screen of its own, with a rail beside it.
+// Class prevented: the section opening on a form instead of the work already
+// done; a quotation that cannot be found, downloaded, edited or removed; the
+// controls losing their spoken names; the two screens not being separate
 // places, so Back cannot move between them.
 import React from "react";
 import { describe, it, expect } from "vitest";
@@ -31,43 +32,14 @@ const draw = (node, quotations = [q1, q2], ctx = {}) => renderToString(
     store: { ...emptyStore(), quotations, users: [admin] }, user: admin, loading: false, refresh: async () => {}, isAdmin: true, can: () => true, ...ctx,
   }}>{node}</AppCtx.Provider>).replace(/<!-- -->/g, "");
 
-describe("quotation creation — what the Quotations page opens on", () => {
+describe("the Quotations section opens on the quotations already raised", () => {
   const html = draw(<QuotationsPage />);
 
-  it("has View or Edit quotation at the top right, saying how many have been made", () => {
-    expect(html).toMatch(/<button[^>]*>View or Edit quotation<span[^>]*aria-label="2 made"[^>]*>2<\/span><\/button>/);
-    // above the form: at the top, beside the page's title
-    expect(html.indexOf("View or Edit quotation")).toBeLessThan(html.indexOf("New quotation"));
-    expect(html).toContain(">Quotations</h1>");
-  });
-
-  it("shows the creation form, open, without pressing anything", () => {
-    for (const s of ["New quotation", "Quotation no.", "Buyer name", "Currency", "Add product line", "Add another term", "Create quotation"]) expect(html, s).toContain(s);
-  });
-
-  it("the form is cleared, not closed — there is nothing behind it to go back to", () => {
-    expect(html).toMatch(/<button[^>]*>Clear form<\/button>/);
-    expect(html).not.toMatch(/<button[^>]*>Cancel<\/button>/);
-  });
-
-  it("does not list the quotations already made", () => {
-    for (const s of ["SFPI2627EXP123", "DS-QUO-2026-0003", "Sample Importers Inc.", "Another Buyer LLC"]) expect(html, s).not.toContain(s);
-    expect(html).not.toContain("as PDF");
-    expect(html).not.toContain("as Word");
-    expect(html).not.toMatch(/Excel\s*<\/button>/);
-  });
-
-  it("with none made yet, the button still leads somewhere and says so", () => {
-    expect(draw(<QuotationsPage />, [])).toMatch(/aria-label="0 made"/);
-  });
-});
-
-describe("View or Edit quotation — every quotation made", () => {
-  const html = draw(<QuotationsPage initialView="list" />);
-
   it("lists every quotation with its number, buyer and value", () => {
-    for (const s of ["SFPI2627EXP123", "Sample Importers Inc.", "DS-QUO-2026-0003", "Another Buyer LLC", ">US$ 50.00</td>", ">₹ 50.00</td>"]) expect(html, s).toContain(s);
-    expect(html).toContain(">View or edit quotations</h1>");
+    expect(html).toContain(">Quotations</h1>");
+    for (const s of ["SFPI2627EXP123", "Sample Importers Inc.", "DS-QUO-2026-0003", "Another Buyer LLC", ">US$ 50.00</td>", ">₹ 50.00</td>"]) {
+      expect(html, s).toContain(s);
+    }
   });
 
   it("each can be downloaded as PDF or Word, edited, or deleted", () => {
@@ -78,32 +50,97 @@ describe("View or Edit quotation — every quotation made", () => {
     }
   });
 
-  it("has the Excel list and a way back to creating one — and no creation form in the way", () => {
-    expect(html).toMatch(/Excel\s*<\/button>/);
-    expect(html).toMatch(/<button[^>]*>\s*<svg[\s\S]*?<\/svg>\s*New quotation<\/button>/);
-    expect(html).not.toContain("Create quotation");
-    expect(html).not.toContain("Clear form");
-    expect(html).not.toContain("View or Edit quotation");
+  it("no creation form stands in front of the list", () => {
+    for (const s of ["Quotation no.", "Create quotation", "Clear form", "Add product line"]) expect(html, s).not.toContain(s);
   });
 
-  it("with none made yet it says what to do", () => {
-    expect(draw(<QuotationsPage initialView="list" />, [])).toContain("starts the first one");
+  it("says how many there are, and offers a new one", () => {
+    expect(html).toContain("2 quotations");
+    expect(html).toMatch(/<button[^>]*>\s*<svg[\s\S]*?<\/svg>\s*New quotation<\/button>/);
+  });
+
+  it("with none raised yet it says what to do", () => {
+    expect(draw(<QuotationsPage />, [])).toContain("starts the first one");
+  });
+});
+
+describe("the three controls over the table", () => {
+  const html = draw(<QuotationsPage />);
+
+  it("export, filter and columns are buttons that say what they are", () => {
+    for (const label of ["Export data", "Filter", "Configure columns"]) {
+      expect(html, label).toContain(`aria-label="${label}"`);
+      expect(html, label).toContain(`title="${label}"`);
+    }
+    // Each starts shut.
+    expect(html.match(/aria-expanded="false"/g).length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("export offers all, a month or a date range, and downloads what it counts", () => {
+    for (const s of ["Export to Excel", "By month", "By date", "Download Excel", "every date"]) expect(html, s).toContain(s);
+    expect(page).toContain('setPageError(await attempt(() => exportExcel("quotations", excelColumns, forExport)));');
+    expect(page).toContain("const forExport = rowsInRange(store.quotations, range, (q) => q.date);");
+  });
+
+  it("the filter searches the buyer and the number, and offers the countries on file", () => {
+    expect(html).toContain("Buyer or quotation no.");
+    expect(html).toContain("Any country");
+    for (const country of ["Canada", "India"]) expect(html, country).toContain(`<option value="${country}">${country}</option>`);
+    expect(html).toContain("Raised from");
+    expect(page).toContain("const rows = filterRows(store.quotations, filter, fields);");
+    expect(page).toContain("search: (q) => [q.docNo, q.buyerName, q.country, q.shipmentTerm, q.paymentTerm],");
+  });
+
+  it("the columns panel lists every column, with the two that cannot be switched off", () => {
+    for (const s of ["Columns", "Payment term", "Currency", "IGST", "Reset to the usual seven"]) expect(html, s).toContain(s);
+    expect(html).toContain("Document (always)");
+    expect(html).toContain("Buyer (always)");
+    expect(page).toContain('const chooseColumns = (keys) => { setColumns(keys); writeColumns("quotations", keys); };');
+  });
+
+  it("the table starts on the usual seven columns — the rest stay off until they are ticked", () => {
+    const head = html.slice(html.indexOf("<thead"), html.indexOf("</thead>"));
+    for (const h of ["Document", "Date", "Buyer", "Country", "Shipment term", "Boxes", "Grand total", "Actions"]) {
+      expect(head, h).toContain(`>${h}</th>`);
+    }
+    for (const h of ["Payment term", "Currency", "IGST", "Total"]) expect(head, h).not.toContain(`>${h}</th>`);
+  });
+});
+
+describe("New quotation — the form on a screen of its own", () => {
+  const html = draw(<QuotationsPage initialView="create" />);
+
+  it("shows the form and nothing of the list", () => {
+    for (const s of ["New quotation", "Quotation no.", "Buyer name", "Currency", "Add product line", "Add another term", "Create quotation"]) expect(html, s).toContain(s);
+    for (const s of ["SFPI2627EXP123", "Another Buyer LLC", "Export data", "Configure columns"]) expect(html, s).not.toContain(s);
+  });
+
+  it("the way back to the list says how many are there", () => {
+    expect(html).toMatch(/All quotations<span[^>]*aria-label="2 made"[^>]*>2<\/span>/);
+    expect(draw(<QuotationsPage initialView="create" />, [])).toMatch(/aria-label="0 made"/);
+  });
+
+  it("the rail beside it carries the figures and both buttons", () => {
+    for (const s of ["This quotation", "Product lines", "Boxes", "Grand total", "Create quotation", "Clear form"]) expect(html, s).toContain(s);
+    expect(html).toContain("The number is taken at that moment.");
+    expect(html).not.toMatch(/<button[^>]*>Cancel<\/button>/);
   });
 });
 
 describe("the two screens are two places", () => {
-  it("inside the console the view comes from the address: #/quotations and #/quotations/list", () => {
+  it("the address decides: #/quotations is the list, #/quotations/new is the form", () => {
     const at = (view) => draw(<QuotationsPage />, [q1, q2], { route: { section: "quotations", view }, navigate: () => {} });
-    expect(at("")).toContain("Create quotation");
-    expect(at("")).not.toContain("SFPI2627EXP123");
+    expect(at("")).toContain("SFPI2627EXP123");
+    expect(at("")).not.toContain("Create quotation");
+    expect(at("new")).toContain("Create quotation");
+    expect(at("new")).not.toContain("SFPI2627EXP123");
+    // an address written down before the rebuild, and anything unknown, opens the list
     expect(at("list")).toContain("SFPI2627EXP123");
-    expect(at("list")).not.toContain("Create quotation");
-    // an address it does not know is the creation screen, not a blank page
-    expect(at("nonsense")).toContain("Create quotation");
+    expect(at("nonsense")).toContain("SFPI2627EXP123");
   });
 
   it("moving between them goes through the address, so Back returns", () => {
-    expect(page).toContain('const setView = (next) => (routed ? navigate("quotations", next === "list" ? "list" : "") : setLocalView(next));');
+    expect(page).toContain('const setView = (next) => (routed ? navigate("quotations", next === "create" ? "new" : "") : setLocalView(next));');
   });
 
   it("arriving at either screen starts it clean: no half-open edit, no question waiting, no old message", () => {
@@ -112,13 +149,12 @@ describe("the two screens are two places", () => {
 });
 
 describe("after creating or changing a quotation", () => {
-  it("creating says which number it was given and where it went, clears the form, and stays on creation", () => {
+  it("creating says which number it was given and where it went, and clears the form", () => {
     expect(page).toContain("made = await call(\"save_quotation\",");
     expect(page).toContain("if (!message) done((made && made.doc_no) || typed, payload);");
     expect(page).toContain("was created. It is now under`, true);");
     expect(page).toContain("setFormKey((k) => k + 1);");
-    // the message ends with the way to the list
-    expect(page).toContain("{notice.toList && <React.Fragment> <button onClick={() => show(\"list\")} className=\"underline\">View or Edit quotation</button>.</React.Fragment>}");
+    expect(page).toContain("{notice.toList && <React.Fragment> <button onClick={() => show(\"list\")} className=\"underline\">All quotations</button>.</React.Fragment>}");
   });
 
   it("editing happens on the list screen, and says so when saved", () => {
@@ -131,7 +167,7 @@ describe("after creating or changing a quotation", () => {
     expect(page).toContain("was removed from the list.");
   });
 
-  it("a failure is shown instead of the success message", () => {
-    expect(page).toContain("{notice.text && !pageError && (");
+  it("a filter that hides everything says so instead of looking empty", () => {
+    expect(page).toContain("No quotation matches the filter. Clear it to see them all.");
   });
 });
