@@ -34,7 +34,7 @@ const THEME_KEY = "das-superfoods-erp/theme";
 const NAV_KEY = "das-superfoods-erp/sections-open";
 
 /* --------------------------------------------------------------- access */
-/* Every toolbar section is its own grant. An account sees a section only if
+/* Each menu section is a separate grant. An account sees a section only if
    it is ticked for that account; an admin always holds all of them.
    The keys mirror SECTION_KEYS in lib/db.js and public.has_access() in the
    database (db/010) — the database is the gate; this decides what to draw.
@@ -620,7 +620,7 @@ function Overview({ onNavigate }) {
     <div>
       <PageHead
         title={`Good day, ${user.name.split(" ")[0]}`}
-        blurb="Every shipment runs quotation → proforma → shipment, and each document inherits from the one before it. Master data is captured once and copied into a document at the moment it is created."
+        blurb="Work moves quotation → proforma → invoice, and each document copies the one before it. Party and company details are typed once, then frozen into a document the moment it is created."
       />
       <div className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {/* A figure appears only for a section this account holds — the
@@ -1086,8 +1086,8 @@ function PartiesPage({ initialView = "create" }) {
       <div className="flex items-start justify-between gap-6">
         <PageHead title={view === "create" ? "Party creation" : "View or edit parties"}
           blurb={view === "create"
-            ? "Create a party: buyer, consignee or ship-to, terms and per-product pricing. Everything downstream reads from here."
-            : "Every party on file, international and private label. Edit one, or remove it from the list."} />
+            ? "Create a buyer, its consignee or ship-to, payment and shipment terms, and a rate for each product. Every quotation, proforma and invoice reads these."
+            : "Every party on file, under International and Private label / India. Open one to edit it, or delete it."} />
         <div className="flex shrink-0 items-center gap-3 pt-1">
           {view === "create" ? (
             <button onClick={() => show("list")} className={btn + " flex items-center gap-2"}>
@@ -1582,8 +1582,8 @@ function QuotationsPage({ initialView = "create" }) {
       <div className="flex items-start justify-between gap-6">
         <PageHead title={view === "create" ? "Quotations" : "View or edit quotations"}
           blurb={view === "create"
-            ? "Create a quotation — for first-time inquiries, before a buyer is set up as a repeat party. Box rate only — no per-jar rate, and IGST applies to Indian buyers only."
-            : "Every quotation made. Download one as PDF or Word, edit it, or remove it from the list."} />
+            ? "Price a first-time inquiry, before the buyer is set up as a party. Box rate only, no per-jar rate. IGST is added for Indian buyers only."
+            : "Every quotation raised. Download one as PDF or Word, edit it, or delete it."} />
         <div className="flex shrink-0 items-center gap-3 pt-1">
           {view === "create" ? (
             <button onClick={() => show("list")} className={btn + " flex items-center gap-2"}>
@@ -2356,7 +2356,7 @@ function ProformaPage({ initialTab = "open" }) {
 
   return (
     <div>
-      <PageHead title="Proforma invoices" blurb="Raised against a purchase order from an existing party. Once a shipment is invoiced against a proforma it drops out of the open list, but the record is kept." />
+      <PageHead title="Proforma invoices" blurb="Raised against a buyer's purchase order. A proforma leaves the open list once its shipment is invoiced; the record is kept." />
 
       <div className="mb-5 flex items-center justify-between">
         <div className="flex gap-1 rounded-lg border border-[var(--line)] p-1">
@@ -3094,7 +3094,7 @@ function ShipmentsPage() {
 
   return (
     <div>
-      <PageHead title="Invoice" blurb="Raised after stuffing, against the quantity actually packed. One entry produces the tax invoice, the commercial invoice and the packing list." />
+      <PageHead title="Invoice" blurb="Raised after stuffing, against the boxes actually packed. One entry produces three documents: the tax invoice, the commercial invoice and the packing list." />
 
       {!pi && (
         <div className={card + " mb-6 p-5"}>
@@ -3257,7 +3257,7 @@ function ShipmentsPage() {
 function AnalyticsPage() {
   return (
     <div>
-      <PageHead title="Analytics" blurb="Weight, quantity and value by brand, country and product — plus packing-material inventory and container tracking." />
+      <PageHead title="Analytics" blurb="Shipped weight, box count and value by brand, country and product, with packing-material stock and container tracking. Phase 2." />
       <div className={card + " flex flex-col items-center justify-center py-20 text-center"}>
         <Boxes className="mb-3 h-6 w-6 text-[var(--muted)]" />
         <p className="text-sm">Scheduled for phase 2</p>
@@ -3296,7 +3296,7 @@ function CompanyPage() {
 
   return (
     <div>
-      <PageHead title="Company profile" blurb="Registered details and bank particulars. These are copied onto every shipment's invoices at the moment the shipment is created — later edits never change a document already issued." />
+      <PageHead title="Company profile" blurb="The exporter's registered name, address, GST, IEC and bank account. Each is copied onto a shipment's invoices when the shipment is created; editing here never changes a document already issued." />
       <div className={card + " max-w-3xl p-6"}>
         <div className="grid gap-4 md:grid-cols-2">
           <Field label="Company name" className="md:col-span-2"><input className={input} value={draft.name} onChange={(e) => set("name", e.target.value)} /></Field>
@@ -3458,7 +3458,7 @@ function UsersPage() {
     <div>
       <PageHead
         title="Users & access"
-        blurb="Every toolbar section is its own grant. An account sees only the sections ticked for it; an admin holds all of them. Every change lands in the audit log."
+        blurb="Each menu section is a separate grant. An account opens only the sections ticked for it; an admin holds all eight. Every change is written to the audit log."
       />
 
       {!isAdmin && (
