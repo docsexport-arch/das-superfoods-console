@@ -67,7 +67,9 @@ describe("the three controls over the invoice list", () => {
 
   it("the lone Excel button it replaces is gone", () => {
     expect(page).not.toContain('<ExcelButton name="shipments"');
-    expect(page).toContain('setSaveError(await attempt(() => exportExcel("shipments", excelColumns, forExport)));');
+    expect(page).toContain('await exportExcel("shipments", excelColumns, forExport)');
+    // Every download writes a line of the Reports log (decisions/062).
+    expect(page).toContain('logExport({ section: "shipments"');
   });
 
   it("the filter searches the buyer, the invoice, the proforma and the container", () => {

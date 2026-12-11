@@ -180,8 +180,10 @@ describe("the heading row's colour (decisions/040)", () => {
   });
 
   it("a printed page keeps its backgrounds — a browser drops them otherwise", () => {
-    const at = css.indexOf("#print-portal .doc {\n  color:");
-    const rule = css.slice(at, css.indexOf("}", at));
+    // Line-ending agnostic: git checks this file out with CRLF on Windows.
+    const flat = css.replace(/\r\n/g, "\n");
+    const at = flat.indexOf("#print-portal .doc {\n  color:");
+    const rule = flat.slice(at, flat.indexOf("}", at));
     expect(rule).toContain("print-color-adjust: exact;");
     expect(rule).toContain("-webkit-print-color-adjust: exact;");
   });

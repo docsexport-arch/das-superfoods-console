@@ -117,8 +117,10 @@ describe("every screen renders", () => {
     expect(form).toContain("14400");
   });
 
-  it("analytics and company", () => {
-    expect(draw(<AnalyticsPage />)).toContain("phase 2");
+  it("reports and company", () => {
+    const reports = draw(<AnalyticsPage />);
+    expect(reports).toContain("Build a report");
+    expect(reports).toContain("Downloads so far");
     const companyPage = draw(<CompanyPage />);
     expect(companyPage).toContain("HDFCINBB");
     // IFSC was removed from the company profile on the owner's instruction
@@ -132,7 +134,7 @@ describe("every screen renders", () => {
     for (const s of ["Add a user", "Password", "Generate", "Create user", "Set password", "ecom02@pintola.in", "Deactivate", "Excel", "Tick all"]) {
       expect(html).toContain(s);
     }
-    for (const s of ["Overview", "Party creation", "Quotations", "Proforma", "Shipments", "Analytics", "Company", "Users"]) {
+    for (const s of ["Overview", "Party creation", "Quotations", "Proforma", "Shipments", "Reports", "Company", "Users"]) {
       expect(html, `tick-box for ${s}`).toContain(s);
     }
   });

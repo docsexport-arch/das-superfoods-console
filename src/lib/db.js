@@ -211,6 +211,32 @@ export const auditFromRow = (r) => ({
   entity: r.entity, entityId: r.entity_id,
 });
 
+/* One line of the download log (db/034): what was taken out of the console,
+   by whom, when — never the data itself. */
+export const exportFromRow = (r) => ({
+  id: r.id, at: r.at, actor: r.actor || "", section: r.section || "",
+  fileName: r.file_name || "", rowCount: Number(r.row_count || 0),
+  span: r.span || "", kind: r.kind || "", columns: r.columns || "",
+});
+
+/* Written after a download has already happened, so it never stands between
+   the desk and its file: a log that cannot be written is not an error the
+   person needs to see, and the download is not undone by it. */
+export async function logExport(entry) {
+  try {
+    await call("log_export", {
+      p_section: entry.section || "",
+      p_file_name: entry.fileName || "",
+      p_row_count: Number(entry.rowCount || 0),
+      p_span: entry.span || "",
+      p_kind: entry.kind || "",
+      p_columns: entry.columns || "",
+    });
+  } catch (e) {
+    /* nothing: the file is already downloaded */
+  }
+}
+
 /* ------------------------------------------------------------------ reads */
 /* A saved draft is a form kept as it was left (db/012). The payload is the
    form's own state; a row whose payload is not an object reads as empty.    */
@@ -223,7 +249,7 @@ export const draftFromRow = (r) => ({
 export const emptyStore = () => ({
   users: [],
   company: { name: "", address: "", bankName: "", accountNo: "", accountName: "", bankBranch: "", swift: "", gstNo: "", iecCode: "" },
-  parties: [], quotations: [], pis: [], finalInvoices: [], drafts: [], audit: [], migrationIds: [],
+  parties: [], quotations: [], pis: [], finalInvoices: [], drafts: [], audit: [], exports: [], migrationIds: [],
 });
 
 // One grant per toolbar section. This list is the client half of the check
@@ -310,6 +336,17 @@ export async function fetchStore(profile) {
       out.audit = (data || []).map(auditFromRow);
     })());
   }
+
+  // Every Excel download anywhere in the console, newest first (db/034). The
+  // Reports grant sees the whole desk's; everyone else only their own rows,
+  // which is row-level security's doing, not this query's.
+  jobs.push((async () => {
+    const { data, error } = await withTimeout(
+      sb.from("export_log").select("*").order("at", { ascending: false }).order("id", { ascending: false }).limit(300));
+    // A console that cannot read its own download log still works; the
+    // Reports page says so rather than refusing to draw.
+    if (!error) out.exports = (data || []).map(exportFromRow);
+  })());
 
   // The migration ledger drives the drift banner, which only an admin is shown.
   if (can.isAdmin) {

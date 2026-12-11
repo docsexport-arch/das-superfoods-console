@@ -78,7 +78,8 @@ describe("the three controls over the table", () => {
 
   it("export offers all, a month or a date range, and downloads what it counts", () => {
     for (const s of ["Export to Excel", "By month", "By date", "Download Excel", "every date"]) expect(html, s).toContain(s);
-    expect(page).toContain('setPageError(await attempt(() => exportExcel("quotations", excelColumns, forExport)));');
+    expect(page).toContain('await exportExcel("quotations", excelColumns, forExport)');
+    expect(page).toContain('logExport({ section: "quotations"');
     expect(page).toContain("const forExport = rowsInRange(store.quotations, range, (q) => q.date);");
   });
 

@@ -52,5 +52,24 @@ export async function exportExcel(name, columns, rows) {
   sheet["!cols"] = columns.map((c) => ({ wch: c.width || 18 }));
   const book = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(book, sheet, name.slice(0, 31));
-  XLSX.writeFile(book, `${name}-${todayIST()}.xlsx`);
+  const fileName = `${name}-${todayIST()}.xlsx`;
+  XLSX.writeFile(book, fileName);
+  return fileName;
+}
+
+/* A workbook of several sheets, each either a column list with rows
+   (decisions/062) or rows already laid out. Used by the Reports section,
+   where one file carries quotations, proforma and invoices at once. */
+export async function exportReport(fileName, sheets) {
+  const XLSX = await import("xlsx");
+  const book = XLSX.utils.book_new();
+  for (const s of sheets) {
+    const data = s.columns ? buildSheetData(s.columns, s.rows) : defangRows(s.rows);
+    const sheet = XLSX.utils.aoa_to_sheet(data);
+    sheet["!cols"] = (s.columns ? s.columns.map((c) => c.width || 18) : (s.widths || [])).map((wch) => ({ wch }));
+    XLSX.utils.book_append_sheet(book, sheet, s.name.slice(0, 31));
+  }
+  const name = `${fileName}-${todayIST()}.xlsx`;
+  XLSX.writeFile(book, name);
+  return name;
 }

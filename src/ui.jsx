@@ -2,6 +2,7 @@
 import React, { useEffect, useId, useRef, useState } from "react";
 import { FileSpreadsheet, TriangleAlert, RefreshCw, FileDown, Filter, Columns3 } from "lucide-react";
 import { exportExcel } from "./lib/excel.js";
+import { logExport } from "./lib/db.js";
 
 const press = "transition-transform duration-150 ease-emil active:scale-[0.97]";
 
@@ -246,13 +247,17 @@ export function ErrorPanel({ message, onRetry }) {
 }
 
 // Every table gets one of these. `columns` is [{ label, value(row), width? }].
-export function ExcelButton({ name, columns, rows }) {
+export function ExcelButton({ name, columns, rows, what = "", span = "every date" }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const run = async () => {
     setBusy(true); setError("");
-    try { await exportExcel(name, columns, rows); }
-    catch (e) { setError("The Excel file could not be created."); }
+    try {
+      const fileName = await exportExcel(name, columns, rows);
+      // The download has happened; the log is a receipt written after it.
+      logExport({ section: what || name, fileName, rowCount: rows.length, span,
+        columns: columns.map((c) => c.label).join(", ") });
+    } catch (e) { setError("The Excel file could not be created."); }
     setBusy(false);
   };
   return (

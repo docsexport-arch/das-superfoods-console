@@ -58,7 +58,8 @@ describe("the three controls over the proforma list", () => {
 
   it("export offers all, a month or a date range, and counts before it sends", () => {
     for (const s of ["Export to Excel", "By month", "By date", "Download Excel", "every date"]) expect(html, s).toContain(s);
-    expect(page).toContain('setSaveError(await attempt(() => exportExcel("proforma-invoices", excelColumns, forExport)));');
+    expect(page).toContain('await exportExcel("proforma-invoices", excelColumns, forExport)');
+    expect(page).toContain('logExport({ section: "proforma"');
   });
 
   it("the filter searches the buyer, the proforma number and the order number", () => {

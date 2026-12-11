@@ -6,10 +6,10 @@ import { createPortal } from "react-dom";
 import {
   Lock, Plus, X, ChevronRight, Check, Trash2, Boxes, KeyRound, History,
   Download, TriangleAlert, Search, Sun, Moon, ArrowLeft, RefreshCw, PanelLeft, Settings, ChevronDown,
-  ChevronLeft, ChevronUp, Clock,
+  ChevronLeft, ChevronUp, Clock, FileDown, FileSpreadsheet,
 } from "lucide-react";
 import { BOOT_TIMEOUT_MS } from "./config.js";
-import { sb, call, fetchStore, adminApi, emptyStore, accessOf, userFromRow, partyNames, withTimeout, humanise } from "./lib/db.js";
+import { sb, call, fetchStore, adminApi, emptyStore, accessOf, userFromRow, partyNames, withTimeout, humanise, logExport } from "./lib/db.js";
 import { todayIST, fmtDate, fmtWhen, waitingText, daysSince, fmtNum, fmtMoney, amountInWords, tempId, toNumber, unitsFromBoxes, WEIGHT_UNITS, weightUnitOf, kgFromWeight, weightFromKg, conditionsFromText, conditionsToText, shelfLifeText, SHELF_LIFE_UNITS, gramsFromWeight, weightFromGrams, packWeightText, packLabel, QUOTE_CURRENCIES, quoteCurrencyOf, docMoney, docAmountInWords } from "./lib/format.js";
 import { quotationTotals, proformaTotals, shipmentTotals, freightIntoRate } from "./lib/money.js";
 import { computeMigrationDrift, describeDrift } from "./lib/migrations.js";
@@ -21,7 +21,10 @@ import {
 } from "./lib/table-view.js";
 import { useRoute } from "./lib/route.js";
 import { useNewBuild, shouldReloadNow, rememberTry, triedFor } from "./lib/update.js";
-import { exportRows, exportBook, exportExcel } from "./lib/excel.js";
+import { exportRows, exportBook, exportExcel, exportReport } from "./lib/excel.js";
+import {
+  REPORT_PARTS, REPORT_KINDS, LOG_COLUMNS, reportSheets, reportCounts, reportWhat,
+} from "./lib/reports.js";
 import {
   shipmentCompany, shipmentDocModel, shipmentSheets,
 } from "./lib/shipment-docs.js";
@@ -53,7 +56,7 @@ const SECTIONS = [
   { key: "quotations", label: "Quotations", note: "create, edit and print quotations" },
   { key: "proforma", label: "Proforma invoice", note: "raise proforma invoices" },
   { key: "shipments", label: "Invoice", note: "invoice a shipment against a proforma" },
-  { key: "analytics", label: "Analytics", note: "reports (phase 2)" },
+  { key: "analytics", label: "Reports", note: "download quotation, proforma and invoice data, and see every download made" },
   // Settings is a heading in the column, not a section: group says what sits
   // under it (decisions/046). The key is still "company" — it is the address
   // and the permission, not the wording.
@@ -1654,7 +1657,11 @@ function QuotationsPage({ initialView = "list" }) {
 
   const downloadExcel = async (close) => {
     setExporting(true);
-    setPageError(await attempt(() => exportExcel("quotations", excelColumns, forExport)));
+    setPageError(await attempt(async () => {
+      const fileName = await exportExcel("quotations", excelColumns, forExport);
+      logExport({ section: "quotations", fileName, rowCount: forExport.length,
+        span: rangeLabel(range), columns: excelColumns.map((c) => c.label).join(", ") });
+    }));
     setExporting(false);
     close();
   };
@@ -2493,7 +2500,11 @@ function ProformaPage({ initialTab = "open" }) {
 
   const exportList = async (close) => {
     setExporting(true);
-    setSaveError(await attempt(() => exportExcel("proforma-invoices", excelColumns, forExport)));
+    setSaveError(await attempt(async () => {
+      const fileName = await exportExcel("proforma-invoices", excelColumns, forExport);
+      logExport({ section: "proforma", fileName, rowCount: forExport.length, span: rangeLabel(range),
+        kind: exportKind ? exportKind.label : "", columns: excelColumns.map((c) => c.label).join(", ") });
+    }));
     setExporting(false);
     close();
   };
@@ -3449,7 +3460,11 @@ function ShipmentsPage() {
 
   const exportList = async (close) => {
     setExporting(true);
-    setSaveError(await attempt(() => exportExcel("shipments", excelColumns, forExport)));
+    setSaveError(await attempt(async () => {
+      const fileName = await exportExcel("shipments", excelColumns, forExport);
+      logExport({ section: "shipments", fileName, rowCount: forExport.length, span: rangeLabel(range),
+        kind: exportKind ? exportKind.label : "", columns: excelColumns.map((c) => c.label).join(", ") });
+    }));
     setExporting(false);
     close();
   };
@@ -3601,14 +3616,207 @@ function ShipmentsPage() {
   );
 }
 
+/* ------------------------------------------------------------- reports */
+/* One place to take data out of the console, and the record of everything
+   taken (decisions/062). The section key is still "analytics" — the address
+   and the grant — the same way Company details keeps the key "company".
+
+   Top half: tick the lists, choose the dates and the kind, download one
+   workbook with a sheet for each. Bottom half: every Excel download made
+   anywhere in the console, newest first, from db/034.                      */
+const LOG_SECTIONS = [
+  { value: "", label: "Everything" },
+  { value: "quotations", label: "Quotations" },
+  { value: "proforma", label: "Proforma invoice" },
+  { value: "shipments", label: "Invoice" },
+  { value: "reports", label: "Reports" },
+];
+const logWhat = (e) => {
+  if (e.section.startsWith("Report")) return e.section;
+  const known = LOG_SECTIONS.find((x) => x.value && x.value === e.section);
+  if (known) return known.label;
+  // Anything else is the name of the list it came from: party-price-list, users, audit-log.
+  return e.section.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase());
+};
+const logBucket = (e) => (e.section.startsWith("Report") ? "reports" : e.section);
+
 function AnalyticsPage() {
+  const { store, user, can } = useApp();
+  const parts = REPORT_PARTS.filter((part) => can(part.section));
+  const [picked, setPicked] = useState(() => parts.map((part) => part.key));
+  const [range, setRange] = useState(ALL_DATES);
+  const [kind, setKind] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [logFilter, setLogFilter] = useState("");
+  const [logBusy, setLogBusy] = useState(false);
+
+  const toggle = (key) => setPicked((old) => (old.includes(key) ? old.filter((k) => k !== key) : [...old, key]));
+  const counts = reportCounts(store, range, kind, picked);
+  const total = Object.values(counts).reduce((a, b) => a + b, 0);
+  const kindLabel = (REPORT_KINDS.find((k) => k.value === kind) || REPORT_KINDS[0]).label;
+
+  const download = async () => {
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const when = fmtWhen(new Date().toISOString());
+      const actor = user ? user.email : "";
+      const { sheets, total: rows } = reportSheets(store, { range, kind, picked, when, actor });
+      const fileName = await exportReport("das-superfoods-report", sheets);
+      logExport({ section: reportWhat(picked), fileName, rowCount: rows,
+        span: rangeLabel(range), kind: kind ? kindLabel : "",
+        columns: parts.filter((part) => picked.includes(part.key)).map((part) => part.label).join(", ") });
+      setNotice(`${fileName} — ${rows} row${rows === 1 ? "" : "s"} downloaded.`);
+    } catch (e) {
+      setError("The report could not be created. Try a smaller date range, or reload the page.");
+    }
+    setBusy(false);
+  };
+
+  const log = store.exports.filter((e) => !logFilter || logBucket(e) === logFilter);
+  const logRows = log.map((e) => ({ ...e, when: fmtWhen(e.at), what: logWhat(e) }));
+
+  const downloadLog = async () => {
+    setLogBusy(true);
+    try {
+      const fileName = await exportExcel("downloads", LOG_COLUMNS, logRows);
+      logExport({ section: "reports", fileName, rowCount: logRows.length, span: "the download log" });
+    } catch (e) { setError("The download log could not be exported."); }
+    setLogBusy(false);
+  };
+
   return (
     <div>
-      <PageHead title="Analytics" blurb="Shipped weight, box count and value by brand, country and product, with packing-material stock and container tracking. Phase 2." />
-      <div className={card + " flex flex-col items-center justify-center py-20 text-center"}>
-        <Boxes className="mb-3 h-6 w-6 text-[var(--muted)]" />
-        <p className="text-sm">Scheduled for phase 2</p>
-        <p className="mt-1 max-w-sm text-xs text-[var(--muted)]">The core document workflow ships first; analytics and container tracking follow once it is stable in daily use.</p>
+      <PageHead title="Reports" blurb="Take the console's data out as Excel: tick Quotations, Proforma invoices and Invoices, choose the dates and the kind, and one workbook arrives with a sheet for each. Underneath, every Excel download made anywhere in the console — who took it, when, how many rows, and the file they got." />
+
+      <div aria-live="polite">
+        {error && <p className={errText + " mb-4"}>{error}</p>}
+        {notice && !error && <p className="mb-4 text-sm text-[var(--status-ok)]">{notice}</p>}
+      </div>
+
+      {parts.length === 0 ? (
+        <div className={card + " p-6 text-sm text-[var(--muted)]"}>
+          A report is built from Quotations, Proforma invoice and Invoice. This account holds none of
+          those three, so there is nothing to report on yet — ask an admin for one of them.
+        </div>
+      ) : (
+        <div className={card + " mb-8 p-6"}>
+          <p className="mb-5 text-sm font-medium">Build a report</p>
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_17rem]">
+            <div>
+              <p className="mb-2 text-xs uppercase tracking-wide text-[var(--muted)]">What goes in</p>
+              <div className="space-y-2">
+                {parts.map((part) => (
+                  <label key={part.key} className="flex items-center justify-between gap-3 rounded-lg border border-[var(--line)] px-3 py-2 text-sm">
+                    <span className="flex items-center gap-2.5">
+                      <input type="checkbox" checked={picked.includes(part.key)} onChange={() => toggle(part.key)} />
+                      {part.label}
+                    </span>
+                    <span className="font-num text-xs text-[var(--muted)]">{picked.includes(part.key) ? counts[part.key] : "—"}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <p className="mb-2 text-xs uppercase tracking-wide text-[var(--muted)]">Dates</p>
+              <div className="mb-3 flex gap-1 rounded-lg border border-[var(--line)] p-1">
+                {[["all", "All"], ["month", "By month"], ["range", "By date"]].map(([mode, label]) => (
+                  <button key={mode} onClick={() => setRange({ ...range, mode })}
+                    className={`flex-1 rounded-md px-2 py-1.5 text-xs ${range.mode === mode ? "bg-[var(--field)] text-[var(--text)]" : "text-[var(--muted)]"}`}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {range.mode === "month" && (
+                <input type="month" className={input} aria-label="Month to report on"
+                  value={range.month} onChange={(e) => setRange({ ...range, month: e.target.value })} />
+              )}
+              {range.mode === "range" && (
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="text-xs text-[var(--muted)]">From
+                    <input type="date" className={input + " mt-1"} value={range.from}
+                      onChange={(e) => setRange({ ...range, from: e.target.value })} />
+                  </label>
+                  <label className="text-xs text-[var(--muted)]">To
+                    <input type="date" className={input + " mt-1"} value={range.to}
+                      onChange={(e) => setRange({ ...range, to: e.target.value })} />
+                  </label>
+                </div>
+              )}
+              <p className="mt-3 text-xs uppercase tracking-wide text-[var(--muted)]">Kind</p>
+              <select className={input + " mt-2"} aria-label="Which kind of business to report on"
+                value={kind} onChange={(e) => setKind(e.target.value)}>
+                {REPORT_KINDS.map((k) => <option key={k.value} value={k.value}>{k.label}</option>)}
+              </select>
+              {kind && picked.includes("quotations") && (
+                <p className="mt-2 text-xs text-[var(--faint)]">A quotation is not marked International or Private label, so every quotation in the dates is included.</p>
+              )}
+            </div>
+
+            <aside className={panel + " flex flex-col p-4"}>
+              <p className="text-xs uppercase tracking-wide text-[var(--muted)]">This report</p>
+              <p className="mt-2 font-display text-3xl">{total}</p>
+              <p className="text-xs text-[var(--muted)]">row{total === 1 ? "" : "s"} in all</p>
+              <p className="mt-3 text-xs text-[var(--muted)]">{rangeLabel(range)}</p>
+              <p className="text-xs text-[var(--muted)]">{kindLabel}</p>
+              <button onClick={download} disabled={busy || picked.length === 0 || total === 0}
+                className={btn + " mt-4 flex items-center justify-center gap-1.5"}>
+                <FileDown className="h-4 w-4" /> {busy ? "Preparing…" : "Download report"}
+              </button>
+              <p className="mt-2 text-xs text-[var(--faint)]">
+                {picked.length === 0 ? "Tick at least one list." : total === 0 ? "Nothing falls in these dates." : "One .xlsx file, a sheet for each list ticked."}
+              </p>
+            </aside>
+          </div>
+        </div>
+      )}
+
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm font-medium">Downloads so far <span className="ml-1 text-[var(--muted)]">{logRows.length}</span></p>
+        <div className="flex items-center gap-2">
+          <select className={input + " w-48 py-1.5 text-xs"} aria-label="Which downloads to show"
+            value={logFilter} onChange={(e) => setLogFilter(e.target.value)}>
+            {LOG_SECTIONS.map((x) => <option key={x.value} value={x.value}>{x.label}</option>)}
+          </select>
+          <button onClick={downloadLog} disabled={logBusy || logRows.length === 0}
+            className={btnGhost + " flex items-center gap-1.5 text-xs"}>
+            <FileSpreadsheet className="h-4 w-4" /> {logBusy ? "Preparing…" : "Export this list"}
+          </button>
+        </div>
+      </div>
+
+      <div className={card + " overflow-x-auto"}>
+        <table className="w-full">
+          <thead className="bg-[var(--panel)]">
+            <tr>
+              <th className={th}>When</th><th className={th}>Who</th><th className={th}>What</th>
+              <th className={th + " text-right"}>Rows</th><th className={th}>Dates</th>
+              <th className={th}>Kind</th><th className={th}>File</th>
+            </tr>
+          </thead>
+          <tbody>
+            {logRows.map((e) => (
+              <tr key={e.id} className="border-t border-[var(--line)]">
+                <td className={td + " whitespace-nowrap text-xs text-[var(--muted)]"}>{e.when}</td>
+                <td className={td + " text-xs"}>{e.actor}</td>
+                <td className={td + " font-medium"}>{e.what}</td>
+                <td className={tdNum}>{e.rowCount}</td>
+                <td className={td + " text-xs text-[var(--muted)]"}>{e.span || "every date"}</td>
+                <td className={td + " text-xs text-[var(--muted)]"}>{e.kind || "—"}</td>
+                <td className={td + " font-num text-xs text-[var(--muted)]"}>{e.fileName}</td>
+              </tr>
+            ))}
+            {logRows.length === 0 && (
+              <tr><td colSpan={7} className="px-4 py-10 text-center text-sm text-[var(--muted)]">
+                {store.exports.length === 0
+                  ? "No Excel download has been made yet. Every one from here on is listed here — from this page, and from the export icon on the Quotations, Proforma invoice and Invoice lists."
+                  : "No download of that kind. Choose Everything to see them all."}
+              </td></tr>
+            )}
+          </tbody>
+        </table>
       </div>
     </div>
   );
