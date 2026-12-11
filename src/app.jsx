@@ -7,6 +7,7 @@ import {
   Lock, Plus, X, ChevronRight, Check, Trash2, Boxes, KeyRound, History,
   Download, TriangleAlert, Search, Sun, Moon, ArrowLeft, RefreshCw, PanelLeft, Settings, ChevronDown,
   ChevronLeft, ChevronUp, Clock, FileDown, FileSpreadsheet,
+  LayoutDashboard, Users as UsersIcon, FileText, ReceiptText, Ship, ChartColumn, Building2,
 } from "lucide-react";
 import { BOOT_TIMEOUT_MS } from "./config.js";
 import { sb, call, fetchStore, adminApi, emptyStore, accessOf, userFromRow, partyNames, withTimeout, humanise, logExport } from "./lib/db.js";
@@ -51,17 +52,20 @@ const NAV_KEY = "das-superfoods-erp/sections-open";
    One list drives the toolbar, the tick-boxes and the Users table, so they
    cannot drift apart.                                                      */
 const SECTIONS = [
-  { key: "overview", label: "Overview", note: "the home page" },
-  { key: "parties", label: "Party creation", note: "buyer, consignee, product and pricing records" },
-  { key: "quotations", label: "Quotations", note: "create, edit and print quotations" },
-  { key: "proforma", label: "Proforma invoice", note: "raise proforma invoices" },
-  { key: "shipments", label: "Invoice", note: "invoice a shipment against a proforma" },
-  { key: "analytics", label: "Reports", note: "download quotation, proforma and invoice data, and see every download made" },
+  { key: "overview", label: "Overview", note: "the home page", icon: LayoutDashboard },
+  { key: "parties", label: "Party creation", note: "buyer, consignee, product and pricing records", icon: UsersIcon },
+  { key: "quotations", label: "Quotations", note: "create, edit and print quotations", icon: FileText },
+  { key: "proforma", label: "Proforma invoice", note: "raise proforma invoices", icon: ReceiptText },
+  { key: "shipments", label: "Invoice", note: "invoice a shipment against a proforma", icon: Ship },
+  // Two neighbours, two jobs: Analytics reads the figures, Reports hands the
+  // data over. The owner asked for them apart, with an icon each (decisions/063).
+  { key: "analytics", label: "Analytics", note: "shipped weight, boxes and value by brand, country and product — phase 2", icon: ChartColumn },
+  { key: "reports", label: "Reports", note: "download quotation, proforma and invoice data, and see every download made", icon: FileDown },
   // Settings is a heading in the column, not a section: group says what sits
   // under it (decisions/046). The key is still "company" — it is the address
   // and the permission, not the wording.
-  { key: "company", label: "Company details", note: "registered details and bank particulars", group: "Settings" },
-  { key: "users", label: "Users", note: "see accounts and the audit log — only an admin can change them", group: "Settings" },
+  { key: "company", label: "Company details", note: "registered details and bank particulars", group: "Settings", icon: Building2 },
+  { key: "users", label: "Users", note: "see accounts and the audit log — only an admin can change them", group: "Settings", icon: KeyRound },
 ];
 const ALL_SECTION_KEYS = SECTIONS.map((s) => s.key);
 
@@ -71,11 +75,12 @@ const AppCtx = createContext(null);
 function SectionButton({ section, here, onGo }) {
   return (
     <button onClick={() => onGo(section.key)} aria-current={here ? "page" : undefined}
-      className={`rounded-lg border-l-2 px-3.5 py-2.5 text-left text-sm transition-colors ${
+      className={`flex items-center gap-2.5 rounded-lg border-l-2 px-3.5 py-2.5 text-left text-sm transition-colors ${
         here
           ? "border-[var(--accent)] bg-[var(--field)] font-medium text-[var(--text)]"
           : "border-transparent text-[var(--muted)] hover:bg-[var(--field)] hover:text-[var(--text)]"
       }`}>
+      {section.icon && <section.icon className="h-4 w-4 shrink-0" aria-hidden="true" />}
       {section.label}
     </button>
   );
@@ -593,6 +598,7 @@ function App() {
               {current && current.key === "proforma" && <ProformaPage />}
               {current && current.key === "shipments" && <ShipmentsPage />}
               {current && current.key === "analytics" && <AnalyticsPage />}
+              {current && current.key === "reports" && <ReportsPage />}
               {current && current.key === "company" && <CompanyPage />}
               {current && current.key === "users" && <UsersPage />}
             </React.Fragment>
@@ -3641,6 +3647,19 @@ const logWhat = (e) => {
 const logBucket = (e) => (e.section.startsWith("Report") ? "reports" : e.section);
 
 function AnalyticsPage() {
+  return (
+    <div>
+      <PageHead title="Analytics" blurb="Shipped weight, box count and value by brand, country and product, with packing-material stock and container tracking. Phase 2 — to take data out of the console today, use Reports." />
+      <div className={card + " flex flex-col items-center justify-center py-20 text-center"}>
+        <Boxes className="mb-3 h-6 w-6 text-[var(--muted)]" />
+        <p className="text-sm">Scheduled for phase 2</p>
+        <p className="mt-1 max-w-sm text-xs text-[var(--muted)]">The core document workflow ships first; analytics and container tracking follow once it is stable in daily use.</p>
+      </div>
+    </div>
+  );
+}
+
+function ReportsPage() {
   const { store, user, can } = useApp();
   const parts = REPORT_PARTS.filter((part) => can(part.section));
   const [picked, setPicked] = useState(() => parts.map((part) => part.key));
@@ -4202,6 +4221,6 @@ export default App;
 // Exported for tests/render.test.jsx, which draws every screen against sample data.
 export {
   AppCtx, SignIn, Overview, PartiesPage, PartyForm, QuotationsPage, QuotationForm, QuotationDocument, ProformaDocument, WaitingBand,
-  ProformaPage, ProformaForm, ShipmentsPage, ShipmentForm, ShipmentDocuments, AnalyticsPage, CompanyPage, UsersPage,
+  ProformaPage, ProformaForm, ShipmentsPage, ShipmentForm, ShipmentDocuments, AnalyticsPage, ReportsPage, CompanyPage, UsersPage,
   ChangePasswordDialog, CommandPalette,
 };

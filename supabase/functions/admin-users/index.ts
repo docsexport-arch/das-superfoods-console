@@ -82,7 +82,7 @@ Deno.serve(async (req: Request) => {
     const password = String(body.password ?? "");
     const fullName = String(body.full_name ?? "").trim();
     const role = body.role === "admin" ? "admin" : "staff";
-    const ALL = ["overview", "parties", "quotations", "proforma", "shipments", "analytics", "company", "users"];
+    const ALL = ["overview", "parties", "quotations", "proforma", "shipments", "analytics", "reports", "company", "users"];
     const asked = Array.isArray(body.sections) ? body.sections.map(String) : [];
     if (asked.some((s) => !ALL.includes(s))) return json({ error: "Unknown section in the list." }, 400);
     // An admin always holds every section; staff hold exactly what was ticked.

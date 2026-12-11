@@ -79,8 +79,8 @@ describe("the column of sections", () => {
 describe("the Settings heading (decisions/046)", () => {
   it("stands at the foot of the column, holding what belongs under it", () => {
     // what configures the console, rather than recording work: Company details, then Users
-    expect(app).toContain('{ key: "company", label: "Company details", note: "registered details and bank particulars", group: "Settings" }');
-    expect(app).toContain('{ key: "users", label: "Users", note: "see accounts and the audit log — only an admin can change them", group: "Settings" }');
+    expect(app).toContain('{ key: "company", label: "Company details", note: "registered details and bank particulars", group: "Settings"');
+    expect(app).toContain('{ key: "users", label: "Users", note: "see accounts and the audit log — only an admin can change them", group: "Settings"');
     const list = app.slice(app.indexOf("const SECTIONS = ["), app.indexOf("const ALL_SECTION_KEYS"));
     expect([...list.matchAll(/key: "([a-z]+)"[^\n]*group: "Settings"/g)].map((m) => m[1])).toEqual(["company", "users"]);
     expect(shell).toContain('const underSettings = sections.filter((s) => s.group === "Settings");');
@@ -101,7 +101,7 @@ describe("the Settings heading (decisions/046)", () => {
     expect(list).not.toMatch(/key: "settings"/);
     expect(app).not.toMatch(/key === "settings"/);
     // every section still answers to a key the database knows
-    expect(list.match(/key: "([a-z]+)"/g)).toEqual(['key: "overview"', 'key: "parties"', 'key: "quotations"', 'key: "proforma"', 'key: "shipments"', 'key: "analytics"', 'key: "company"', 'key: "users"']);
+    expect(list.match(/key: "([a-z]+)"/g)).toEqual(['key: "overview"', 'key: "parties"', 'key: "quotations"', 'key: "proforma"', 'key: "shipments"', 'key: "analytics"', 'key: "reports"', 'key: "company"', 'key: "users"']);
   });
 
   it("nothing is shown to an account that may not open it", () => {

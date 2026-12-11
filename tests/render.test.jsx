@@ -7,7 +7,7 @@ import { describe, it, expect } from "vitest";
 import { renderToString } from "react-dom/server";
 import {
   AppCtx, SignIn, Overview, PartiesPage, PartyForm, QuotationsPage, QuotationForm, QuotationDocument,
-  ProformaPage, ProformaForm, ShipmentsPage, ShipmentForm, AnalyticsPage, CompanyPage, UsersPage,
+  ProformaPage, ProformaForm, ShipmentsPage, ShipmentForm, AnalyticsPage, ReportsPage, CompanyPage, UsersPage,
 } from "../src/app.jsx";
 import { emptyStore } from "../src/lib/db.js";
 
@@ -117,8 +117,13 @@ describe("every screen renders", () => {
     expect(form).toContain("14400");
   });
 
-  it("reports and company", () => {
-    const reports = draw(<AnalyticsPage />);
+  it("analytics, reports and company", () => {
+    // Two sections, two pages: Analytics is still the phase-2 placeholder,
+    // Reports is the one that hands the data over (decisions/063).
+    const analytics = draw(<AnalyticsPage />);
+    expect(analytics).toContain("phase 2");
+    expect(analytics).not.toContain("Build a report");
+    const reports = draw(<ReportsPage />);
     expect(reports).toContain("Build a report");
     expect(reports).toContain("Downloads so far");
     const companyPage = draw(<CompanyPage />);
@@ -129,12 +134,12 @@ describe("every screen renders", () => {
     expect(companyPage).not.toMatch(/IFSC/i);
   });
 
-  it("users — an admin gets the add-a-user form, all eight tick-boxes, and the row actions", () => {
+  it("users — an admin gets the add-a-user form, all nine tick-boxes, and the row actions", () => {
     const html = draw(<UsersPage />);
     for (const s of ["Add a user", "Password", "Generate", "Create user", "Set password", "ecom02@pintola.in", "Deactivate", "Excel", "Tick all"]) {
       expect(html).toContain(s);
     }
-    for (const s of ["Overview", "Party creation", "Quotations", "Proforma", "Shipments", "Reports", "Company", "Users"]) {
+    for (const s of ["Overview", "Party creation", "Quotations", "Proforma", "Shipments", "Analytics", "Reports", "Company", "Users"]) {
       expect(html, `tick-box for ${s}`).toContain(s);
     }
   });

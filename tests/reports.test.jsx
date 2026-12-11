@@ -13,7 +13,7 @@ import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { renderToString } from "react-dom/server";
-import { AppCtx, AnalyticsPage } from "../src/app.jsx";
+import { AppCtx, AnalyticsPage, ReportsPage } from "../src/app.jsx";
 import { emptyStore } from "../src/lib/db.js";
 import {
   REPORT_PARTS, REPORT_KINDS, REPORT_COLUMNS, LOG_COLUMNS,
@@ -24,7 +24,7 @@ import { ALL_DATES } from "../src/lib/table-view.js";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (...p) => readFileSync(join(ROOT, ...p), "utf8").replace(/\r\n/g, "\n");
 const appSource = read("src", "app.jsx");
-const page = appSource.slice(appSource.indexOf("function AnalyticsPage("), appSource.indexOf("/* ------------------------------------------------------------- company */"));
+const page = appSource.slice(appSource.indexOf("function ReportsPage("), appSource.indexOf("/* ------------------------------------------------------------- company */"));
 const migration = read("db", "034_export_log.sql");
 
 const admin = { id: "u1", name: "Sai Admin", email: "sai@example.com", role: "admin", active: true, sections: [] };
@@ -135,7 +135,7 @@ describe("the dates and the kind", () => {
 
 describe("the Reports page", () => {
   it("offers the three lists, the dates, the kind and a count before it sends", () => {
-    const html = draw(<AnalyticsPage />);
+    const html = draw(<ReportsPage />);
     for (const s of ["Build a report", "Quotations", "Proforma invoices", "Invoices",
       "By month", "By date", "Both kinds", "Private label / India", "Download report", "row"]) {
       expect(html, s).toContain(s);
@@ -149,7 +149,7 @@ describe("the Reports page", () => {
       { id: 2, at: "2026-12-11T06:00:00+00:00", actor: "desk@example.com", section: "Report — everything",
         fileName: "das-superfoods-report-2026-12-11.xlsx", rowCount: 51, span: "every date", kind: "International" },
     ] });
-    const html = draw(<AnalyticsPage />, s);
+    const html = draw(<ReportsPage />, s);
     expect(html).toContain("Downloads so far");
     expect(html).toContain("quotations-2026-12-10.xlsx");
     expect(html).toContain("desk@example.com");
@@ -159,11 +159,11 @@ describe("the Reports page", () => {
   });
 
   it("with nothing downloaded yet it says where downloads come from", () => {
-    expect(draw(<AnalyticsPage />)).toContain("No Excel download has been made yet");
+    expect(draw(<ReportsPage />)).toContain("No Excel download has been made yet");
   });
 
   it("an account without any of the three lists is told so, not shown an empty form", () => {
-    const html = draw(<AnalyticsPage />, store(), () => false);
+    const html = draw(<ReportsPage />, store(), () => false);
     expect(html).toContain("holds none of");
     expect(html).not.toContain("Download report");
   });

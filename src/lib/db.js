@@ -256,7 +256,7 @@ export const emptyStore = () => ({
 // constraint profiles_sections_valid and of public.has_access() (db/010) —
 // change all three in the same commit.
 export const SECTION_KEYS = [
-  "overview", "parties", "quotations", "proforma", "shipments", "analytics", "company", "users",
+  "overview", "parties", "quotations", "proforma", "shipments", "analytics", "reports", "company", "users",
 ];
 
 // The single source for "who may see what" on the client. It mirrors
