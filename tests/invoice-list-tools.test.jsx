@@ -128,7 +128,11 @@ describe("what the invoice list says about itself", () => {
   });
 
   it("with none raised it still says what to do first", () => {
-    expect(draw(<ShipmentsPage />, [], [])).toContain("pick an open proforma above to raise the first");
+    // Nothing invoiced, but a proforma is waiting: it points at the band.
+    expect(draw(<ShipmentsPage />, [], [pi({ linkedFinalInvoiceId: null })]))
+      .toContain("pick one of the proforma waiting above to raise the first");
+    // Nothing invoiced and nothing waiting: it points at the Proforma section.
+    expect(draw(<ShipmentsPage />, [], [])).toContain("raise one under Proforma first");
   });
 
   it("the rows still carry View set, Edit, Delete and Download", () => {

@@ -188,12 +188,13 @@ describe("shipment drafts on screen", () => {
   it("an open proforma with a draft says so and offers to continue or discard it", () => {
     const html = draw(<ShipmentsPage />, { drafts: [shipmentDraft, proformaDraft] });
     for (const s of ["Continue draft", "Discard draft", "Draft saved by docs.export@dasfoodindia.com", "05/10/2026"]) expect(html).toContain(s);
-    expect(html).not.toContain("Create shipment");
+    // The one proforma waiting has a draft, so nothing offers to start afresh.
+    expect(html).not.toContain("Create invoice");
   });
 
   it("an open proforma without a draft is unchanged", () => {
     const html = draw(<ShipmentsPage />);
-    expect(html).toContain("Create shipment");
+    expect(html).toContain("Create invoice");
     expect(html).not.toContain("Continue draft");
   });
 

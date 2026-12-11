@@ -5,6 +5,7 @@
 import { fmtDate } from "./format.js";
 
 const COLUMN_KEY = "das-superfoods-erp/columns/";
+const CHOICE_KEY = "das-superfoods-erp/view/";
 
 /* Every column the quotation list can show. "fixed" is one that cannot be
    switched off — without the number and the buyer a row names nothing. */
@@ -91,6 +92,23 @@ export function readColumns(name, all, fallback) {
 export function writeColumns(name, keys) {
   if (typeof localStorage === "undefined") return;
   try { localStorage.setItem(COLUMN_KEY + name, JSON.stringify(keys)); } catch (e) { /* a full or blocked store is not an error worth stopping for */ }
+}
+
+/* One remembered word — how a part of a page was left (decisions/061).
+   Anything that is not one of the words offered falls back. */
+export function readChoice(name, allowed, fallback) {
+  if (typeof localStorage === "undefined") return fallback;
+  try {
+    const saved = localStorage.getItem(CHOICE_KEY + name);
+    return allowed.includes(saved) ? saved : fallback;
+  } catch (e) {
+    return fallback;
+  }
+}
+
+export function writeChoice(name, value) {
+  if (typeof localStorage === "undefined") return;
+  try { localStorage.setItem(CHOICE_KEY + name, value); } catch (e) { /* a blocked store is not worth stopping for */ }
 }
 
 /* fields: { search: (row) => [values], choice: (row) => value, date: (row) => "YYYY-MM-DD" } */

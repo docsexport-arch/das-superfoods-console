@@ -19,6 +19,25 @@ export function fmtDate(iso) {
   return m ? `${m[3]}/${m[2]}/${m[1]}` : String(iso);
 }
 
+/* How long ago a date is, counted in whole days in IST and said plainly
+   (decisions/061): "raised today", "waiting 1 day", "waiting 34 days". A date
+   in the future, or no date at all, has waited no time. */
+export function waitingText(iso, now = new Date()) {
+  const days = daysSince(iso, now);
+  if (days === null) return "";
+  if (days <= 0) return "raised today";
+  return days === 1 ? "waiting 1 day" : `waiting ${days} days`;
+}
+
+export function daysSince(iso, now = new Date()) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ""));
+  if (!m) return null;
+  const then = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  const t = /^(\d{4})-(\d{2})-(\d{2})/.exec(todayIST(now));
+  const today = Date.UTC(Number(t[1]), Number(t[2]) - 1, Number(t[3]));
+  return Math.round((today - then) / 86400000);
+}
+
 // A timestamp, shown in IST as dd/mm/yyyy HH:MM.
 export function fmtWhen(ts) {
   if (!ts) return "—";

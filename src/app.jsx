@@ -6,17 +6,18 @@ import { createPortal } from "react-dom";
 import {
   Lock, Plus, X, ChevronRight, Check, Trash2, Boxes, KeyRound, History,
   Download, TriangleAlert, Search, Sun, Moon, ArrowLeft, RefreshCw, PanelLeft, Settings, ChevronDown,
-  ChevronLeft,
+  ChevronLeft, ChevronUp, Clock,
 } from "lucide-react";
 import { BOOT_TIMEOUT_MS } from "./config.js";
 import { sb, call, fetchStore, adminApi, emptyStore, accessOf, userFromRow, partyNames, withTimeout, humanise } from "./lib/db.js";
-import { todayIST, fmtDate, fmtWhen, fmtNum, fmtMoney, amountInWords, tempId, toNumber, unitsFromBoxes, WEIGHT_UNITS, weightUnitOf, kgFromWeight, weightFromKg, conditionsFromText, conditionsToText, shelfLifeText, SHELF_LIFE_UNITS, gramsFromWeight, weightFromGrams, packWeightText, packLabel, QUOTE_CURRENCIES, quoteCurrencyOf, docMoney, docAmountInWords } from "./lib/format.js";
+import { todayIST, fmtDate, fmtWhen, waitingText, daysSince, fmtNum, fmtMoney, amountInWords, tempId, toNumber, unitsFromBoxes, WEIGHT_UNITS, weightUnitOf, kgFromWeight, weightFromKg, conditionsFromText, conditionsToText, shelfLifeText, SHELF_LIFE_UNITS, gramsFromWeight, weightFromGrams, packWeightText, packLabel, QUOTE_CURRENCIES, quoteCurrencyOf, docMoney, docAmountInWords } from "./lib/format.js";
 import { quotationTotals, proformaTotals, shipmentTotals, freightIntoRate } from "./lib/money.js";
 import { computeMigrationDrift, describeDrift } from "./lib/migrations.js";
 import {
   QUOTATION_COLUMNS, QUOTATION_COLUMNS_DEFAULT, PROFORMA_COLUMNS, PROFORMA_COLUMNS_DEFAULT,
   INVOICE_COLUMNS, INVOICE_COLUMNS_DEFAULT, EMPTY_FILTER, ALL_DATES,
-  shownColumns, readColumns, writeColumns, filterRows, isFiltering, rowsInRange, rowsForExport, rangeLabel,
+  shownColumns, readColumns, writeColumns, readChoice, writeChoice,
+  filterRows, isFiltering, rowsInRange, rowsForExport, rangeLabel,
 } from "./lib/table-view.js";
 import { useRoute } from "./lib/route.js";
 import { useNewBuild, shouldReloadNow, rememberTry, triedFor } from "./lib/update.js";
@@ -3113,6 +3114,168 @@ function ShipmentDocuments({ s, pi, company }) {
   );
 }
 
+/* The proforma still waiting to be invoiced, across the top of the Invoice
+   page (decisions/061). Three states, and the one it was left in is
+   remembered in this browser:
+
+     tiles   one tile each, at most three, then a tile counting the rest
+     list    every one of them as a compact table, with its own search,
+             scrolling inside itself so the invoice list is never pushed away
+     hidden  the header line alone
+
+   Longest wait first, except a draft: someone has already started that one,
+   so it comes before anything else. Nothing waiting, no band at all.       */
+const WAITING_TILES = 3;
+const WAITING_ROWS = 6;
+
+function WaitingBand({ openPis, draftFor, onOpen, onDiscard, confirmDraftId, onConfirmDraft, initialView = "" }) {
+  const [view, setView] = useState(() => initialView || readChoice("invoice-waiting", ["tiles", "list", "hidden"], "tiles"));
+  const [find, setFind] = useState("");
+  const show = (next) => { setView(next); writeChoice("invoice-waiting", next); };
+
+  // A draft first, then the one that has waited longest.
+  const queue = openPis.slice().sort((a, b) => {
+    const ad = draftFor(a.id) ? 0 : 1, bd = draftFor(b.id) ? 0 : 1;
+    if (ad !== bd) return ad - bd;
+    return String(a.date || "").localeCompare(String(b.date || ""));
+  });
+  if (queue.length === 0) return null;
+
+  const needle = find.trim().toLowerCase();
+  const found = needle
+    ? queue.filter((p) => [p.buyerName, p.docNo].some((v) => String(v || "").toLowerCase().includes(needle)))
+    : queue;
+  const tiles = queue.slice(0, WAITING_TILES);
+  const more = queue.length - tiles.length;
+
+  const act = (p) => {
+    const d = draftFor(p.id);
+    return (
+      <button onClick={() => onOpen(p)} className="flex items-center gap-1 text-sm text-[var(--accent)]">
+        {d ? "Continue draft" : "Create invoice"} <ChevronRight className="h-3.5 w-3.5" />
+      </button>
+    );
+  };
+  const discard = (p) => {
+    const d = draftFor(p.id);
+    if (!d) return null;
+    return confirmDraftId === d.id ? (
+      <span className="flex items-center gap-3">
+        <span className="text-xs text-[var(--status-danger)]">Discard this draft?</span>
+        <button onClick={() => onDiscard(d)} className="text-xs text-[var(--status-danger)]">Confirm</button>
+        <button onClick={() => onConfirmDraft(null)} className="text-xs text-[var(--muted)]">Keep</button>
+      </span>
+    ) : (
+      <button onClick={() => onConfirmDraft(d.id)} className="text-xs text-[var(--muted)] hover:text-[var(--status-danger)]">Discard draft</button>
+    );
+  };
+
+  return (
+    <div className="mb-6">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm font-medium">
+          Waiting to be invoiced <span className="ml-1 text-[var(--muted)]">{queue.length}</span>
+          {view !== "hidden" && queue.length > 1 && <span className="ml-2 text-xs font-normal text-[var(--faint)]">longest wait first</span>}
+        </p>
+        <span className="flex items-center gap-3">
+          {view === "list" && (
+            <input className={input + " w-56 py-1.5 text-xs"} value={find} placeholder="Buyer or proforma no."
+              aria-label="Find a proforma waiting to be invoiced" onChange={(e) => setFind(e.target.value)} />
+          )}
+          {view === "hidden" ? (
+            <button onClick={() => show("tiles")} className="flex items-center gap-1 text-xs text-[var(--muted)]">
+              Show {queue.length} <ChevronDown className="h-3.5 w-3.5" />
+            </button>
+          ) : view === "list" ? (
+            <button onClick={() => { setFind(""); show("tiles"); }} className="flex items-center gap-1 text-xs text-[var(--muted)]">
+              Show fewer <ChevronUp className="h-3.5 w-3.5" />
+            </button>
+          ) : (
+            <button onClick={() => show("hidden")} className="flex items-center gap-1 text-xs text-[var(--muted)]">
+              Hide <ChevronDown className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </span>
+      </div>
+
+      {view === "tiles" && (
+        <div className={`grid gap-3 sm:grid-cols-2 ${more > 0 ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
+          {tiles.map((p) => (
+            <div key={p.id} className={card + " flex flex-col p-4"}>
+              <p className="text-sm font-medium">{p.buyerName}</p>
+              <p className="font-num text-xs text-[var(--muted)]">
+                {p.docNo}{draftFor(p.id) && <span className="ml-2"><Chip tone="warn">Draft</Chip></span>}
+              </p>
+              <p className="mt-2 text-xs text-[var(--muted)]">{fmtMoney(p.grandTotal, p.currency)} · {p.totalBoxes} boxes</p>
+              <p className="flex items-center gap-1 text-xs text-[var(--faint)]"><Clock className="h-3 w-3" /> {waitingText(p.date)}</p>
+              {draftFor(p.id) && (
+                <p className="text-xs text-[var(--faint)]">Draft saved by {draftFor(p.id).savedBy || "—"} · {fmtWhen(draftFor(p.id).updatedAt)}</p>
+              )}
+              <div className="mt-3 flex items-center justify-between gap-2">{act(p)}{discard(p)}</div>
+            </div>
+          ))}
+          {more > 0 && (
+            <div className={card + " flex flex-col items-center justify-center p-4 text-center"}>
+              <p className="font-display text-2xl">+{more}</p>
+              <p className="mb-3 text-xs text-[var(--muted)]">more waiting</p>
+              <button onClick={() => show("list")} className={btnGhost + " flex items-center gap-1.5 text-xs"}>
+                Show all {queue.length} <ChevronDown className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {view === "list" && (
+        <div className={card + " overflow-hidden"}>
+          <div className="max-h-[22rem] overflow-x-auto overflow-y-auto">
+            <table className="w-full">
+              <thead className="bg-[var(--panel)]">
+                <tr>
+                  <th className={th}>Proforma</th><th className={th}>Raised</th><th className={th}>Buyer</th>
+                  <th className={th + " text-right"}>Boxes</th><th className={th + " text-right"}>Value</th>
+                  <th className={th + " text-right"}>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {found.map((p) => (
+                  <tr key={p.id} className="border-t border-[var(--line)]">
+                    <td className={td + " font-num text-xs"}>{p.docNo}</td>
+                    <td className={td + " whitespace-nowrap text-xs text-[var(--muted)]"}>{fmtDate(p.date)}<span className="ml-2 text-[var(--faint)]">{waitingText(p.date)}</span></td>
+                    <td className={td + " font-medium"}>
+                      {p.buyerName}{draftFor(p.id) && <span className="ml-2"><Chip tone="warn">Draft</Chip></span>}
+                      {draftFor(p.id) && (
+                        <span className="block whitespace-nowrap text-xs font-normal text-[var(--faint)]">Draft saved by {draftFor(p.id).savedBy || "—"} · {fmtWhen(draftFor(p.id).updatedAt)}</span>
+                      )}
+                    </td>
+                    <td className={tdNum}>{p.totalBoxes}</td>
+                    <td className={tdNum}>{fmtMoney(p.grandTotal, p.currency)}</td>
+                    <td className={td + " whitespace-nowrap text-right"}>
+                      <span className="flex items-center justify-end gap-4">{discard(p)}{act(p)}</span>
+                    </td>
+                  </tr>
+                ))}
+                {found.length === 0 && (
+                  <tr><td colSpan={6} className="px-4 py-8 text-center text-sm text-[var(--muted)]">
+                    No proforma waiting matches that.
+                  </td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+          {queue.length > WAITING_ROWS && (
+            <p className="border-t border-[var(--line)] bg-[var(--panel)] px-4 py-2 text-center text-xs text-[var(--faint)]">
+              {needle
+                ? `${found.length} of ${queue.length} match`
+                : `${found.length} of ${queue.length} · scroll for the rest`}
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function ShipmentsPage() {
   const { store, refresh } = useApp();
   const [formPiId, setFormPiId] = useState(null);
@@ -3295,46 +3458,15 @@ function ShipmentsPage() {
     <div>
       <PageHead title="Invoice" blurb="Raised after stuffing, against the boxes actually packed. One entry produces three documents: the tax invoice, the commercial invoice and the packing list." />
 
+      <div aria-live="polite">
+        {saveError && <p className={errText + " mb-4"}>{saveError}</p>}
+        {notice && !saveError && <p className="mb-4 text-sm text-[var(--status-ok)]">{notice}</p>}
+      </div>
+
       {!pi && (
-        <div className={card + " mb-6 p-5"}>
-          <p className="mb-4 text-sm font-medium">Pick the proforma this shipment is against</p>
-          {openPis.length === 0 && <p className="text-sm text-[var(--muted)]">No open proforma invoices — raise one under Proforma first.</p>}
-          <div aria-live="polite">
-            {saveError && <p className={errText + " mb-3"}>{saveError}</p>}
-            {notice && !saveError && <p className="mb-3 text-sm text-[var(--status-ok)]">{notice}</p>}
-          </div>
-          <div className="space-y-2">
-            {openPis.map((p) => {
-              const d = draftFor(p.id);
-              return (
-                <div key={p.id} className={panel + " flex items-center justify-between gap-4 px-4 py-3"}>
-                  <div>
-                    <p className="text-sm font-medium">
-                      {p.buyerName} <span className="ml-2 font-num text-xs text-[var(--muted)]">{p.docNo}</span>
-                      {d && <span className="ml-2"><Chip tone="warn">Draft</Chip></span>}
-                    </p>
-                    <p className="text-xs text-[var(--muted)]">{fmtMoney(p.grandTotal, p.currency)} · {p.totalBoxes} boxes · raised {fmtDate(p.date)}</p>
-                    {d && <p className="text-xs text-[var(--muted)]">Draft saved by {d.savedBy || "—"} · {fmtWhen(d.updatedAt)}</p>}
-                  </div>
-                  {d && confirmDraftId === d.id ? (
-                    <span className="flex items-center gap-3">
-                      <span className="text-xs text-[var(--status-danger)]">Discard this draft?</span>
-                      <button onClick={() => discardDraft(d)} className="text-xs text-[var(--status-danger)]">Confirm</button>
-                      <button onClick={() => setConfirmDraftId(null)} className="text-xs text-[var(--muted)]">Keep</button>
-                    </span>
-                  ) : (
-                    <span className="flex items-center gap-4">
-                      <button onClick={() => openForm(p)} className="flex items-center gap-1 text-sm text-[var(--accent)]">
-                        {d ? "Continue draft" : "Create shipment"} <ChevronRight className="h-3.5 w-3.5" />
-                      </button>
-                      {d && <button onClick={() => setConfirmDraftId(d.id)} className="text-xs text-[var(--muted)] hover:text-[var(--status-danger)]">Discard draft</button>}
-                    </span>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
+        <WaitingBand openPis={openPis} draftFor={draftFor}
+          onOpen={openForm} onDiscard={discardDraft}
+          confirmDraftId={confirmDraftId} onConfirmDraft={setConfirmDraftId} />
       )}
 
       {pi && <ShipmentForm key={pi.id + (formDraft ? formDraft.id : "") + (editing ? editing.id : "")} pi={pi} draft={formDraft} editing={editing} error={saveError}
@@ -3419,7 +3551,9 @@ function ShipmentsPage() {
               <tr><td colSpan={shown.length + 1} className="px-4 py-10 text-center text-sm text-[var(--muted)]">
                 {isFiltering(filter)
                   ? "No invoice matches the filter. Clear it to see them all."
-                  : "No shipments invoiced yet — pick an open proforma above to raise the first."}
+                  : openPis.length > 0
+                    ? "No shipments invoiced yet — pick one of the proforma waiting above to raise the first."
+                    : "No shipments invoiced yet. A shipment is invoiced against a proforma, so raise one under Proforma first."}
               </td></tr>
             )}
           </tbody>
@@ -3859,7 +3993,7 @@ export default App;
 
 // Exported for tests/render.test.jsx, which draws every screen against sample data.
 export {
-  AppCtx, SignIn, Overview, PartiesPage, PartyForm, QuotationsPage, QuotationForm, QuotationDocument, ProformaDocument,
+  AppCtx, SignIn, Overview, PartiesPage, PartyForm, QuotationsPage, QuotationForm, QuotationDocument, ProformaDocument, WaitingBand,
   ProformaPage, ProformaForm, ShipmentsPage, ShipmentForm, ShipmentDocuments, AnalyticsPage, CompanyPage, UsersPage,
   ChangePasswordDialog, CommandPalette,
 };
