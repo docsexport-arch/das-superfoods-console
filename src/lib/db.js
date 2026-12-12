@@ -164,6 +164,10 @@ export const proformaFromRow = (r) => ({
   totalBoxes: num(r.total_boxes), totalValue: num(r.total_value), taxableValue: num(r.taxable_value),
   taxRate: num(r.tax_rate), taxAmount: num(r.tax_amount), grandTotal: num(r.grand_total),
   items: r.items || [],
+  // Other charges typed on the proforma (db/037). Empty on a proforma
+  // raised before the column existed, which then reads exactly as it did.
+  charges: Array.isArray(r.charges) ? r.charges : [],
+  chargesTotal: num(r.charges_total),
   linkedFinalInvoiceId: r.shipment_id,
   updatedAt: r.updated_at,
 });

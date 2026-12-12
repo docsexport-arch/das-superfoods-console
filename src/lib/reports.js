@@ -61,6 +61,7 @@ export const PROFORMA_REPORT = [
   { label: "Boxes", value: (pi) => num(pi.totalBoxes), width: 10 },
   { label: "Units", value: (pi) => unitsOf(pi), width: 10 },
   { label: "Value", value: (pi) => num(pi.totalValue) },
+  { label: "Other charges", value: (pi) => num(pi.chargesTotal), width: 14 },
   { label: "Grand total", value: (pi) => num(pi.grandTotal) },
   { label: "Status", value: (pi) => (pi.linkedFinalInvoiceId ? "Invoiced" : "Open"), width: 12 },
   { label: "Products", value: (pi) => (pi.items || []).map((i) => i.name).join("; "), width: 40 },

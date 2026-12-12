@@ -2,6 +2,7 @@
 // Excel download so the two can never disagree. No arithmetic beyond a line's
 // own amount: the totals are the ones the database computed and stored.
 import { fmtDate, fmtNum, toNumber, unitsFromBoxes, amountInWords, conditionsFromText, docMoney, docAmountInWords, quoteCurrencyOf } from "./format.js";
+import { chargeRows } from "./money.js";
 
 // An international proforma is priced by rate; a private-label one by MRP.
 export const proformaLineAmount = (pi, line) =>
@@ -67,6 +68,7 @@ export function proformaSheetRows(pi, company = {}) {
     ["", "", "Total", toNumber(pi.totalBoxes), proformaUnits(pi), "", toNumber(intl ? pi.totalValue : pi.taxableValue)],
   ];
   if (!intl) rows.push(["", "", "", "", "", `Tax @ ${toNumber(pi.taxRate)}%`, toNumber(pi.taxAmount)]);
+  for (const c of chargeRows(pi.charges)) rows.push(["", "", "", "", "", c.label, toNumber(c.amount)]);
   rows.push(["", "", "", "", "", `Grand total (${cur})`, toNumber(pi.grandTotal)]);
   rows.push([], ["Amount in words", docAmountInWords(pi.grandTotal, cur)]);
   // One row per condition, numbered, under the heading the printed page uses.
@@ -159,6 +161,9 @@ export function proformaModel(pi, company = {}) {
     { text: fmtNum(isIntl ? pi.totalValue : pi.taxableValue), strong: true },
   ]];
   if (!isIntl) totals.push([{ text: `Tax @ ${fmtNum(pi.taxRate, 2)}%`, span: 6 }, { text: fmtNum(pi.taxAmount) }]);
+  for (const c of chargeRows(pi.charges)) {
+    totals.push([{ text: c.label, span: 6 }, { text: fmtNum(c.amount) }]);
+  }
   totals.push([{ text: `Grand total (${cur})`, span: 6, strong: true }, { text: fmtNum(pi.grandTotal), strong: true }]);
   return {
     companyName,

@@ -37,7 +37,9 @@ describe("the Terms & conditions list on the proforma form", () => {
     const html = draw(<ProformaForm type="international" {...noop} />);
     const lines = html.indexOf("+ Add product from the party master");
     const list = html.indexOf(">Terms &amp; conditions</p>");
-    const total = html.indexOf("Total value");
+    // the foot of the form, where the figures are (it reads "Goods …" since
+    // other charges were added — decisions/067)
+    const total = html.indexOf("US Dollars");
     expect(lines).toBeGreaterThan(-1);
     expect(list).toBeGreaterThan(lines);
     expect(total).toBeGreaterThan(list);

@@ -27,6 +27,8 @@ export const PROFORMA_KEYS = [
   "consigneeAddress", "consigneeOptions", "portOfLoading", "destinationPort",
   "shipmentTerm", "paymentTerm", "conditions", "currency", "buyerOrderNo",
   "buyerOrderDate", "additionalDetails", "taxRate", "items", "docDate",
+  // What the goods are not: transport, lab report, documentation (db/037).
+  "charges",
 ];
 export const SHIPMENT_KEYS = [
   // docNo and docDate are typed by the desk (db/030); roundOff is gone.

@@ -12,7 +12,7 @@ import {
 import { BOOT_TIMEOUT_MS } from "./config.js";
 import { sb, call, fetchStore, adminApi, emptyStore, accessOf, userFromRow, partyNames, withTimeout, humanise, logExport } from "./lib/db.js";
 import { todayIST, fmtDate, fmtWhen, waitingText, daysSince, fmtNum, fmtMoney, amountInWords, tempId, toNumber, unitsFromBoxes, WEIGHT_UNITS, weightUnitOf, kgFromWeight, weightFromKg, conditionsFromText, conditionsToText, shelfLifeText, SHELF_LIFE_UNITS, gramsFromWeight, weightFromGrams, packWeightText, packLabel, QUOTE_CURRENCIES, quoteCurrencyOf, docMoney, docAmountInWords } from "./lib/format.js";
-import { quotationTotals, proformaTotals, shipmentTotals, freightIntoRate } from "./lib/money.js";
+import { quotationTotals, proformaTotals, shipmentTotals, freightIntoRate, chargeRows, chargesTotal } from "./lib/money.js";
 import { computeMigrationDrift, describeDrift } from "./lib/migrations.js";
 import {
   QUOTATION_COLUMNS, QUOTATION_COLUMNS_DEFAULT, PROFORMA_COLUMNS, PROFORMA_COLUMNS_DEFAULT,
@@ -2005,7 +2005,19 @@ function ProformaForm({ type, draft, editing, onSave, onSaveDraft, onCancel }) {
     .map((l) => ({ ...l, name: tidy(l.name), hsn: tidy(l.hsn), rate: toNumber(l.rate), mrp: toNumber(l.mrp),
       packsPerBox: toNumber(l.packsPerBox), netWt: toNumber(l.netWt), grossWt: toNumber(l.grossWt) })));
 
-  const totals = proformaTotals({ items, type, taxRate });
+  /* What the goods are not (db/037, decisions/067): transport, the lab
+     report, documentation. Each row is a name the desk types and an amount;
+     they are added after the goods, and after the tax. A row left blank is
+     dropped on the way out, so an empty box at the foot costs nothing. */
+  const [charges, setCharges] = useState(() => (Array.isArray(saved.charges) && saved.charges.length
+    ? saved.charges
+    : editing && editing.charges && editing.charges.length ? editing.charges : []));
+  const setCharge = (i, k, v) => setCharges(charges.map((c, j) => (j === i ? { ...c, [k]: v } : c)));
+  const chargesToSave = () => chargeRows(charges).map((c) => ({ label: String(c.label || "").trim(), amount: toNumber(c.amount) }));
+  const chargesSum = chargesTotal(charges);
+  const unnamed = chargeRows(charges).some((c) => String(c.label || "").trim() === "");
+
+  const totals = proformaTotals({ items, type, taxRate, charges });
   const totalBoxes = totals.boxes, totalUnits = totals.units, totalValue = totals.total;
   const taxableValue = totals.taxable, taxAmount = totals.tax, grandTotal = totals.grand;
 
@@ -2171,6 +2183,48 @@ function ProformaForm({ type, draft, editing, onSave, onSaveDraft, onCancel }) {
       </div>
 
       <div className={panel + " mb-5 p-4"}>
+        <PanelHead title="Other charges"
+          note="What the goods are not — transportation, lab report, documentation. Type the name the buyer should read and the amount. Each one prints on its own line under the goods, and is added to the grand total; nothing here is taxed." />
+        {charges.length === 0 && (
+          <p className="mb-3 text-xs text-[var(--muted)]">None. The proforma shows the goods and the grand total, as it always has.</p>
+        )}
+        {charges.map((c, i) => (
+          <div key={i} className="mb-2 grid items-end gap-3 md:grid-cols-[1fr_12rem_auto]">
+            <Field label={`Charge ${i + 1}`}>
+              <input className={input} list="charge-names" placeholder="Transportation charges"
+                value={c.label || ""} onChange={(e) => setCharge(i, "label", e.target.value)} />
+            </Field>
+            <Field label={`Amount (${party.currency})`}>
+              <input type="number" step="0.01" className={input} value={c.amount ?? ""}
+                aria-label={`Amount for charge ${i + 1}`}
+                onChange={(e) => setCharge(i, "amount", e.target.value)} />
+            </Field>
+            <button type="button" className="mb-2.5" aria-label={`Remove charge ${i + 1}`}
+              onClick={() => setCharges(charges.filter((_, j) => j !== i))}>
+              <Trash2 className="h-4 w-4 text-[var(--muted)] hover:text-[var(--status-danger)]" />
+            </button>
+          </div>
+        ))}
+        {/* The names the desk uses most, offered but never forced. */}
+        <datalist id="charge-names">
+          {["Transportation charges", "Lab report charges", "Document charges", "Inspection charges", "Certification charges", "Fumigation charges", "Insurance"]
+            .map((n) => <option key={n} value={n} />)}
+        </datalist>
+        <button type="button" className={btnGhost + " flex items-center gap-1.5"}
+          onClick={() => setCharges([...charges, { label: "", amount: "" }])}>
+          <Plus className="h-4 w-4" /> Add a charge
+        </button>
+        {unnamed && (
+          <p className="mt-3 text-xs text-[var(--status-warn)]">Name every charge you have put an amount against — the buyer has to read what it is for.</p>
+        )}
+        {chargeRows(charges).length > 0 && !unnamed && (
+          <p className="mt-3 text-xs text-[var(--muted)]">
+            Other charges <span className="font-num text-[var(--text)]">{fmtMoney(chargesSum, party.currency)}</span> on top of the goods.
+          </p>
+        )}
+      </div>
+
+      <div className={panel + " mb-5 p-4"}>
         <PanelHead title="Payment term"
           note={isManual
             ? "Printed on the proforma under Payment terms, and the invoice raised against it starts from this wording."
@@ -2227,7 +2281,9 @@ function ProformaForm({ type, draft, editing, onSave, onSaveDraft, onCancel }) {
       <div className="flex items-end justify-between">
         <div className="text-sm text-[var(--muted)]">
           {isIntl
-            ? <p>Total value <span className="text-[var(--text)]">{fmtMoney(totalValue, party.currency)}</span></p>
+            ? <p>Goods <span className="text-[var(--text)]">{fmtMoney(totalValue, party.currency)}</span>
+                {chargesSum !== 0 && <> · Other charges <span className="text-[var(--text)]">{fmtMoney(chargesSum, party.currency)}</span>
+                  {" · "}Grand total <span className="text-[var(--text)]">{fmtMoney(grandTotal, party.currency)}</span></>}</p>
             : <p>Taxable <span className="text-[var(--text)]">{fmtNum(taxableValue)}</span> · Tax <span className="text-[var(--text)]">{fmtNum(taxAmount)}</span> · Grand total <span className="text-[var(--text)]">{fmtNum(grandTotal)}</span></p>}
           <p className="mt-1 text-xs italic">{amountInWords(grandTotal, party.currency)}</p>
         </div>
@@ -2241,7 +2297,7 @@ function ProformaForm({ type, draft, editing, onSave, onSaveDraft, onCancel }) {
                 portOfLoading, destinationPort,
                 // typed by hand: the details themselves are the draft
                 manual: isManual ? manual : undefined,
-                terms, paymentTerm,
+                terms, paymentTerm, charges,
                 buyer: { name: buyer.name, address: buyer.address },
                 consignee: consigneeIdx === null || !choices[consigneeIdx] ? null : { name: consignee.name, address: consignee.address },
               },
@@ -2259,8 +2315,9 @@ function ProformaForm({ type, draft, editing, onSave, onSaveDraft, onCancel }) {
             // The terms as they stand on this form — not re-read from the party.
             paymentTerm: paymentTerm.trim(), shipmentTerm: party.shipmentTerm, conditions: conditionsToText(terms),
             currency: party.currency, buyerOrderNo: orderNo, buyerOrderDate: orderDate, items: linesToSave(), additionalDetails: extra,
+            charges: chargesToSave(),
             totalBoxes, totalValue, taxableValue, taxRate, taxAmount,
-            grandTotal: isIntl ? totalValue : grandTotal, linkedFinalInvoiceId: null,
+            grandTotal, linkedFinalInvoiceId: null,
           })}>{editing ? "Save changes" : "Create proforma"}</button>
         </div>
       </div>

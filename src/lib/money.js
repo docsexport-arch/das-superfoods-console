@@ -122,7 +122,17 @@ export function quotationTotals({ items, country, igst, igstRate }) {
   return { total, tax, grand: round2(total + tax), domestic };
 }
 
-export function proformaTotals({ items, type, taxRate }) {
+export function chargeRows(charges) {
+  // A row counts once it has a name or an amount; an empty pair is still
+  // being typed and is left out of every figure.
+  return (charges || []).filter((c) => c && (String(c.label || "").trim() !== "" || toNumber(c.amount) !== 0));
+}
+
+export function chargesTotal(charges) {
+  return round2(chargeRows(charges).reduce((sum, c) => sum + toNumber(c.amount), 0));
+}
+
+export function proformaTotals({ items, type, taxRate, charges }) {
   const international = type === "international";
   let boxes = 0, total = 0, taxable = 0, units = 0;
   for (const it of items || []) {
@@ -134,5 +144,9 @@ export function proformaTotals({ items, type, taxRate }) {
   }
   total = round2(total); taxable = round2(taxable);
   const tax = international ? 0 : round2(taxable * toNumber(taxRate) / 100);
-  return { boxes, units, total, taxable, tax, grand: international ? total : round2(taxable + tax) };
+  // Other charges come after the goods — and after the tax: a charge typed
+  // here is not taxed (db/037, decisions/067).
+  const extra = chargesTotal(charges);
+  const goods = international ? total : round2(taxable + tax);
+  return { boxes, units, total, taxable, tax, charges: extra, goods, grand: round2(goods + extra) };
 }
