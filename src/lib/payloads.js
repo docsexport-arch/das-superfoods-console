@@ -48,6 +48,8 @@ export const SHIPMENT_KEYS = [
 ];
 export const COMPANY_KEYS = [
   "name", "address", "accountName", "bankName", "bankBranch", "accountNo", "swift", "gstNo", "iecCode",
+  // Back on the profile on the owner's instruction (db/038, decisions/068).
+  "ifsc",
 ];
 export const USER_ACCESS_KEYS = ["role", "fullName", "active", "sections"];
 // A saved draft. `payload` is the form's own state and is stored as it is —

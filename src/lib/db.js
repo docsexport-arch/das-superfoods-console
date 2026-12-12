@@ -206,6 +206,9 @@ export const companyFromRow = (r) => ({
   // row read before those columns existed.
   accountName: r.account_name || "", bankBranch: r.bank_branch || "",
   swift: r.swift, gstNo: r.gst_no, iecCode: r.iec_code,
+  // Back on the profile (db/038). The column kept whatever it held while the
+  // box was away, so a profile saved since 2026-10-05 still reads blank here.
+  ifsc: r.ifsc || "",
 });
 
 export const userFromRow = (r) => ({
@@ -256,7 +259,7 @@ export const draftFromRow = (r) => ({
 
 export const emptyStore = () => ({
   users: [],
-  company: { name: "", address: "", bankName: "", accountNo: "", accountName: "", bankBranch: "", swift: "", gstNo: "", iecCode: "" },
+  company: { name: "", address: "", bankName: "", accountNo: "", accountName: "", bankBranch: "", swift: "", gstNo: "", iecCode: "", ifsc: "" },
   parties: [], quotations: [], pis: [], finalInvoices: [], drafts: [], audit: [], exports: [], migrationIds: [],
 });
 

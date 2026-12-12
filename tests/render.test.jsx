@@ -128,10 +128,10 @@ describe("every screen renders", () => {
     expect(reports).toContain("Downloads so far");
     const companyPage = draw(<CompanyPage />);
     expect(companyPage).toContain("HDFCINBB");
-    // IFSC was removed from the company profile on the owner's instruction
-    // (decisions/011) — even when an old value is still on the row.
-    expect(companyPage).not.toContain("HDFC0000123");
-    expect(companyPage).not.toMatch(/IFSC/i);
+    // The IFSC box is back on the owner's instruction (decisions/068); it
+    // still prints on no document.
+    expect(companyPage).toContain("HDFC0000123");
+    expect(companyPage).toContain("IFSC code");
   });
 
   it("users — an admin gets the add-a-user form, all nine tick-boxes, and the row actions", () => {

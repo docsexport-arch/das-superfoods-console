@@ -3988,7 +3988,18 @@ function CompanyPage() {
             <input className={input} value={draft.bankBranch || ""} onChange={(e) => set("bankBranch", e.target.value)} />
           </Field>
           <Field label="Swift code"><input className={input} value={draft.swift} onChange={(e) => set("swift", e.target.value)} /></Field>
+          {/* Back on the owner's instruction (decisions/068). Kept as typed,
+              upper-cased on the way into the database. */}
+          <Field label="IFSC code" hint="The branch's code for a transfer inside India — eleven characters, four letters then a zero then six more, as the bank's letter gives it.">
+            <input className={input} value={draft.ifsc || ""} placeholder="HDFC0000123"
+              onChange={(e) => set("ifsc", e.target.value.toUpperCase())} />
+          </Field>
         </div>
+        {draft.ifsc && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(draft.ifsc.trim()) && (
+          <p className="mt-3 text-xs text-[var(--status-warn)]">
+            That does not look like an IFSC — they run four letters, a zero, then six characters, as in HDFC0000123. It is saved as typed; check it against the bank's letter.
+          </p>
+        )}
         <div className="mt-6 flex items-center justify-end gap-4" aria-live="polite">
           {saveError && <span className={errText}>{saveError}</span>}
           {saved && !dirty && <span className="flex items-center gap-1 text-xs text-[var(--status-ok)]"><Check className="h-3.5 w-3.5" /> Saved</span>}

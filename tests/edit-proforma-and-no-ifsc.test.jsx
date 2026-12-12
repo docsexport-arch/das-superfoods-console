@@ -165,21 +165,24 @@ describe("editing a proforma — what is sent, and what the database does with i
   });
 });
 
-describe("IFSC is gone", () => {
-  it("from the company screen and what it saves", () => {
+describe("IFSC is gone from every document", () => {
+  // The box itself came back to the company profile on 2026-12-12
+  // (db/038, decisions/068) — these two now say so, and the rest of this
+  // block holds the half that did not change: no document shows it.
+  it("but the company screen asks for it again, and saves it", () => {
     const html = draw(<CompanyPage />);
-    expect(html).not.toMatch(/IFSC/i);
-    expect(html).not.toContain("HDFC0000123");
+    expect(html).toContain("IFSC code");
     expect(html).toContain("Swift code");
-    expect(COMPANY_KEYS).not.toContain("ifsc");
-    expect(emptyStore().company).not.toHaveProperty("ifsc");
+    expect(COMPANY_KEYS).toContain("ifsc");
+    expect(emptyStore().company).toHaveProperty("ifsc", "");
   });
 
-  it("from the data the screens are given, even while the column still exists", () => {
+  it("and the screens are given it again, from the column that kept it", () => {
     const mapped = companyFromRow({ id: 1, name: "Das", address: "A", bank_name: "HDFC Bank", account_no: "1", ifsc: "HDFC0000123", swift: "HDFCINBB", gst_no: "G", iec_code: "I" });
-    expect(mapped).not.toHaveProperty("ifsc");
-    expect(JSON.stringify(mapped)).not.toContain("HDFC0000123");
+    expect(mapped.ifsc).toBe("HDFC0000123");
     expect(mapped.swift).toBe("HDFCINBB");
+    // a row saved while the box was away reads blank, not undefined
+    expect(companyFromRow({ id: 1, name: "Das" }).ifsc).toBe("");
   });
 
   it("from every document — printed and Excel", () => {
@@ -189,15 +192,31 @@ describe("IFSC is gone", () => {
     expect(sheet).toContain("HDFCINBB");
   });
 
-  it("from the client source altogether", () => {
+  it("from the document code: only the company profile may mention it", () => {
     const files = (dir) => readdirSync(join(ROOT, dir), { withFileTypes: true })
       .flatMap((e) => (e.isDirectory() ? files(join(dir, e.name)) : [join(dir, e.name)]));
-    for (const f of files("src")) expect(readFileSync(join(ROOT, f), "utf8"), f).not.toMatch(/ifsc/i);
+    for (const f of files("src")) {
+      if (f.endsWith("app.jsx") || f.endsWith(join("lib", "db.js")) || f.endsWith(join("lib", "payloads.js"))) continue;
+      expect(readFileSync(join(ROOT, f), "utf8"), f).not.toMatch(/ifsc/i);
+    }
+    // and in app.jsx every mention sits inside the company page — the one
+    // page that collects it — so no document can print it by accident
+    const app = readFileSync(join(ROOT, "src", "app.jsx"), "utf8").replace(/\r\n/g, "\n");
+    const opens = app.indexOf("function CompanyPage(");
+    const shuts = app.indexOf("function UsersPage(");
+    expect(opens).toBeGreaterThan(-1);
+    for (const m of [...app.matchAll(/ifsc/gi)]) {
+      expect(m.index, "a mention outside the company page").toBeGreaterThan(opens);
+      expect(m.index).toBeLessThan(shuts);
+    }
   });
 
-  it("the save function neither reads nor wipes it; the column waits for the old client to retire", () => {
-    expect(fn("save_company")).not.toMatch(/ifsc/i);
-    expect(fn("save_company")).toContain("swift = coalesce(p ->> 'swift', '')");
+  it("db/014 wiped nothing, and db/038 only brought the writing back", () => {
     expect(sql014).not.toMatch(/drop column/i);
+    const sql038 = readFileSync(join(ROOT, "db", "038_company_ifsc.sql"), "utf8").replace(/\r\n/g, "\n");
+    expect(sql038).not.toMatch(/drop column|delete from/i);
+    // sent, it is written; not sent, it is left exactly where it is
+    expect(sql038).toContain("ifsc         = case when p ? 'ifsc' then v_ifsc else ifsc end");
+    expect(sql038).toContain("upper(btrim(coalesce(p ->> 'ifsc', '')))");
   });
 });
