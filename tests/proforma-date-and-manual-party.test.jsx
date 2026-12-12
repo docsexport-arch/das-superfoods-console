@@ -57,6 +57,13 @@ const box = (html, label) => {
 };
 const valueOf = (html, label) => (/value="([^"]*)"/.exec(box(html, label)) || [])[1];
 const chosen = (html, label) => (/<option value="([^"]*)" selected="">([^<]*)</.exec(box(html, label)) || []).slice(1);
+// What stands in the payment-term box (a textarea: its value is its content).
+const termBox = (html) => {
+  const at = html.indexOf('aria-label="Payment term for this proforma"');
+  if (at < 0) return undefined;
+  const from = html.indexOf(">", at) + 1;
+  return html.slice(from, html.indexOf("</textarea>", from));
+};
 
 describe("the Date box beside the proforma number", () => {
   it("is the second box on the form, straight after Proforma no.", () => {
@@ -152,7 +159,7 @@ describe("Manual entry in the Party list", () => {
 
   it("the buyer, the consignee, the terms and the conditions are typed in boxes", () => {
     const html = draw(<ProformaForm type="international" {...noop} />, []);
-    for (const l of ["Buyer name", "Buyer address", "Consignee", "Consignee address", "Shipment term", "Payment term", "Currency", "Term 1"]) {
+    for (const l of ["Buyer name", "Buyer address", "Consignee", "Consignee address", "Shipment term", "Currency", "Term 1"]) {
       expect(labels(html), l).toContain(l);
     }
     expect(html).toContain("Add another term");
@@ -233,7 +240,9 @@ describe("editing a hand-typed proforma", () => {
     expect(valueOf(html, "Consignee")).toBe("Typed Receiver");
     expect(valueOf(html, "Consignee address")).toBe("2 Typed Dock");
     expect(valueOf(html, "Shipment term")).toBe("CIF");
-    expect(valueOf(html, "Payment term")).toBe("50% advance");
+    // The payment term is now the one editable box every proforma has
+    // (decisions/064), so it is read from there, not from the typed block.
+    expect(termBox(html)).toBe("50% advance");
     expect(valueOf(html, "Term 1")).toBe("First typed condition");
     expect(valueOf(html, "Term 2")).toBe("Second typed condition");
     expect(valueOf(html, "Port of loading")).toBe("Mundra");

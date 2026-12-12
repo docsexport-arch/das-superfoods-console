@@ -404,7 +404,9 @@ describe("what the database does with an edit", () => {
     // one. db/032 widened the company block it freezes; db/033 put the freight
     // inside the rates.
     expect(defined).toEqual(["016_edit_shipment.sql", "030_typed_invoice_number_and_no_round_off.sql",
-      "031_export_document_fields.sql", "032_company_profile_details.sql", "033_freight_into_rate.sql"]);
+      "031_export_document_fields.sql", "032_company_profile_details.sql", "033_freight_into_rate.sql",
+      // db/036 gave it the invoice's own payment term (decisions/064).
+      "036_shipment_payment_term.sql"]);
   });
 
   it("stores what the export documents carry of their own, on both branches", () => {

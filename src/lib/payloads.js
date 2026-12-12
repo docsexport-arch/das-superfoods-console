@@ -38,6 +38,8 @@ export const SHIPMENT_KEYS = [
   // invoice does not carry them, so the console no longer sends them and
   // save_shipment leaves those columns empty.
   "preCarriage", "portOfReceipt",
+  // The term as the desk left it on this invoice (db/036).
+  "paymentTerm",
   // Freight folded into the rate (db/033). The amount itself is "freight",
   // above; which lines carry it, and any rate typed by hand, ride on the items.
   "freightInRate",

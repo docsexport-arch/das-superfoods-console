@@ -1913,13 +1913,24 @@ function ProformaForm({ type, draft, editing, onSave, onSaveDraft, onCancel }) {
     return partyTerms(savedParty || (!savedManual && eligible.length ? eligible[0] : null));
   });
   const typedTerms = conditionsFromText(conditionsToText(terms));
+  /* The payment term for THIS proforma (decisions/064). The party's standing
+     term is where it starts; the desk rewords it here with this order's
+     figures and dates — "Pay 50% (31,248.00 $) upfront via T/T, remaining
+     balance in mid-January". The party is never changed by it. */
+  const partyPay = (x) => (x && x.paymentTerm) || "";
+  const [paymentTerm, setPaymentTerm] = useState(() => {
+    if (typeof saved.paymentTerm === "string") return saved.paymentTerm;
+    if (saved.manual && typeof saved.manual.paymentTerm === "string" && saved.manual.paymentTerm) return saved.manual.paymentTerm;
+    if (editing) return editing.paymentTerm || "";
+    return partyPay(savedParty || (!savedManual && eligible.length ? eligible[0] : null));
+  });
   const [manual, setManual] = useState(savedManual || blankManual);
   const setM = (k, v) => setManual({ ...manual, [k]: v });
   const isManual = partyId === MANUAL;
   const party = isManual ? {
     id: MANUAL, buyerName: tidy(manual.buyerName), buyerAddress: tidy(manual.buyerAddress),
     consigneeName: tidy(manual.consigneeName), consigneeAddress: tidy(manual.consigneeAddress),
-    shipmentTerm: tidy(manual.shipmentTerm), paymentTerm: tidy(manual.paymentTerm), currency: manual.currency,
+    shipmentTerm: tidy(manual.shipmentTerm), paymentTerm: tidy(paymentTerm), currency: manual.currency,
     conditions: conditionsToText(terms), products: [], consigneeOptions: [], altBuyers: [],
   } : store.parties.find((p) => p.id === partyId);
   // Typed by hand (db/013) — the database refuses a blank or repeated number.
@@ -2029,6 +2040,7 @@ function ProformaForm({ type, draft, editing, onSave, onSaveDraft, onCancel }) {
           <select className={input} value={partyId} onChange={(e) => {
             const next = store.parties.find((p) => p.id === e.target.value);
             setPartyId(e.target.value); setItems([]); setBuyerIdx(0); setConsigneeIdx(null); setTerms(partyTerms(next));
+            setPaymentTerm(partyPay(next));
             setPortOfLoading(portsOf(next).loading); setDestinationPort(portsOf(next).destination);
           }}>
             {eligible.map((p) => <option key={p.id} value={p.id}>{p.buyerName}</option>)}
@@ -2077,7 +2089,6 @@ function ProformaForm({ type, draft, editing, onSave, onSaveDraft, onCancel }) {
             <Field label={consigneeLabel}><input className={input} value={manual.consigneeName} onChange={(e) => setM("consigneeName", e.target.value)} /></Field>
             <Field label={isIntl ? "Consignee address" : "Shipping address"} className="md:col-span-2"><input className={input} value={manual.consigneeAddress} onChange={(e) => setM("consigneeAddress", e.target.value)} /></Field>
             <Field label="Shipment term"><input className={input} placeholder="FOB / CIF / CNF" value={manual.shipmentTerm} onChange={(e) => setM("shipmentTerm", e.target.value)} /></Field>
-            <Field label="Payment term"><input className={input} value={manual.paymentTerm} onChange={(e) => setM("paymentTerm", e.target.value)} /></Field>
             <Field label="Currency">
               <select className={input} value={manual.currency} onChange={(e) => setM("currency", e.target.value)}>
                 <option value="USD">USD</option><option value="INR">INR</option>
@@ -2099,7 +2110,7 @@ function ProformaForm({ type, draft, editing, onSave, onSaveDraft, onCancel }) {
         </div>
         <div>
           <p className="mb-1 uppercase tracking-wider text-[var(--faint)]">Terms</p>
-          <p>{party.shipmentTerm || "—"} · {party.currency}</p><p className="text-[var(--muted)]">{party.paymentTerm}</p>
+          <p>{party.shipmentTerm || "—"} · {party.currency}</p><p className="text-[var(--muted)]">{paymentTerm || "No payment term"}</p>
         </div>
       </div>
       )}
@@ -2169,6 +2180,31 @@ function ProformaForm({ type, draft, editing, onSave, onSaveDraft, onCancel }) {
 
       <div className={panel + " mb-5 p-4"}>
         <div className="mb-1 flex items-center justify-between gap-3">
+          <p className="text-sm font-medium">Payment term</p>
+          {!isManual && party && paymentTerm !== partyPay(party) && partyPay(party) !== "" && (
+            <button type="button" className="text-xs text-[var(--accent)]" onClick={() => setPaymentTerm(partyPay(party))}>Use the party's term</button>
+          )}
+        </div>
+        <p className="mb-3 text-xs text-[var(--muted)]">
+          {isManual
+            ? "Printed on the proforma under Payment terms, and the invoice raised against it starts from this wording."
+            : "It starts as the party's standing term. Reword it for this order — the same promise with this proforma's figures and dates — and the party is not changed."}
+        </p>
+        {!isManual && party && partyPay(party) === "" && (
+          <p className="mb-3 text-xs text-[var(--status-warn)]">
+            This party has no payment term saved. Type one here for this proforma, or add it to the party (Party creation → View or Edit party → Edit) so every proforma for it starts with it.
+          </p>
+        )}
+        <textarea rows={2} className={input + " mb-1"} aria-label="Payment term for this proforma"
+          placeholder="50% advance with Proforma Invoice confirmation; 50% balance against scanned BL copy."
+          value={paymentTerm} onChange={(e) => setPaymentTerm(e.target.value)} />
+        {!isManual && party && partyPay(party) !== "" && paymentTerm !== partyPay(party) && (
+          <p className="mb-1 text-xs text-[var(--faint)]">The party's standing term: {partyPay(party)}</p>
+        )}
+      </div>
+
+      <div className={panel + " mb-5 p-4"}>
+        <div className="mb-1 flex items-center justify-between gap-3">
           <p className="text-sm font-medium">Terms &amp; conditions</p>
           {!isManual && party && conditionsToText(terms) !== conditionsToText(conditionsFromText(party.conditions)) && conditionsFromText(party.conditions).length > 0 && (
             <button type="button" className="text-xs text-[var(--accent)]" onClick={() => setTerms(partyTerms(party))}>Use the party's conditions</button>
@@ -2220,7 +2256,7 @@ function ProformaForm({ type, draft, editing, onSave, onSaveDraft, onCancel }) {
                 portOfLoading, destinationPort,
                 // typed by hand: the details themselves are the draft
                 manual: isManual ? manual : undefined,
-                terms,
+                terms, paymentTerm,
                 buyer: { name: buyer.name, address: buyer.address },
                 consignee: consigneeIdx === null || !choices[consigneeIdx] ? null : { name: consignee.name, address: consignee.address },
               },
@@ -2236,7 +2272,7 @@ function ProformaForm({ type, draft, editing, onSave, onSaveDraft, onCancel }) {
             consigneeOptions: Array.from(new Set([...choices.map((c) => c.name), ...(party.consigneeOptions || [])].filter(Boolean))),
             portOfLoading: isIntl ? portOfLoading.trim() : "", destinationPort: isIntl ? destinationPort.trim() : "",
             // The terms as they stand on this form — not re-read from the party.
-            paymentTerm: party.paymentTerm, shipmentTerm: party.shipmentTerm, conditions: conditionsToText(terms),
+            paymentTerm: paymentTerm.trim(), shipmentTerm: party.shipmentTerm, conditions: conditionsToText(terms),
             currency: party.currency, buyerOrderNo: orderNo, buyerOrderDate: orderDate, items: linesToSave(), additionalDetails: extra,
             totalBoxes, totalValue, taxableValue, taxRate, taxAmount,
             grandTotal: isIntl ? totalValue : grandTotal, linkedFinalInvoiceId: null,
@@ -2668,6 +2704,7 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
     otherAdj: editing.otherAdj, otherReason: editing.otherReason, freightInRate: editing.freightInRate,
     taxConsignee: editing.taxInvoice.consignee, commercialCurrency: editing.commercialInvoice.currency,
     commercialConsignee: editing.commercialInvoice.consignee, items: editing.items,
+    paymentTerm: editing.paymentTerm,
   } : (draft && draft.payload) || {};
   const [exchangeRate, setExchangeRate] = useState(saved.exchangeRate ?? (needsRate ? "" : "1"));
   const [containerNo, setContainerNo] = useState(saved.containerNo || "");
@@ -2682,6 +2719,11 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
   // otherwise. The shipping bill and the exporter's ref are not asked for:
   // an invoice does not carry them (decisions/052).
   const [preCarriage, setPreCarriage] = useState(saved.preCarriage || "Road");
+  /* The payment term on THIS invoice (decisions/064). It starts from the
+     proforma's — which started from the party's — because by the time the
+     container is stuffed the dates are known and the wording often moves
+     with them. Edited here, neither the proforma nor the party changes. */
+  const [paymentTerm, setPaymentTerm] = useState(saved.paymentTerm ?? (pi.paymentTerm || ""));
   const [portOfReceipt, setPortOfReceipt] = useState(saved.portOfReceipt || "");
   // The number and the date are typed by the desk (db/030). One number goes
   // on all three documents. Left empty, the old automatic series gives one.
@@ -2745,7 +2787,7 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
     piId: pi.id, docNo, docDate, items, freight, freightInRate, otherAdj, otherReason, gstPercent, exchangeRate,
     commercialCurrency, commercialConsignee, taxConsignee,
     containerNo, vehicleNo, customSeal, lineSeal, portOfLoading, incoterm,
-    preCarriage, portOfReceipt,
+    preCarriage, portOfReceipt, paymentTerm,
   });
 
   const submit = async () => {
@@ -2811,6 +2853,24 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
         <Field label="Port of receipt" hint="The customs port the container is taken at">
           <input className={input} value={portOfReceipt} onChange={(e) => setPortOfReceipt(e.target.value)} />
         </Field>
+      </div>
+
+      <div className={panel + " mb-5 p-4"}>
+        <div className="mb-1 flex items-center justify-between gap-3">
+          <p className="text-sm font-medium">Payment term</p>
+          {pi.paymentTerm && paymentTerm !== pi.paymentTerm && (
+            <button type="button" className="text-xs text-[var(--accent)]" onClick={() => setPaymentTerm(pi.paymentTerm)}>Use the proforma's term</button>
+          )}
+        </div>
+        <p className="mb-3 text-xs text-[var(--muted)]">
+          Printed on all three documents under Payment terms. It starts as the proforma's wording — reword it for this shipment and neither the proforma nor the party is changed.
+        </p>
+        <textarea rows={2} className={input + " mb-1"} aria-label="Payment term on this invoice"
+          placeholder="50% advance with Proforma Invoice confirmation; 50% balance against scanned BL copy."
+          value={paymentTerm} onChange={(e) => setPaymentTerm(e.target.value)} />
+        {pi.paymentTerm && paymentTerm !== pi.paymentTerm && (
+          <p className="text-xs text-[var(--faint)]">On the proforma: {pi.paymentTerm}</p>
+        )}
       </div>
 
       <p className="mb-3 text-sm font-medium">Stuffed quantity, batch &amp; dates</p>

@@ -113,7 +113,9 @@ export const shipmentLines = (s, pi) => filled([
   `Port of loading: ${s.portOfLoading || "—"}`,
   `Port of discharge: ${(pi && pi.destinationPort) || "—"}`,
   `Terms of delivery: ${s.incoterm || (pi && pi.shipmentTerm) || "—"}`,
-  pi && pi.paymentTerm ? `Payment terms: ${pi.paymentTerm}` : "",
+  // The invoice's own wording when it has one, else the proforma's (db/036).
+  (s && s.paymentTerm) || (pi && pi.paymentTerm)
+    ? `Payment terms: ${(s && s.paymentTerm) || pi.paymentTerm}` : "",
 ]);
 
 // Charges under the lines, in the currency the lines are priced in — or, for

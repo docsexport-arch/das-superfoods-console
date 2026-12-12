@@ -181,6 +181,10 @@ export const shipmentFromRow = (r) => ({
   // exporter's ref are not read: no document shows them (decisions/052), and
   // the columns stay in the database untouched.
   preCarriage: r.pre_carriage || "", portOfReceipt: r.port_of_receipt || "",
+  // The term the desk left on this invoice (db/036). Empty on an invoice
+  // raised before the column existed, and the documents then print the
+  // proforma's wording, exactly as they did then.
+  paymentTerm: r.payment_term || "",
   gstPercent: num(r.gst_percent), roundOff: num(r.round_off), freight: num(r.freight),
   // The freight went inside the rates instead of beside them (db/033). False
   // on every shipment invoiced before that.

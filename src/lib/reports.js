@@ -75,6 +75,7 @@ export const INVOICE_REPORT = [
   { label: "Container no.", value: (fi) => fi.containerNo },
   { label: "Port of loading", value: (fi) => fi.portOfLoading },
   { label: "Incoterm", value: (fi) => fi.incoterm, width: 12 },
+  { label: "Payment term", value: (fi) => fi.paymentTerm, width: 30 },
   { label: "Boxes", value: (fi) => num(fi.packingList && fi.packingList.totalBoxes), width: 10 },
   { label: "Units", value: (fi) => num(fi.packingList && fi.packingList.totalPacks), width: 10 },
   { label: "Net kg", value: (fi) => num(fi.packingList && fi.packingList.netWeight) },

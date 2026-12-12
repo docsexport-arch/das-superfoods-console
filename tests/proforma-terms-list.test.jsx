@@ -65,7 +65,7 @@ describe("the Terms & conditions list on the proforma form", () => {
   });
 
   it("what is saved is the list as it stands — not re-read from the party", () => {
-    expect(form).toContain("paymentTerm: party.paymentTerm, shipmentTerm: party.shipmentTerm, conditions: conditionsToText(terms),");
+    expect(form).toContain("paymentTerm: paymentTerm.trim(), shipmentTerm: party.shipmentTerm, conditions: conditionsToText(terms),");
     expect(form).not.toContain("conditions: party.conditions,");
     // nothing on this form writes to a party
     expect(form).not.toMatch(/save_party/);
