@@ -20,10 +20,27 @@ export const errText = "text-sm text-[var(--status-danger)]";
 export function Field({ label: labelText, children, className = "", hint }) {
   return (
     <label className={"block " + className}>
-      <span className={label}>{labelText}</span>
+      <span className={label + " flex items-center gap-1.5"}>
+        <span>{labelText}</span>
+        {hint && <PageNote text={hint} name="What this box is for" small />}
+      </span>
       {children}
-      {hint && <span className="mt-1.5 block text-xs text-[var(--muted)]">{hint}</span>}
     </label>
+  );
+}
+
+/* A panel's heading, with what the panel is for behind the same mark
+   (decisions/065). Anything passed as children sits at the right of the
+   row — the "Use the party's term" sort of link. */
+export function PanelHead({ title, note, children, className = "mb-3" }) {
+  return (
+    <div className={"flex items-center justify-between gap-3 " + className}>
+      <span className="flex items-center gap-2">
+        <p className="text-sm font-medium">{title}</p>
+        {note && <PageNote text={note} name="What this is for" small />}
+      </span>
+      {children}
+    </div>
   );
 }
 
@@ -42,7 +59,7 @@ export function Chip({ children, tone = "neutral" }) {
    (decisions/056). The page itself carries the title alone; the note opens on
    hover or on focus, and a click pins it open while it is read. It shuts on a
    second click, on Escape, or on a click anywhere else. */
-export function PageNote({ text }) {
+export function PageNote({ text, name = "What this page is for", small = false }) {
   const id = useId();
   const wrap = useRef(null);
   const [showing, setShowing] = useState(false);
@@ -65,14 +82,14 @@ export function PageNote({ text }) {
     <span ref={wrap} className="relative inline-flex"
       onMouseEnter={() => setShowing(true)} onMouseLeave={() => setShowing(false)}>
       <button type="button" aria-expanded={open} aria-controls={id}
-        onClick={() => setPinned((v) => !v)}
         onFocus={() => setShowing(true)} onBlur={() => setShowing(false)}
-        className={`flex h-6 w-6 items-center justify-center rounded-full border border-[var(--line)] text-xs font-medium leading-none text-[var(--muted)] hover:border-[var(--muted)] hover:text-[var(--text)] ${press}`}>
+        onClick={(e) => { e.preventDefault(); setPinned((v) => !v); }}
+        className={`flex items-center justify-center rounded-full border border-[var(--line)] font-medium leading-none text-[var(--muted)] hover:border-[var(--muted)] hover:text-[var(--text)] ${small ? "h-[18px] w-[18px] text-[11px]" : "h-6 w-6 text-xs"} ${press}`}>
         <span aria-hidden="true">!</span>
-        <span className="sr-only">What this page is for</span>
+        <span className="sr-only">{name}</span>
       </button>
       <span id={id} role="note"
-        className={`absolute left-0 top-full z-30 mt-2 w-80 rounded-lg border border-[var(--line)] bg-[var(--panel)] p-3 text-sm leading-relaxed text-[var(--muted)] shadow-lg ${open ? "" : "hidden"}`}>
+        className={`absolute left-0 top-full z-30 mt-2 ${small ? "w-72" : "w-80"} rounded-lg border border-[var(--line)] bg-[var(--panel)] p-3 text-sm leading-relaxed text-[var(--muted)] shadow-lg ${open ? "" : "hidden"}`}>
         {text}
       </span>
     </span>

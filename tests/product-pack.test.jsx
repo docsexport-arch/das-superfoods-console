@@ -40,7 +40,9 @@ const draw = (node, parties = []) => renderToString(
 // One card per product, so a value can be tied to the product it sits beside.
 const rowsOf = (html) => html.split('role="group" aria-label="Product ').slice(1);
 // The visible labels inside one card, in the order they are laid out.
-const labelsIn = (card) => [...card.matchAll(/<span class="[^"]*\bmb-2\b[^"]*">([^<]*)<\/span>/g)].map((m) => m[1]);
+// A Field's label text sits in a span of its own inside the label's row,
+// beside the round "!" when the box has one (decisions/065).
+const labelsIn = (card) => [...card.matchAll(/<span class="[^"]*\bmb-2\b[^"]*">(?:<span>)?([^<]*)<\/span>/g)].map((m) => m[1]);
 const packOf = (row) => ({
   name: (/aria-label="Product name"[^>]*value="([^"]*)"/.exec(row) || [])[1],
   weight: (/aria-label="Weight of one piece"[^>]*value="([^"]*)"/.exec(row) || [])[1],

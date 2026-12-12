@@ -36,7 +36,7 @@ import {
 } from "./lib/payloads.js";
 import {
   card, panel, input, btn, btnGhost, th, td, tdNum, label, errText,
-  Field, Chip, PageHead, ErrorPanel, ExcelButton, Dialog, ToolMenu, ListTools,
+  Field, Chip, PageHead, PageNote, PanelHead, ErrorPanel, ExcelButton, Dialog, ToolMenu, ListTools,
 } from "./ui.jsx";
 
 const THEME_KEY = "das-superfoods-erp/theme";
@@ -861,11 +861,12 @@ function PartyForm({ tab, initial, draft, onSave, onSaveDraft, onCancel, closabl
     <div className={card + " mb-6 p-6"}>
       <div className="mb-5 flex items-start justify-between">
         <div>
-          <p className="font-display text-lg">{isEdit ? "Edit" : draft ? "Draft" : "New"} {tab === "international" ? "international" : "private-label"} party</p>
+          <span className="flex items-center gap-2">
+            <p className="font-display text-lg">{isEdit ? "Edit" : draft ? "Draft" : "New"} {tab === "international" ? "international" : "private-label"} party</p>
+            <PageNote name="What this form does"
+              text="Editing later only affects future documents — anything already issued keeps the values it was created with. Changes land in the audit log." />
+          </span>
           {draft && <p className="mt-1 text-xs text-[var(--muted)]">Continuing the draft saved by {draft.savedBy || "—"} · {fmtWhen(draft.updatedAt)}</p>}
-          <p className="mt-1 text-xs text-[var(--muted)]">
-            Editing later only affects future documents — anything already issued keeps the values it was created with. Changes land in the audit log.
-          </p>
         </div>
         {closable && <button onClick={onCancel} aria-label="Close"><X className="h-4 w-4 text-[var(--muted)]" /></button>}
       </div>
@@ -886,10 +887,7 @@ function PartyForm({ tab, initial, draft, onSave, onSaveDraft, onCancel, closabl
         <Field label="Payment term" className="md:col-span-2"><input className={input} value={f.paymentTerm} onChange={(e) => set("paymentTerm", e.target.value)} /></Field>
       </div>
       <div className="mb-5">
-        <p className="mb-1 text-sm font-medium">Conditions</p>
-        <p className="mb-3 text-xs text-[var(--muted)]">
-          Printed on every proforma raised for this party, each on its own line.
-        </p>
+        <PanelHead title="Conditions" note="Printed on every proforma raised for this party, each on its own line." />
         {conditions.map((c, i) => (
           <div key={i} className="mb-2 grid items-end gap-3 md:grid-cols-[1fr_auto]">
             <Field label={`Condition ${i + 1}`}>
@@ -907,10 +905,8 @@ function PartyForm({ tab, initial, draft, onSave, onSaveDraft, onCancel, closabl
         </button>
       </div>
       <div className="mb-5">
-        <p className="mb-1 text-sm font-medium">{names.others}</p>
-        <p className="mb-3 text-xs text-[var(--muted)]">
-          Every name on this party — the buyer, {names.inHint} and any added here — can be picked as the buyer or as the consignee when a quotation or proforma is raised.
-        </p>
+        <PanelHead title={names.others}
+          note={`Every name on this party — the buyer, ${names.inHint} and any added here — can be picked as the buyer or as the consignee when a quotation or proforma is raised.`} />
         {altBuyers.map((b, i) => (
           <div key={i} className="mb-2 grid items-end gap-3 md:grid-cols-[1fr_2fr_auto]">
             <Field label={`Other name ${i + 1}`}><input className={input} value={b.name} onChange={(e) => setAlt(i, "name", e.target.value)} /></Field>
@@ -1461,10 +1457,8 @@ function QuotationForm({ initial, onCancel, onSubmit, cancelLabel = "Cancel" }) 
       </div>
 
       <div className="mb-5">
-        <p className="mb-1 text-sm font-medium">Terms</p>
-        <p className="mb-3 text-xs text-[var(--muted)]">
-          Type any terms this quotation needs, one in each box. They print on the quotation, numbered, under "Terms &amp; conditions". Leave empty for none.
-        </p>
+        <PanelHead title="Terms"
+          note={'Type any terms this quotation needs, one in each box. They print on the quotation, numbered, under "Terms & conditions". Leave empty for none.'} />
         {terms.map((t, i) => (
           <div key={i} className="mb-2 grid items-end gap-3 md:grid-cols-[1fr_auto]">
             <Field label={`Term ${i + 1}`}>
@@ -1810,8 +1804,7 @@ function DraftList({ drafts, onResume, onDiscard, title = "Saved drafts",
   if (!drafts.length) return null;
   return (
     <div className={card + " mb-6 p-5"}>
-      <p className="mb-1 text-sm font-medium">{title}</p>
-      <p className="mb-4 text-xs text-[var(--muted)]">{note}</p>
+      <PanelHead title={title} note={note} className="mb-4" />
       <div className="space-y-2">
         {drafts.map((d) => (
           <div key={d.id} className={panel + " flex items-center justify-between gap-4 px-4 py-3"}>
@@ -2081,8 +2074,7 @@ function ProformaForm({ type, draft, editing, onSave, onSaveDraft, onCancel }) {
 
       {isManual && (
         <div className={panel + " mb-5 p-4"}>
-          <p className="mb-1 text-sm font-medium">Buyer and terms, typed by hand</p>
-          <p className="mb-3 text-xs text-[var(--muted)]">Used on this proforma only. Nothing is added to Party creation.</p>
+          <PanelHead title="Buyer and terms, typed by hand" note="Used on this proforma only. Nothing is added to Party creation." />
           <div className="mb-4 grid gap-4 md:grid-cols-3">
             <Field label="Buyer name"><input className={input} value={manual.buyerName} onChange={(e) => setM("buyerName", e.target.value)} /></Field>
             <Field label="Buyer address" className="md:col-span-2"><input className={input} value={manual.buyerAddress} onChange={(e) => setM("buyerAddress", e.target.value)} /></Field>
@@ -2179,17 +2171,14 @@ function ProformaForm({ type, draft, editing, onSave, onSaveDraft, onCancel }) {
       </div>
 
       <div className={panel + " mb-5 p-4"}>
-        <div className="mb-1 flex items-center justify-between gap-3">
-          <p className="text-sm font-medium">Payment term</p>
+        <PanelHead title="Payment term"
+          note={isManual
+            ? "Printed on the proforma under Payment terms, and the invoice raised against it starts from this wording."
+            : "It starts as the party's standing term. Reword it for this order — the same promise with this proforma's figures and dates — and the party is not changed."}>
           {!isManual && party && paymentTerm !== partyPay(party) && partyPay(party) !== "" && (
             <button type="button" className="text-xs text-[var(--accent)]" onClick={() => setPaymentTerm(partyPay(party))}>Use the party's term</button>
           )}
-        </div>
-        <p className="mb-3 text-xs text-[var(--muted)]">
-          {isManual
-            ? "Printed on the proforma under Payment terms, and the invoice raised against it starts from this wording."
-            : "It starts as the party's standing term. Reword it for this order — the same promise with this proforma's figures and dates — and the party is not changed."}
-        </p>
+        </PanelHead>
         {!isManual && party && partyPay(party) === "" && (
           <p className="mb-3 text-xs text-[var(--status-warn)]">
             This party has no payment term saved. Type one here for this proforma, or add it to the party (Party creation → View or Edit party → Edit) so every proforma for it starts with it.
@@ -2204,16 +2193,12 @@ function ProformaForm({ type, draft, editing, onSave, onSaveDraft, onCancel }) {
       </div>
 
       <div className={panel + " mb-5 p-4"}>
-        <div className="mb-1 flex items-center justify-between gap-3">
-          <p className="text-sm font-medium">Terms &amp; conditions</p>
+        <PanelHead title="Terms & conditions"
+          note={`Printed below the amount in words, numbered. ${isManual ? "" : "They start as the party's conditions; "}changes here are for this proforma only${isManual ? "." : " — the party is not changed."}`}>
           {!isManual && party && conditionsToText(terms) !== conditionsToText(conditionsFromText(party.conditions)) && conditionsFromText(party.conditions).length > 0 && (
             <button type="button" className="text-xs text-[var(--accent)]" onClick={() => setTerms(partyTerms(party))}>Use the party's conditions</button>
           )}
-        </div>
-        <p className="mb-3 text-xs text-[var(--muted)]">
-          Printed below the amount in words, numbered. {isManual ? "" : "They start as the party's conditions; "}
-          changes here are for this proforma only{isManual ? "." : " — the party is not changed."}
-        </p>
+        </PanelHead>
         {!isManual && party && conditionsFromText(party.conditions).length === 0 && (
           <p className="mb-3 text-xs text-[var(--status-warn)]">
             This party has no conditions saved. Type them here for this proforma, or add them to the party (Party creation → View or Edit party → Edit) so every proforma for it starts with them.
@@ -2806,19 +2791,20 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
     <div className={card + " mb-6 p-6"}>
       <div className="mb-5 flex items-start justify-between">
         <div>
-          <p className="font-display text-lg">{editing ? `Edit shipment ${editing.docNo}` : `${draft ? "Draft shipment" : "Shipment"} against ${pi.docNo}`}</p>
+          <span className="flex items-center gap-2">
+            <p className="font-display text-lg">{editing ? `Edit shipment ${editing.docNo}` : `${draft ? "Draft shipment" : "Shipment"} against ${pi.docNo}`}</p>
+            <PageNote name="What this form does" text="One pass produces the tax invoice, the commercial invoice and the packing list." />
+          </span>
           {editing && <p className="mt-1 text-xs text-[var(--muted)]">Invoiced {fmtDate(editing.date)} against {pi.docNo}. The number and date can be corrected here; every total is worked out again, and the change is recorded in the audit log.</p>}
           {draft && <p className="mt-1 text-xs text-[var(--muted)]">Continuing the draft saved by {draft.savedBy || "—"} · {fmtWhen(draft.updatedAt)}</p>}
           <p className="mt-1 text-xs text-[var(--muted)]">
-            {pi.buyerName} · order {pi.buyerOrderNo || "—"} of {fmtDate(pi.buyerOrderDate)} · one pass produces the tax invoice, commercial invoice and packing list.
+            {pi.buyerName} · order {pi.buyerOrderNo || "—"} of {fmtDate(pi.buyerOrderDate)}
           </p>
         </div>
         <button onClick={onCancel} aria-label="Close"><X className="h-4 w-4 text-[var(--muted)]" /></button>
       </div>
 
-      <p className="mb-3 text-sm font-medium">Invoice number &amp; date
-        <span className="font-normal text-[var(--muted)]"> — one number goes on the commercial invoice, the export invoice and the packing list</span>
-      </p>
+      <PanelHead title="Invoice number & date" note="One number goes on the commercial invoice, the export invoice and the packing list." />
       <div className="mb-6 grid gap-4 md:grid-cols-4">
         <Field label="Invoice no." hint="Your own series, up to 16 characters. Left empty, the console gives one.">
           <input className={input} value={docNo} onChange={(e) => setDocNo(e.target.value)} placeholder="SF2627EXP70040" />
@@ -2845,9 +2831,7 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
         <Field label="Destination"><input className={input} value={pi.destinationPort || ""} disabled /></Field>
       </div>
 
-      <p className="mb-3 text-sm font-medium">How the goods reach the port
-        <span className="font-normal text-[var(--muted)]"> — printed on all three documents</span>
-      </p>
+      <PanelHead title="How the goods reach the port" note="Printed on all three documents." />
       <div className="mb-6 grid gap-4 md:grid-cols-4">
         <Field label="Pre-carriage by"><input className={input} value={preCarriage} onChange={(e) => setPreCarriage(e.target.value)} /></Field>
         <Field label="Port of receipt" hint="The customs port the container is taken at">
@@ -2856,15 +2840,12 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
       </div>
 
       <div className={panel + " mb-5 p-4"}>
-        <div className="mb-1 flex items-center justify-between gap-3">
-          <p className="text-sm font-medium">Payment term</p>
+        <PanelHead title="Payment term"
+          note="Printed on all three documents under Payment terms. It starts as the proforma's wording — reword it for this shipment and neither the proforma nor the party is changed.">
           {pi.paymentTerm && paymentTerm !== pi.paymentTerm && (
             <button type="button" className="text-xs text-[var(--accent)]" onClick={() => setPaymentTerm(pi.paymentTerm)}>Use the proforma's term</button>
           )}
-        </div>
-        <p className="mb-3 text-xs text-[var(--muted)]">
-          Printed on all three documents under Payment terms. It starts as the proforma's wording — reword it for this shipment and neither the proforma nor the party is changed.
-        </p>
+        </PanelHead>
         <textarea rows={2} className={input + " mb-1"} aria-label="Payment term on this invoice"
           placeholder="50% advance with Proforma Invoice confirmation; 50% balance against scanned BL copy."
           value={paymentTerm} onChange={(e) => setPaymentTerm(e.target.value)} />
@@ -2907,7 +2888,8 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
         </p>
       )}
 
-      <p className="mb-3 mt-6 text-sm font-medium">Adjustments <span className="font-normal text-[var(--muted)]">— in {pi.currency}, except IGST, which applies to the INR export invoice</span></p>
+      <PanelHead title="Adjustments" className="mb-3 mt-6"
+        note={`In ${pi.currency}, except IGST, which applies to the INR export invoice.`} />
       <div className="mb-6 grid gap-4 md:grid-cols-4">
         <Field label="IGST % (export invoice)" hint="5% unless this shipment is taxed differently">
           <input type="number" className={input} value={gstPercent} onChange={(e) => setGstPercent(e.target.value)} />
@@ -2921,9 +2903,7 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
         )}
       </div>
 
-      <p className="mb-3 mt-6 text-sm font-medium">Freight
-        <span className="font-normal text-[var(--muted)]"> — for a proforma sold FOB and shipped CIF or CFR</span>
-      </p>
+      <PanelHead title="Freight" className="mb-3 mt-6" note="For a proforma sold FOB and shipped CIF or CFR." />
       <label className="mb-3 flex items-start gap-2 text-sm text-[var(--text)]">
         <input type="checkbox" className="mt-0.5 h-4 w-4 accent-[var(--accent)]"
           checked={freightInRate} onChange={(e) => toggleFreightInRate(e.target.checked)} />
@@ -3939,10 +3919,8 @@ function CompanyPage() {
           <Field label="IEC code"><input className={input} value={draft.iecCode} onChange={(e) => set("iecCode", e.target.value)} /></Field>
         </div>
 
-        <p className="mb-1 mt-7 text-sm font-medium">Bank details for transfer</p>
-        <p className="mb-4 text-xs text-[var(--muted)]">
-          Printed on every proforma exactly as typed here, so the buyer knows where to send the payment. Check each one against the bank's own letter.
-        </p>
+        <PanelHead title="Bank details for transfer" className="mb-4 mt-7"
+          note="Printed on every proforma exactly as typed here, so the buyer knows where to send the payment. Check each one against the bank's own letter." />
         <div className="grid gap-4 md:grid-cols-2">
           <Field label="Account name" hint="The name the account is held in, as the bank has it" className="md:col-span-2">
             <input className={input} value={draft.accountName || ""} onChange={(e) => set("accountName", e.target.value)} />
@@ -4092,7 +4070,7 @@ function UsersPage() {
     <div>
       <PageHead
         title="Users & access"
-        blurb="Each menu section is a separate grant. An account opens only the sections ticked for it; an admin holds all eight. Every change is written to the audit log."
+        blurb="Each menu section is a separate grant. An account opens only the sections ticked for it; an admin holds all eight. Every change is written to the audit log. Click a section on someone's row to grant or revoke it — it takes effect at once, without them signing out."
       />
 
       {!isAdmin && (
@@ -4145,10 +4123,7 @@ function UsersPage() {
 
       <div aria-live="polite">{pageError && <p className={errText + " mb-4"}>{pageError}</p>}</div>
 
-      <div className="mb-3 flex items-center justify-between">
-        <p className="text-xs text-[var(--muted)]">
-          {isAdmin ? "Click a section on someone's row to grant or revoke it. It takes effect at once — their toolbar changes without signing out." : ""}
-        </p>
+      <div className="mb-3 flex items-center justify-end">
         <ExcelButton name="users" columns={userColumns} rows={store.users} />
       </div>
       <div className={card + " overflow-x-auto"}>

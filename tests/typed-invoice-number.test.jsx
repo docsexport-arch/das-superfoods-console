@@ -58,7 +58,8 @@ describe("the number and date are typed (db/030)", () => {
     const html = draw(<ShipmentForm pi={pi} onSave={async () => {}} onCancel={() => {}} error="" />);
     expect(html).toContain("Invoice no.");
     expect(html).toContain("Invoice date");
-    expect(html).toContain("one number goes on the commercial invoice, the export invoice and the packing list");
+    // behind the round "!" beside the heading now (decisions/065)
+    expect(html).toContain("One number goes on the commercial invoice, the export invoice and the packing list.");
     // and it stands before the marks and numbers
     expect(html.indexOf("Invoice no.")).toBeLessThan(html.indexOf("Container no."));
   });

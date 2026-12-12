@@ -50,7 +50,9 @@ const draw = (node, parties = [party]) => renderToString(
     {node}
   </AppCtx.Provider>).replace(/<!-- -->/g, "");
 const noop = { onSave: () => {}, onSaveDraft: () => {}, onCancel: () => {} };
-const labels = (html) => [...html.matchAll(/<label[^>]*><span[^>]*>([^<]*)<\/span>/g)].map((m) => m[1]);
+// The label's text sits in a span of its own inside the label's row, which
+// may also hold the round "!" (decisions/065).
+const labels = (html) => [...html.matchAll(/<label[^>]*><span[^>]*><span[^>]*>([^<]*)<\/span>/g)].map((m) => m[1]);
 const box = (html, label) => {
   const at = html.indexOf(`>${label}</span>`);
   return at < 0 ? "" : html.slice(at, html.indexOf("</label>", at));
