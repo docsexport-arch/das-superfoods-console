@@ -180,9 +180,9 @@ describe("the proforma on screen and on paper", () => {
       "U.S. DOLLARS Fifty-Six Thousand Eight Hundred Sixty-Four Only.",
       '<span class="muted">Bank:</span> HDFC Bank', '<span class="muted">Account number:</span> 50200012345678', '<span class="muted">Swift code:</span> HDFCINBB', "Authorised signatory",
     ]) expect(html, s).toContain(s);
-    // No IFSC on any document, even though this company fixture still carries one.
-    expect(html).not.toMatch(/IFSC/i);
-    expect(html).not.toContain("HDFC0000123");
+    // The IFSC joined the bank block on 2026-12-12 (decisions/068).
+    expect(html).toContain("IFSC code");
+    expect(html).toContain("HDFC0000123");
     expect(html).not.toContain("Tax @");
   });
 

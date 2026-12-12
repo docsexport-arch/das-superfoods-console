@@ -259,9 +259,24 @@ describe("the Excel workbook — one sheet per document", () => {
     expect(JSON.stringify(pack)).not.toMatch(/17\.77|4,264\.80|Rate \(|Amount \(/);
   });
 
-  it("no sheet mentions IFSC", () => {
+  it("every sheet's bank block ends with the IFSC, when the profile holds one", () => {
     const withIfsc = shipmentCompany({ ...s.company, ifsc: "SAMP0000001" }, {});
-    expect(JSON.stringify(shipmentSheets(s, pi, withIfsc).map((x) => x.rows))).not.toMatch(/IFSC|SAMP0000001/i);
+    const sheets = shipmentSheets(s, pi, withIfsc);
+    for (const sheet of sheets) {
+      const at = sheet.rows.findIndex((r) => r[0] === "Swift Code:");
+      expect(at, sheet.name).toBeGreaterThan(-1);
+      expect(sheet.rows[at + 1], sheet.name).toEqual(["IFSC Code:", "SAMP0000001"]);
+    }
+    // and a shipment whose profile has none says nothing about it
+    const without = shipmentCompany({ ...s.company, ifsc: "" }, {});
+    expect(JSON.stringify(shipmentSheets(s, pi, without).map((x) => x.rows))).not.toMatch(/IFSC/i);
+  });
+
+  it("a shipment invoiced before db/039 takes the code from the profile today", () => {
+    const { ifsc, ...older } = { ...s.company, ifsc: "SAMP0000001" };
+    expect(shipmentCompany(older, { ifsc: "HDFC0000123" }).ifsc).toBe("HDFC0000123");
+    // but a stored value, even a blank one, still wins
+    expect(shipmentCompany({ ...older, ifsc: "" }, { ifsc: "HDFC0000123" }).ifsc).toBe("");
   });
 });
 
@@ -290,6 +305,7 @@ describe("the printed set — three pages", () => {
     for (const x of ["B-2291", "MFG 01/10/2026", "Best before 30/09/2027", "960", "326.400", "364.800",
       "TOTAL CARTONS: 240", "Please seal &amp; sign and return to us by Email/Fax."]) expect(pages[2], x).toContain(x);
     expect(pages[2]).not.toMatch(/17\.77|4,264\.80/);
+    // this fixture's profile carries no IFSC, so no document shows a line for it
     expect(html).not.toMatch(/IFSC/i);
     expect(html).not.toMatch(/round off/i);
   });
@@ -405,8 +421,9 @@ describe("what the database does with an edit", () => {
     // inside the rates.
     expect(defined).toEqual(["016_edit_shipment.sql", "030_typed_invoice_number_and_no_round_off.sql",
       "031_export_document_fields.sql", "032_company_profile_details.sql", "033_freight_into_rate.sql",
-      // db/036 gave it the invoice's own payment term (decisions/064).
-      "036_shipment_payment_term.sql"]);
+      // db/036 gave it the invoice's own payment term (decisions/064); db/039
+      // froze the IFSC onto the company block it stores (decisions/068).
+      "036_shipment_payment_term.sql", "039_shipment_snapshot_ifsc.sql"]);
   });
 
   it("stores what the export documents carry of their own, on both branches", () => {

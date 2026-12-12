@@ -77,7 +77,7 @@ export function proformaSheetRows(pi, company = {}) {
   if (pi.additionalDetails) rows.push(["Additional details", pi.additionalDetails]);
   rows.push(
     [],
-    // The five lines a buyer needs to send a transfer, in the order the desk
+    // The lines a buyer needs to send a transfer, in the order the desk
     // gives them. The account number stays text so Excel keeps every digit.
     ["Bank details for transfer"],
     ["Account name", company.accountName || ""],
@@ -85,6 +85,8 @@ export function proformaSheetRows(pi, company = {}) {
     ["Branch", company.bankBranch || ""],
     ["Account number", String(company.accountNo || "")],
     ["Swift code", company.swift || ""],
+    // The IFSC last, and only when there is one (decisions/068).
+    ...(company.ifsc ? [["IFSC code", company.ifsc]] : []),
   );
   return rows;
 }
@@ -213,6 +215,7 @@ export function proformaModel(pi, company = {}) {
       rows: [
         ["Account name:", company.accountName || "—"], ["Bank:", company.bankName || "—"], ["Branch:", company.bankBranch || "—"],
         ["Account number:", company.accountNo || "—"], ["Swift code:", company.swift || "—"],
+        ...(company.ifsc ? [["IFSC code:", company.ifsc]] : []),
       ],
     },
     signFor: companyName,

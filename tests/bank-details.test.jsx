@@ -100,12 +100,14 @@ describe("the proforma tells the buyer where to send the money", () => {
     }
   });
 
-  it("the Excel sheet carries the same heading and the same five lines, in the same order", () => {
+  it("the Excel sheet carries the same heading and the same lines, in the same order", () => {
     const rows = proformaSheetRows(pi, company);
     const at = rows.findIndex((r) => r[0] === "Bank details for transfer");
     expect(at).toBeGreaterThan(0);
     expect(rows.slice(at + 1, at + 6)).toEqual(FIVE);
-    expect(rows).toHaveLength(at + 6);
+    // and the IFSC last (decisions/068)
+    expect(rows[at + 6]).toEqual(["IFSC code", "SAMP0000001"]);
+    expect(rows).toHaveLength(at + 7);
   });
 
   it("the account number survives Excel as text, leading zeros and all", () => {
@@ -126,9 +128,18 @@ describe("the proforma tells the buyer where to send the money", () => {
     expect(proformaSheetRows(pi, partial).find((r) => r[0] === "Account name")).toEqual(["Account name", ""]);
   });
 
-  it("IFSC stays off the proforma even though the row still carries one", () => {
-    expect(draw(<ProformaDocument pi={pi} company={company} />)).not.toMatch(/IFSC|SAMP0000001/i);
-    expect(JSON.stringify(proformaSheetRows(pi, company))).not.toMatch(/IFSC|SAMP0000001/i);
+  it("the IFSC is the last line of the block, under the Swift code", () => {
+    const html = draw(<ProformaDocument pi={pi} company={company} />);
+    expect(html).toContain('<span class="muted">IFSC code:</span> SAMP0000001');
+    expect(html.indexOf("IFSC code")).toBeGreaterThan(html.indexOf("Swift code"));
+  });
+
+  it("a profile with no IFSC prints no line for it, rather than a dash", () => {
+    const none = { ...company, ifsc: "" };
+    const html = draw(<ProformaDocument pi={pi} company={none} />);
+    expect(html).not.toMatch(/IFSC/i);
+    expect(html).toContain("Swift code");
+    expect(JSON.stringify(proformaSheetRows(pi, none))).not.toMatch(/IFSC/i);
   });
 });
 

@@ -30,7 +30,9 @@ export function shipmentCompany(snapshot, current) {
   const stored = snapshot || {};
   const now = current || {};
   const fill = (key) => (Object.prototype.hasOwnProperty.call(stored, key) ? stored[key] : now[key]) || "";
-  return { ...stored, accountName: fill("accountName"), bankBranch: fill("bankBranch") };
+  // db/039 freezes the IFSC too; a shipment invoiced before it has no such
+  // key, so the profile fills that one gap the same way.
+  return { ...stored, accountName: fill("accountName"), bankBranch: fill("bankBranch"), ifsc: fill("ifsc") };
 }
 
 export function shipmentModel(s, pi) {
@@ -156,6 +158,8 @@ export function commercialInvoiceTotals(m) {
 export const bankRows = (company) => [
   ["Account Name", company.accountName || ""], ["Bank", company.bankName || ""], ["Branch", company.bankBranch || ""],
   ["Account Number", String(company.accountNo || "")], ["Swift Code", company.swift || ""],
+  // Last, and only when the profile holds one (decisions/068).
+  ...(company.ifsc ? [["IFSC Code", company.ifsc]] : []),
 ];
 
 /* ------------------------------------------------ the three documents, once */

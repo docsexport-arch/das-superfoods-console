@@ -43,3 +43,33 @@ The column was empty when this was applied: the profile has been saved
 several times since October, and `save_company` was not writing the key, so
 nothing was preserved to come back. The box opens blank and the owner types
 the code from the bank's letter.
+
+---
+
+## Amended the same day: it goes on the documents too
+
+The owner, on seeing the box: *"this will go with all bank details in all
+documents."* So the other half of db/014 is reversed as well.
+
+The IFSC is now the **last line of the bank block**, under the Swift code,
+everywhere that block appears:
+
+- the proforma — printed page and Excel sheet;
+- the commercial invoice, the export invoice and the packing list — printed,
+  Word and Excel.
+
+**Only when there is one.** A profile with no IFSC prints no line for it, not
+even a dash, so nothing on any document changes until the code is typed. That
+is unlike the other five lines, which print "—" when empty: a missing account
+number is a mistake to notice, a missing IFSC on a document bound for London
+is not.
+
+A shipment prints the company as it stood when its documents were generated.
+That frozen block now carries the IFSC (db/039). The six shipments invoiced
+before today have no such key, so the console fills that one gap from the
+profile — the same rule the account name and the branch have followed since
+db/015. A stored value, even a blank one, still wins.
+
+The test that keeps the IFSC out of the client is now a test that keeps it in
+its place: the company page, and the two shared bank blocks. Nothing else
+under `src/` may mention it.

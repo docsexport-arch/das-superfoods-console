@@ -165,7 +165,7 @@ describe("editing a proforma — what is sent, and what the database does with i
   });
 });
 
-describe("IFSC is gone from every document", () => {
+describe("IFSC: off the documents in October, back on them in December", () => {
   // The box itself came back to the company profile on 2026-12-12
   // (db/038, decisions/068) — these two now say so, and the rest of this
   // block holds the half that did not change: no document shows it.
@@ -185,18 +185,25 @@ describe("IFSC is gone from every document", () => {
     expect(companyFromRow({ id: 1, name: "Das" }).ifsc).toBe("");
   });
 
-  it("from every document — printed and Excel", () => {
-    expect(draw(<ProformaDocument pi={open} company={company} />)).not.toMatch(/IFSC|HDFC0000123/i);
+  it("on the bank block of the printed page and the Excel sheet (decisions/068)", () => {
+    expect(draw(<ProformaDocument pi={open} company={company} />)).toMatch(/IFSC code:<\/span> HDFC0000123/);
     const sheet = JSON.stringify(proformaSheetRows(open, company));
-    expect(sheet).not.toMatch(/IFSC|HDFC0000123/i);
+    expect(sheet).toContain("HDFC0000123");
     expect(sheet).toContain("HDFCINBB");
+  });
+
+  it("but db/014 still holds for a profile with none: no line, no dash", () => {
+    const none = { ...company, ifsc: "" };
+    expect(draw(<ProformaDocument pi={open} company={none} />)).not.toMatch(/IFSC/i);
+    expect(JSON.stringify(proformaSheetRows(open, none))).not.toMatch(/IFSC/i);
   });
 
   it("from the document code: only the company profile may mention it", () => {
     const files = (dir) => readdirSync(join(ROOT, dir), { withFileTypes: true })
       .flatMap((e) => (e.isDirectory() ? files(join(dir, e.name)) : [join(dir, e.name)]));
     for (const f of files("src")) {
-      if (f.endsWith("app.jsx") || f.endsWith(join("lib", "db.js")) || f.endsWith(join("lib", "payloads.js"))) continue;
+      if (f.endsWith("app.jsx") || f.endsWith(join("lib", "db.js")) || f.endsWith(join("lib", "payloads.js"))
+        || f.endsWith(join("lib", "documents.js")) || f.endsWith(join("lib", "shipment-docs.js"))) continue;
       expect(readFileSync(join(ROOT, f), "utf8"), f).not.toMatch(/ifsc/i);
     }
     // and in app.jsx every mention sits inside the company page — the one
@@ -209,6 +216,11 @@ describe("IFSC is gone from every document", () => {
       expect(m.index, "a mention outside the company page").toBeGreaterThan(opens);
       expect(m.index).toBeLessThan(shuts);
     }
+    // the documents read it only through the shared bank blocks
+    // each document file mentions it only in its bank block: the comment
+    // above it, the test for a value, the label, and the value itself
+    expect(readFileSync(join(ROOT, "src", "lib", "documents.js"), "utf8").match(/ifsc/gi)).toHaveLength(7);
+    expect(readFileSync(join(ROOT, "src", "lib", "shipment-docs.js"), "utf8").match(/ifsc/gi)).toHaveLength(6);
   });
 
   it("db/014 wiped nothing, and db/038 only brought the writing back", () => {
