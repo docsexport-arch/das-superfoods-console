@@ -96,3 +96,24 @@ describe("the page mark it grew from (decisions/056)", () => {
     expect(draw(<PageNote text="What this page does" />)).toContain("What this page is for");
   });
 });
+
+// The documents are set in Roboto (decisions/066): the printed PDF and the
+// Word file alike, with a sans-serif behind it so neither can fall back to a
+// serif and print unlike the other.
+describe("what the documents are set in", () => {
+  const css = read("src", "tokens.css").replace(/\r\n/g, "\n");
+  const page = read("index.html");
+
+  it("the printed page is Roboto, then Arial, never a serif", () => {
+    expect(css).toContain('font: 12px/1.5 "Roboto", Arial, Helvetica, sans-serif;');
+    expect(css).not.toContain('font: 12px/1.5 Georgia');
+  });
+
+  it("the Word file asks for the same face", () => {
+    expect(read("src", "lib", "word.js")).toContain('font: "Roboto"');
+  });
+
+  it("Roboto is in the page, so a browser can print with it", () => {
+    expect(page).toContain("family=Roboto");
+  });
+});

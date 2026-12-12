@@ -122,7 +122,7 @@ html, body {
 #print-portal .doc {
   color: var(--print-ink);
   background: var(--print-paper);
-  font: 12px/1.5 Georgia, "Times New Roman", serif;
+  font: 12px/1.5 "Roboto", Arial, Helvetica, sans-serif;
   /* Without this a browser drops every background when it prints, and a
      heading row designed with a fill comes out blank (decisions/040). */
   -webkit-print-color-adjust: exact;

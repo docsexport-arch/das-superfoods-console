@@ -143,7 +143,7 @@ describe("the Word file itself", () => {
     const { xml, zip } = await opened(exportQ);
     expect(xml).toMatch(/<w:pgSz [^>]*w:w="11906"[^>]*w:h="16838"/);
     expect(xml).toMatch(/<w:pgMar [^>]*w:top="794"[^>]*w:right="794"[^>]*w:bottom="794"[^>]*w:left="794"/);
-    expect(await zip.file("word/styles.xml").async("string")).toContain("Georgia");
+    expect(await zip.file("word/styles.xml").async("string")).toContain("Roboto");
   });
 
   it("is laid out as the PDF is: letterhead, buyer and terms, then one price table with a line per product", async () => {

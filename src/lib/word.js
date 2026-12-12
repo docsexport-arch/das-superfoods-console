@@ -15,7 +15,7 @@ const FILL = "F1F1F1";
 const ACCENT_FILL = "FBEDE7";
 const ACCENT_RULE = "E8C3B2";
 
-// Sizes are in half-points; the PDF is set in 12px (9pt) Georgia.
+// Sizes are in half-points; the PDF is set in 12px (9pt) Roboto.
 const BODY = 18;
 const SMALL = 17;
 const NAME = 27;
@@ -157,7 +157,7 @@ function kit(docx) {
   // so a page of them still fits on one sheet (decisions/049).
   const documentPages = (m, pages, o = {}) => new Document({
     creator: wordText(m.companyName), title: wordText(`${m.title} ${m.docNo}`),
-    styles: { default: { document: { run: { font: "Georgia", size: BODY, color: INK }, paragraph: { spacing: { line: o.line || 312 } } } } },
+    styles: { default: { document: { run: { font: "Roboto", size: BODY, color: INK }, paragraph: { spacing: { line: o.line || 312 } } } } },
     sections: pages.map((children) => ({
       properties: { page: {
         size: { width: PAGE.width, height: PAGE.height },

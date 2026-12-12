@@ -174,7 +174,7 @@ describe("the Word file itself", () => {
     for (const part of ["[Content_Types].xml", "_rels/.rels", "word/document.xml", "word/styles.xml"]) expect(zip.file(part), part).not.toBeNull();
     expect(xml).toMatch(/<w:pgSz [^>]*w:w="11906"[^>]*w:h="16838"/);
     expect(xml).toMatch(/<w:pgMar [^>]*w:top="794"[^>]*w:right="794"[^>]*w:bottom="794"[^>]*w:left="794"/);
-    expect(await zip.file("word/styles.xml").async("string")).toContain("Georgia");
+    expect(await zip.file("word/styles.xml").async("string")).toContain("Roboto");
   });
 
   it("one price table with a line per product and the totals; tables never touch", async () => {
