@@ -11,6 +11,10 @@
 // line are read from the line itself, where public.save_shipment stored them
 // (db/031), so the printed lines always add up to the figure under them.
 import { fmtDate, fmtNum, toNumber, unitsFromBoxes, amountInWords, packLabel } from "./format.js";
+// The shape this buyer's documents take (db/040). Every page below asks it
+// what to leave out and what to add; a shipment with no format of its own
+// gets the plain one, which hides nothing and adds nothing.
+import { docFormat, hides, extrasAt, extraPair, extraText } from "./doc-format.js";
 
 const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
 const round3 = (n) => Math.round((n + Number.EPSILON) * 1000) / 1000;
@@ -95,6 +99,9 @@ export function shipmentHeader(s, docNo, o = {}) {
   const rows = [[`${what} No`, docNo], [`${what} Date`, fmtDate(s.date)],
     ["P.I. No", s.piNo || ""], ["P.I. Date", fmtDate(s.piDate)]];
   if (s.orderNo) rows.push(["Buyer's Order No", s.orderNo], ["Order Date", fmtDate(s.orderDate)]);
+  // db/040: a letter of credit number, a consignment note — whatever this
+  // buyer's documents carry here, after the numbers that are always there.
+  extrasAt(docFormat(s.docFormat), "details").forEach((e) => rows.push(extraPair(e)));
   return rows;
 }
 
@@ -109,16 +116,24 @@ export const marksLines = (s) => filled([
 
 // How the goods travel, said once for all three documents. "Final destination"
 // is deliberately absent (spec 2).
-export const shipmentLines = (s, pi) => filled([
-  `Pre-carriage by: ${s.preCarriage || "Road"}`,
-  s.portOfReceipt ? `Port of receipt: ${s.portOfReceipt}` : "",
+export const shipmentLines = (s, pi) => {
+  const fmt = docFormat(s && s.docFormat);
+  return filled([
+  // db/040: a buyer who does not want to read how the goods reached the port.
+  ...(hides(fmt, "receipt") ? [] : [
+    `Pre-carriage by: ${s.preCarriage || "Road"}`,
+    s.portOfReceipt ? `Port of receipt: ${s.portOfReceipt}` : "",
+  ]),
   `Port of loading: ${s.portOfLoading || "—"}`,
   `Port of discharge: ${(pi && pi.destinationPort) || "—"}`,
   `Terms of delivery: ${s.incoterm || (pi && pi.shipmentTerm) || "—"}`,
   // The invoice's own wording when it has one, else the proforma's (db/036).
   (s && s.paymentTerm) || (pi && pi.paymentTerm)
     ? `Payment terms: ${(s && s.paymentTerm) || pi.paymentTerm}` : "",
-]);
+  // db/040: the desk's own lines about this shipment, under the terms.
+  ...extrasAt(fmt, "shipment").map(extraText),
+  ]);
+};
 
 // Charges under the lines, in the currency the lines are priced in — or, for
 // the export invoice, those same charges at the exchange rate.
@@ -171,14 +186,16 @@ export const bankRows = (company) => [
    — and a cell given as a list of texts prints as a line each.             */
 export function shipmentDocModel(s, pi, company = {}) {
   const m = shipmentModel(s, pi);
+  // db/040: what this buyer's documents leave out and what they add.
+  const fmt = docFormat(s && s.docFormat);
   const companyName = company.name || "Das Superfoods";
   const marks = marksLines(s);
   const symbol = (currency) => (currency === "INR" ? "₹" : "US$");
 
   // The columns every document shares, before its own price or weight columns.
   const goodsColumns = [
-    { label: "Marks & Nos. / Container No.", lines: ["Marks & Nos.", "Container No."], width: 76 },
-    { label: "Batch No. / MFG / Best before", lines: ["Batch No.", "MFG /", "Best before"], width: 76 },
+    ...(hides(fmt, "marks") ? [] : [{ label: "Marks & Nos. / Container No.", lines: ["Marks & Nos.", "Container No."], width: 76 }]),
+    ...(hides(fmt, "batch") ? [] : [{ label: "Batch No. / MFG / Best before", lines: ["Batch No.", "MFG /", "Best before"], width: 76 }]),
     { label: "HSN Code", width: 54 },
     { label: "Description of Goods" },
     { label: "Packing", width: 60 },
@@ -192,8 +209,8 @@ export function shipmentDocModel(s, pi, company = {}) {
   // packing list. Saying it inside the description as well read as part of the
   // first product's name.
   const goodsCells = (l, i) => [
-    i === 0 ? marks : [],
-    filled([l.batchNo, l.mfgDate ? `MFG ${fmtDate(l.mfgDate)}` : "", l.expDate ? `Best before ${fmtDate(l.expDate)}` : ""]),
+    ...(hides(fmt, "marks") ? [] : [i === 0 ? marks : []]),
+    ...(hides(fmt, "batch") ? [] : [filled([l.batchNo, l.mfgDate ? `MFG ${fmtDate(l.mfgDate)}` : "", l.expDate ? `Best before ${fmtDate(l.expDate)}` : ""])]),
     l.hsn,
     filled([
       l.name,
@@ -202,9 +219,16 @@ export function shipmentDocModel(s, pi, company = {}) {
     l.pack,
     text(l.boxes),
   ];
+  // The goods columns, however many survived. The last of them holds the box
+  // count, so a totals label runs across the rest; a money row runs across
+  // them and the rate column too.
+  const goods = goodsColumns.length;
   const weights = [
     `NET WEIGHT: ${fmtNum(m.packing.net, 3)} KGS`,
     `GROSS WEIGHT: ${fmtNum(m.packing.gross, 3)} KGS`,
+    // db/040: a consignment note, a credit reference — under the table, above
+    // the bank block, on all three documents.
+    ...extrasAt(fmt, "foot").map(extraText),
   ];
   const bank = { title: "Bank details for transfer", rows: bankRows(company).map(([name, value]) => [`${name}:`, value || "—"]) };
   const party = (label, lines) => ({ label, lines: filled(lines), nameFirst: true });
@@ -237,10 +261,10 @@ export function shipmentDocModel(s, pi, company = {}) {
         { label: `Amount (${o.currency})`, lines: ["Amount", `(${o.currency})`], width: 78, num: true }],
       lines: m.lines.map((l, i) => [...goodsCells(l, i), `${sym} ${fmtNum(o.rate(l))}`, fmtNum(o.amount(l))]),
       totals: [
-        [{ text: o.totalLabel, span: 5, strong: true }, { text: text(m.packing.boxes), strong: true },
+        [{ text: o.totalLabel, span: goods - 1, strong: true }, { text: text(m.packing.boxes), strong: true },
           { text: "", bare: true }, { text: fmtNum(o.lineTotal), strong: true }],
         ...o.under.map(([label, value, strong]) => [
-          { text: label, span: 7, strong: Boolean(strong) }, { text: fmtNum(value), strong: Boolean(strong) },
+          { text: label, span: goods + 1, strong: Boolean(strong) }, { text: fmtNum(value), strong: Boolean(strong) },
         ]),
       ],
     };
@@ -317,7 +341,7 @@ export function shipmentDocModel(s, pi, company = {}) {
           { label: "Gross Wt. (Kgs)", lines: ["Gross Wt.", "(Kgs)"], width: 66, num: true }],
         lines: m.lines.map((l, i) => [...goodsCells(l, i), text(l.units), fmtNum(l.net, 3), fmtNum(l.gross, 3)]),
         totals: [[
-          { text: "Grand Total", span: 5, strong: true }, { text: text(m.packing.boxes), strong: true },
+          { text: "Grand Total", span: goods - 1, strong: true }, { text: text(m.packing.boxes), strong: true },
           { text: text(m.packing.units), strong: true },
           { text: fmtNum(m.packing.net, 3), strong: true }, { text: fmtNum(m.packing.gross, 3), strong: true },
         ]],
@@ -370,11 +394,17 @@ export function sheetRowsFromPage(m, page) {
 export const SHIPMENT_PRICE_WIDTHS = [22, 22, 14, 42, 16, 12, 18, 18];
 export const SHIPMENT_PACKING_WIDTHS = [22, 22, 14, 42, 16, 12, 12, 14, 14];
 
+// The first two widths belong to the marks column and the batch column. A
+// sheet that does not draw one does not reserve room for it either (db/040).
+export const widthsFor = (widths, fmt) =>
+  widths.filter((w, i) => !(i === 0 && hides(fmt, "marks")) && !(i === 1 && hides(fmt, "batch")));
+
 // The workbook: one sheet per document, in the order they are printed.
 export function shipmentSheets(s, pi, company) {
   const m = shipmentDocModel(s, pi, company);
+  const fmt = docFormat(s && s.docFormat);
   const widths = [SHIPMENT_PRICE_WIDTHS, SHIPMENT_PRICE_WIDTHS, SHIPMENT_PACKING_WIDTHS];
-  return m.pages.map((page, i) => ({ name: page.title, rows: sheetRowsFromPage(m, page), widths: widths[i] }));
+  return m.pages.map((page, i) => ({ name: page.title, rows: sheetRowsFromPage(m, page), widths: widthsFor(widths[i], fmt) }));
 }
 
 // One document's rows on their own, for a single-document download.

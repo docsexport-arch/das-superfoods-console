@@ -92,6 +92,9 @@ export const partyFromRow = (r, products) => ({
   country: r.country, currency: r.currency,
   shipmentTerm: r.shipment_term, paymentTerm: r.payment_term, conditions: r.conditions,
   portOfLoading: r.port_of_loading, destinationPort: r.destination_port,
+  // The shape this buyer's documents take (db/040). A party saved before it
+  // existed has none, which reads as the plain documents.
+  docFormat: r.doc_format || {},
   products: (products || []).map((p) => ({
     id: p.id, name: p.name, hsn: p.hsn,
     rate: num(p.rate), mrp: num(p.mrp),
@@ -189,6 +192,8 @@ export const shipmentFromRow = (r) => ({
   // raised before the column existed, and the documents then print the
   // proforma's wording, exactly as they did then.
   paymentTerm: r.payment_term || "",
+  // The format this invoice was drawn in, frozen when it was raised (db/040).
+  docFormat: r.doc_format || {},
   gstPercent: num(r.gst_percent), roundOff: num(r.round_off), freight: num(r.freight),
   // The freight went inside the rates instead of beside them (db/033). False
   // on every shipment invoiced before that.

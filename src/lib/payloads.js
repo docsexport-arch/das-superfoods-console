@@ -7,7 +7,7 @@
 // the list in the same commit.
 export const PARTY_KEYS = [
   "id", "type", "buyerName", "buyerAddress", "consigneeName", "consigneeAddress",
-  "consigneeOptions", "altBuyers", "country", "currency", "shipmentTerm", "paymentTerm",
+  "consigneeOptions", "altBuyers", "country", "currency", "shipmentTerm", "paymentTerm", "docFormat",
   "conditions", "portOfLoading", "destinationPort", "products",
   "buyerMobile", "buyerEmail", "buyerTaxId", "consigneeMobile", "consigneeEmail", "consigneeTaxId",
 ];
@@ -42,6 +42,9 @@ export const SHIPMENT_KEYS = [
   "preCarriage", "portOfReceipt",
   // The term as the desk left it on this invoice (db/036).
   "paymentTerm",
+  // The shape these documents are drawn in (db/040). Absent on an edit from an
+  // older browser, which leaves the format frozen at invoicing alone.
+  "docFormat",
   // Freight folded into the rate (db/033). The amount itself is "freight",
   // above; which lines carry it, and any rate typed by hand, ride on the items.
   "freightInRate",

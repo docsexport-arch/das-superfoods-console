@@ -14,6 +14,10 @@ import { sb, call, fetchStore, adminApi, emptyStore, accessOf, userFromRow, part
 import { todayIST, fmtDate, fmtWhen, waitingText, daysSince, fmtNum, fmtMoney, amountInWords, tempId, toNumber, unitsFromBoxes, WEIGHT_UNITS, weightUnitOf, kgFromWeight, weightFromKg, conditionsFromText, conditionsToText, shelfLifeText, SHELF_LIFE_UNITS, gramsFromWeight, weightFromGrams, packWeightText, packLabel, QUOTE_CURRENCIES, quoteCurrencyOf, docMoney, docAmountInWords } from "./lib/format.js";
 import { quotationTotals, proformaTotals, shipmentTotals, freightIntoRate, chargeRows, chargesTotal } from "./lib/money.js";
 import { computeMigrationDrift, describeDrift } from "./lib/migrations.js";
+// The shape a buyer's documents take (db/040): the blocks that can be left
+// off, the places a line of the desk's own can go, and the cleaner both the
+// party form and the invoice form run their panel through before saving.
+import { DOC_BLOCKS, DOC_PLACES, docFormat } from "./lib/doc-format.js";
 import {
   QUOTATION_COLUMNS, QUOTATION_COLUMNS_DEFAULT, PROFORMA_COLUMNS, PROFORMA_COLUMNS_DEFAULT,
   INVOICE_COLUMNS, INVOICE_COLUMNS_DEFAULT, EMPTY_FILTER, ALL_DATES,
@@ -814,6 +818,85 @@ function boxWeightRow(p) {
   return { ...p, weightUnit: unit, netWtIn: weightFromKg(p.netWt, unit), grossWtIn: weightFromKg(p.grossWt, unit) };
 }
 
+/* The shape a buyer's documents take (db/040), on screen.
+ *
+ * One panel, shown twice: in the party master, where the desk sets a buyer's
+ * standing format, and on the invoice form, where it can be changed for this
+ * one shipment without touching the buyer's own.
+ *
+ * It works on the raw object, not the cleaned one, so a line the desk has
+ * only half typed does not vanish under their hands. Cleaning happens where
+ * it is saved — and again in the database, which has the last word.
+ */
+function DocFormatPanel({ value, onChange, note }) {
+  const hide = Array.isArray(value && value.hide) ? value.hide : [];
+  const extra = Array.isArray(value && value.extra) ? value.extra : [];
+  const put = (next) => onChange({ hide, extra, ...next });
+  const toggle = (id) => put({ hide: hide.includes(id) ? hide.filter((x) => x !== id) : [...hide, id] });
+  const setLine = (i, k, v) => put({ extra: extra.map((e, j) => (j === i ? { ...e, [k]: v } : e)) });
+  const full = extra.length >= 10;
+
+  return (
+    <div className={panel + " mb-5 p-4"}>
+      <PanelHead title="What these documents show"
+        note={note || "Every block is shown unless you switch it off here, and the lines you add are printed on the commercial invoice, the export invoice and the packing list alike."} />
+
+      <p className={label}>Blocks to leave off</p>
+      <div className="mb-5 grid gap-2.5 md:grid-cols-3">
+        {DOC_BLOCKS.map((b) => (
+          <label key={b.id} className="flex items-start gap-2 text-sm text-[var(--text)]">
+            <input type="checkbox" className="mt-0.5 h-4 w-4 accent-[var(--accent)]"
+              checked={hide.includes(b.id)} onChange={() => toggle(b.id)} />
+            <span className="flex items-center gap-1.5">
+              <span>{b.title}</span>
+              <PageNote text={b.note} name={`What "${b.title}" covers`} small />
+            </span>
+          </label>
+        ))}
+      </div>
+
+      <p className={label}>Lines of your own</p>
+      {extra.length === 0 && (
+        <p className="mb-3 text-xs text-[var(--muted)]">None. The documents carry what they always have.</p>
+      )}
+      {extra.map((e, i) => (
+        <div key={i} className="mb-2 grid items-end gap-3 md:grid-cols-[1fr_1fr_13rem_auto]">
+          <Field label={`Line ${i + 1}`}>
+            <input className={input} list="doc-extra-labels" placeholder="Documentary Credit No."
+              value={e.label || ""} onChange={(ev) => setLine(i, "label", ev.target.value)} />
+          </Field>
+          <Field label="What it says"
+            hint="Leave this empty and the document prints a rule to fill in by hand after it is printed. Fill it in and the words themselves are printed.">
+            <input className={input} placeholder="leave empty for a blank to fill in"
+              aria-label={`What line ${i + 1} says`}
+              value={e.value || ""} onChange={(ev) => setLine(i, "value", ev.target.value)} />
+          </Field>
+          <Field label="Where it goes">
+            <select className={input} aria-label={`Where line ${i + 1} goes`}
+              value={e.place || "details"} onChange={(ev) => setLine(i, "place", ev.target.value)}>
+              {DOC_PLACES.map((pl) => <option key={pl.id} value={pl.id}>{pl.title}</option>)}
+            </select>
+          </Field>
+          <button type="button" className="mb-2.5" aria-label={`Remove line ${i + 1}`}
+            onClick={() => put({ extra: extra.filter((_, j) => j !== i) })}>
+            <Trash2 className="h-4 w-4 text-[var(--muted)] hover:text-[var(--status-danger)]" />
+          </button>
+        </div>
+      ))}
+      {/* The headings this desk has needed so far, offered but never forced. */}
+      <datalist id="doc-extra-labels">
+        {["Documentary Credit No.", "Date", "Consignment Note", "L/C Issuing Bank", "Contract No.", "Purchase Order No."]
+          .map((n) => <option key={n} value={n} />)}
+      </datalist>
+      <button type="button" className={btnGhost + " flex items-center gap-1.5"} disabled={full}
+        onClick={() => put({ extra: [...extra, { label: "", value: "", place: "details" }] })}>
+        <Plus className="h-4 w-4" /> Add a line
+      </button>
+      {full && <p className="mt-2 text-xs text-[var(--muted)]">Ten lines is the most a document carries.</p>}
+    </div>
+  );
+}
+
 function PartyForm({ tab, initial, draft, onSave, onSaveDraft, onCancel, closable = true, cancelLabel = "Cancel" }) {
   const isEdit = Boolean(initial);
   // Continuing a draft (db/017): the form starts exactly as it was left — the
@@ -825,6 +908,9 @@ function PartyForm({ tab, initial, draft, onSave, onSaveDraft, onCancel, closabl
     shipmentTerm: "", paymentTerm: "", conditions: "", portOfLoading: "", destinationPort: "",
     consigneeOptions: [], altBuyers: [],
     buyerMobile: "", buyerEmail: "", buyerTaxId: "", consigneeMobile: "", consigneeEmail: "", consigneeTaxId: "",
+    // The shape this buyer's documents take (db/040). Nothing hidden, nothing
+    // added — which is what every party on file had before the panel existed.
+    docFormat: { hide: [], extra: [] },
   };
   const [f, setF] = useState(() => initial || (left && left.f && typeof left.f === "object" ? { ...blank, ...left.f, type: tab } : blank));
   const [products, setProducts] = useState(() => (left && Array.isArray(left.products)
@@ -920,6 +1006,11 @@ function PartyForm({ tab, initial, draft, onSave, onSaveDraft, onCancel, closabl
           <Plus className="h-4 w-4" /> Add another name
         </button>
       </div>
+      {/* db/040: what this buyer's invoices show. Typed once here; every
+          invoice raised for them starts from it, and can still be changed. */}
+      <DocFormatPanel value={f.docFormat} onChange={(v) => set("docFormat", v)}
+        note="This buyer's invoices, export invoices and packing lists start from what you set here. Nothing changes for anyone else, and an invoice already raised keeps the shape it was issued in." />
+
       <p className="mb-2 text-sm font-medium">Products</p>
       <ProductRows products={products} setProducts={setProducts} mode={tab} />
       <div className="mt-5 flex justify-end gap-3">
@@ -942,7 +1033,9 @@ function PartyForm({ tab, initial, draft, onSave, onSaveDraft, onCancel, closabl
               packWeightUnit: weightUnitOf(p.packWeightUnit), weightPerPackG: gramsFromWeight(packWtIn, p.packWeightUnit),
               secondaryName: String(p.secondaryName || "").trim(),
             }));
-            const party = { ...f, conditions: conditionsToText(conditions), products: lines, consigneeOptions };
+            const party = { ...f, conditions: conditionsToText(conditions), products: lines, consigneeOptions,
+              // Half-typed lines are dropped here as the database drops them.
+              docFormat: docFormat(f.docFormat) };
             onSave(isEdit ? party : { id: tempId(), ...party });
           }}
           className={btn}
@@ -2734,7 +2827,11 @@ function ProformaPage({ initialTab = "open" }) {
 
 /* ----------------------------------------------------------- shipments */
 function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error }) {
+  const { store } = useApp();
   const needsRate = pi.currency !== "INR";
+  // The buyer's standing document format (db/040). A new invoice starts from
+  // it; one already raised keeps the copy frozen onto it instead.
+  const partyFormat = (store.parties.find((x) => x.id === pi.partyId) || {}).docFormat;
   // The form starts from one of three things: the proforma alone, a saved
   // draft, or — when editing — the shipment itself, read into a draft's shape.
   const saved = editing ? {
@@ -2746,7 +2843,7 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
     otherAdj: editing.otherAdj, otherReason: editing.otherReason, freightInRate: editing.freightInRate,
     taxConsignee: editing.taxInvoice.consignee, commercialCurrency: editing.commercialInvoice.currency,
     commercialConsignee: editing.commercialInvoice.consignee, items: editing.items,
-    paymentTerm: editing.paymentTerm,
+    paymentTerm: editing.paymentTerm, docFormat: editing.docFormat,
   } : (draft && draft.payload) || {};
   const [exchangeRate, setExchangeRate] = useState(saved.exchangeRate ?? (needsRate ? "" : "1"));
   const [containerNo, setContainerNo] = useState(saved.containerNo || "");
@@ -2766,6 +2863,8 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
      container is stuffed the dates are known and the wording often moves
      with them. Edited here, neither the proforma nor the party changes. */
   const [paymentTerm, setPaymentTerm] = useState(saved.paymentTerm ?? (pi.paymentTerm || ""));
+  // Editing shows the shape this invoice was drawn in; raising shows the buyer's.
+  const [format, setFormat] = useState(() => docFormat(saved.docFormat ?? partyFormat));
   const [portOfReceipt, setPortOfReceipt] = useState(saved.portOfReceipt || "");
   // The number and the date are typed by the desk (db/030). One number goes
   // on all three documents. Left empty, the old automatic series gives one.
@@ -2830,6 +2929,8 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
     commercialCurrency, commercialConsignee, taxConsignee,
     containerNo, vehicleNo, customSeal, lineSeal, portOfLoading, incoterm,
     preCarriage, portOfReceipt, paymentTerm,
+    // The shape these three documents take (db/040).
+    docFormat: docFormat(format),
   });
 
   const submit = async () => {
@@ -2895,6 +2996,11 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
           <input className={input} value={portOfReceipt} onChange={(e) => setPortOfReceipt(e.target.value)} />
         </Field>
       </div>
+
+      {/* db/040: what this set of documents shows. It starts as the buyer's
+          standing format and can be changed for this invoice alone. */}
+      <DocFormatPanel value={format} onChange={setFormat}
+        note="This invoice, its export invoice and its packing list. It starts as the buyer's standing format from the party master; changing it here changes this invoice and nothing else." />
 
       <div className={panel + " mb-5 p-4"}>
         <PanelHead title="Payment term"
