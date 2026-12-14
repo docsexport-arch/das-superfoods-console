@@ -135,7 +135,7 @@ function kit(docx) {
           return new TableRow({
             cantSplit: true,
             children: row.map((c) => {
-              const made = cell(c.text, at, { span: c.span, right: !c.bare, bold: c.strong });
+              const made = cell(c.text, at, { span: c.span, right: !c.bare && !c.left, bold: c.strong });
               at += c.span || 1;
               return made;
             }),
@@ -279,6 +279,8 @@ export function buildShipmentDocx(docx, m) {
         para(run(m.companyName, { bold: true, size: NAME }), { before: px(2) }),
         ...(m.companyAddress ? [para(run(m.companyAddress, { muted: true }), { before: px(2) })] : []),
         ...(m.companyIds ? [para(run(m.companyIds, { muted: true }), { before: px(2) })] : []),
+        // db/043: a licence, a registration — the desk own lines under the address.
+        ...(m.companyNotes || []).map((n) => para(run(n, { muted: true }), { before: px(2) })),
       ],
       [
         para(run(p.title, { size: TITLE + 3 }), { right: true }),

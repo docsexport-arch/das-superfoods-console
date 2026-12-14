@@ -102,8 +102,9 @@ export function shipmentHeader(s, docNo, o = {}) {
   // db/040: a letter of credit number, a consignment note — whatever this
   // buyer's documents carry here, after the numbers that are always there,
   // answered for this shipment where the desk answered it (db/042).
+  const fmt = docFormat(s.docFormat);
   const fills = docFills(s.docFills);
-  extrasAt(docFormat(s.docFormat), "details").forEach((e) => rows.push(extraPair(e, fills)));
+  extrasAt(fmt, "details").forEach((e) => rows.push(extraPair(e, fills)));
   return rows;
 }
 
@@ -131,8 +132,9 @@ export const shipmentLines = (s, pi) => {
   `Port of discharge: ${(pi && pi.destinationPort) || "—"}`,
   `Terms of delivery: ${s.incoterm || (pi && pi.shipmentTerm) || "—"}`,
   // The invoice's own wording when it has one, else the proforma's (db/036).
-  (s && s.paymentTerm) || (pi && pi.paymentTerm)
-    ? `Payment terms: ${(s && s.paymentTerm) || pi.paymentTerm}` : "",
+  // db/043: a buyer under a letter of credit whose terms are stated there.
+  hides(fmt, "payment") || !((s && s.paymentTerm) || (pi && pi.paymentTerm)) ? ""
+    : `Payment terms: ${(s && s.paymentTerm) || pi.paymentTerm}`,
   // db/040: the desk's own lines about this shipment, under the terms.
   ...extrasAt(fmt, "shipment").map((e) => extraText(e, fills)),
   ]);
@@ -201,9 +203,9 @@ export function shipmentDocModel(s, pi, company = {}) {
   const goodsColumns = [
     ...(hides(fmt, "marks") ? [] : [{ label: "Marks & Nos. / Container No.", lines: ["Marks & Nos.", "Container No."], width: 76 }]),
     ...(hides(fmt, "batch") ? [] : [{ label: "Batch No. / MFG / Best before", lines: ["Batch No.", "MFG /", "Best before"], width: 76 }]),
-    { label: "HSN Code", width: 54 },
+    ...(hides(fmt, "hsn") ? [] : [{ label: "HSN Code", width: 54 }]),
     { label: "Description of Goods" },
-    { label: "Packing", width: 60 },
+    ...(hides(fmt, "packing") ? [] : [{ label: "Packing", width: 60 }]),
     { label: "Qty (Box)", lines: ["Qty", "(Box)"], width: 46, num: true },
   ];
   // The goods cells of a line. The marks sit in the first row's cell.
@@ -216,12 +218,14 @@ export function shipmentDocModel(s, pi, company = {}) {
   const goodsCells = (l, i) => [
     ...(hides(fmt, "marks") ? [] : [i === 0 ? marks : []]),
     ...(hides(fmt, "batch") ? [] : [filled([l.batchNo, l.mfgDate ? `MFG ${fmtDate(l.mfgDate)}` : "", l.expDate ? `Best before ${fmtDate(l.expDate)}` : ""])]),
-    l.hsn,
+    ...(hides(fmt, "hsn") ? [] : [l.hsn]),
     filled([
       l.name,
-      l.netPerBox || l.grossPerBox ? `NET Wt. ${fmtNum(l.netPerBox, 3)} Kgs, Gr wt ${fmtNum(l.grossPerBox, 3)} Kgs` : "",
+      // db/043: a buyer who wants the product named and nothing else.
+      hides(fmt, "perbox") || !(l.netPerBox || l.grossPerBox) ? ""
+        : `NET Wt. ${fmtNum(l.netPerBox, 3)} Kgs, Gr wt ${fmtNum(l.grossPerBox, 3)} Kgs`,
     ]),
-    l.pack,
+    ...(hides(fmt, "packing") ? [] : [l.pack]),
     text(l.boxes),
   ];
   // The goods columns, however many survived. The last of them holds the box
@@ -229,14 +233,34 @@ export function shipmentDocModel(s, pi, company = {}) {
   // them and the rate column too.
   const goods = goodsColumns.length;
   const weights = [
-    `NET WEIGHT: ${fmtNum(m.packing.net, 3)} KGS`,
-    `GROSS WEIGHT: ${fmtNum(m.packing.gross, 3)} KGS`,
+    // db/043: the two bold lines can go; a line of the desk's own put here stays.
+    ...(hides(fmt, "weights") ? [] : [
+      `NET WEIGHT: ${fmtNum(m.packing.net, 3)} KGS`,
+      `GROSS WEIGHT: ${fmtNum(m.packing.gross, 3)} KGS`,
+    ]),
     // db/040: a consignment note, a credit reference — under the table, above
     // the bank block, on all three documents.
     ...extrasAt(fmt, "foot").map((e) => extraText(e, fills)),
   ];
-  const bank = { title: "Bank details for transfer", rows: bankRows(company).map(([name, value]) => [`${name}:`, value || "—"]) };
-  const party = (label, lines) => ({ label, lines: filled(lines), nameFirst: true });
+  // db/043: null when the shape leaves the whole block off — every renderer
+  // already knew how to draw a page without one.
+  const bank = hides(fmt, "bank") ? null : {
+    title: "Bank details for transfer",
+    rows: [
+      ...bankRows(company).map(([name, value]) => [`${name}:`, value || "—"]),
+      ...extrasAt(fmt, "bank").map((e) => extraPair(e, fills)),
+    ],
+  };
+  // db/043: the declaration, and the desk's own lines kept with it.
+  const says = (...lines) => (hides(fmt, "declaration") ? [] : filled(lines))
+    .concat(extrasAt(fmt, "declaration").map((e) => extraText(e, fills)));
+  // db/043: a full-width row under the totals, inside the table's own border.
+  const tableRows = extrasAt(fmt, "table").map((e) => [{ text: extraText(e, fills), span: 0, left: true }]);
+  const party = (label, lines, own = []) => ({
+    label,
+    lines: filled(lines).concat(own.map((e) => extraText(e, fills))),
+    nameFirst: true,
+  });
 
   /* The consignee is named with its full address (the owner, 2026-12-05).
      Which address that is depends on who was chosen on the invoice form:
@@ -246,13 +270,21 @@ export function shipmentDocModel(s, pi, company = {}) {
      the party master lists by name alone prints by name alone; a wrong
      address is worse than no address. */
   const consignee = (name) => {
+    // db/043: a buyer who is its own consignee and wants the block gone.
+    if (hides(fmt, "consignee")) return null;
+    const own = extrasAt(fmt, "consignee");
     const who = text(name).trim();
-    if (!who) return party("Consignee", ["—"]);
+    if (!who) return party("Consignee", ["—"], own);
     const same = (other) => text(other).trim().toLowerCase() === who.toLowerCase();
     const address = same(pi.consigneeName) ? pi.consigneeAddress
       : same(s.buyerName) ? s.buyerAddress : "";
-    return party("Consignee", [who, address || ""]);
+    return party("Consignee", [who, address || ""], own);
   };
+  // Who the page is for: the buyer always, the consignee unless it is off.
+  const addressedTo = (name) => filled([
+    party("Buyer", [s.buyerName || "—", s.buyerAddress || ""], extrasAt(fmt, "buyer")),
+    consignee(name),
+  ]);
   const travel = { label: "Shipment", lines: shipmentLines(s, pi) };
 
   // The money table of an invoice: the shared goods columns, then the rate and
@@ -271,6 +303,8 @@ export function shipmentDocModel(s, pi, company = {}) {
         ...o.under.map(([label, value, strong]) => [
           { text: label, span: goods + 1, strong: Boolean(strong) }, { text: fmtNum(value), strong: Boolean(strong) },
         ]),
+        // db/043: the desk's own rows, each across the whole table.
+        ...tableRows.map(([c]) => [{ ...c, span: goods + 2 }]),
       ],
     };
   };
@@ -288,6 +322,8 @@ export function shipmentDocModel(s, pi, company = {}) {
       company.gstNo ? `GSTIN No.: ${company.gstNo}` : "",
       company.iecCode ? `I.E. Code: ${company.iecCode}` : "",
     ]).join("   "),
+    // db/043: a licence, a registration — under the address, on every page.
+    companyNotes: extrasAt(fmt, "head").map((e) => extraText(e, fills)),
     // What Word calls the file inside itself; each page carries its own title.
     title: "Invoice",
     docNo: s.docNo || "",
@@ -298,7 +334,7 @@ export function shipmentDocModel(s, pi, company = {}) {
         title: "Commercial Invoice", subtitle: "",
         exporterLabel: "Exporter",
         details: shipmentHeader(s, m.commercial.no),
-        left: [party("Buyer", [s.buyerName || "—", s.buyerAddress || ""]), consignee(m.commercial.consignee)],
+        left: addressedTo(m.commercial.consignee),
         right: [travel],
         ...moneyPage({
           currency: m.currency,
@@ -312,15 +348,16 @@ export function shipmentDocModel(s, pi, company = {}) {
           ],
         }),
         notes: weights,
-        words: `Amount in words: ${[m.incoterm, amountInWords(m.commercial.total, m.commercial.currency)].filter(Boolean).join(" ")}`,
-        bank, declaration: [DECLARATION],
+        words: hides(fmt, "words") ? ""
+          : `Amount in words: ${[m.incoterm, amountInWords(m.commercial.total, m.commercial.currency)].filter(Boolean).join(" ")}`,
+        bank, declaration: says(DECLARATION),
       },
       {
         title: "Export Invoice", subtitle: EXPORT_INVOICE_TITLE,
         // The export invoice names us as the maker as well as the shipper.
         exporterLabel: "Manufacturer/Exporter",
         details: shipmentHeader(s, m.tax.no),
-        left: [party("Buyer", [s.buyerName || "—", s.buyerAddress || ""]), consignee(m.tax.consignee)],
+        left: addressedTo(m.tax.consignee),
         right: [travel],
         ...moneyPage({
           currency: "INR",
@@ -331,29 +368,32 @@ export function shipmentDocModel(s, pi, company = {}) {
           under: taxInvoiceTotals(m),
         }),
         notes: weights,
-        words: `Amount in words: ${amountInWords(m.tax.grandTotal, "INR")}`,
-        bank, declaration: [DECLARATION],
+        words: hides(fmt, "words") ? "" : `Amount in words: ${amountInWords(m.tax.grandTotal, "INR")}`,
+        bank, declaration: says(DECLARATION),
       },
       {
         title: "Packing List", subtitle: "",
         exporterLabel: "Exporter",
         details: shipmentHeader(s, s.docNo, { numberLabel: "Packing List" }),
-        left: [party("Buyer", [s.buyerName || "—", s.buyerAddress || ""]), consignee(m.commercial.consignee)],
+        left: addressedTo(m.commercial.consignee),
         right: [travel],
         columns: [...goodsColumns,
           { label: "Qty (Nos)", lines: ["Qty", "(Nos)"], width: 56, num: true },
           { label: "Net Wt. (Kgs)", lines: ["Net Wt.", "(Kgs)"], width: 66, num: true },
           { label: "Gross Wt. (Kgs)", lines: ["Gross Wt.", "(Kgs)"], width: 66, num: true }],
         lines: m.lines.map((l, i) => [...goodsCells(l, i), text(l.units), fmtNum(l.net, 3), fmtNum(l.gross, 3)]),
-        totals: [[
-          { text: "Grand Total", span: goods - 1, strong: true }, { text: text(m.packing.boxes), strong: true },
-          { text: text(m.packing.units), strong: true },
-          { text: fmtNum(m.packing.net, 3), strong: true }, { text: fmtNum(m.packing.gross, 3), strong: true },
-        ]],
+        totals: [
+          [
+            { text: "Grand Total", span: goods - 1, strong: true }, { text: text(m.packing.boxes), strong: true },
+            { text: text(m.packing.units), strong: true },
+            { text: fmtNum(m.packing.net, 3), strong: true }, { text: fmtNum(m.packing.gross, 3), strong: true },
+          ],
+          ...tableRows.map(([c]) => [{ ...c, span: goods + 3 }]),
+        ],
         notes: [`TOTAL CARTONS: ${fmtNum(m.packing.boxes, 0)}`, ...weights],
         // A packing list carries no money, so no amount in words.
         words: "",
-        bank, declaration: [DECLARATION, PACKING_RETURN],
+        bank, declaration: says(DECLARATION, PACKING_RETURN),
       },
     ],
   };
@@ -379,7 +419,8 @@ export function sheetRowsFromPage(m, page) {
     return cells;
   };
   return [
-    [m.companyName], [m.companyAddress], [m.companyIds], [],
+    [m.companyName], [m.companyAddress], [m.companyIds],
+    ...(m.companyNotes || []).map((n) => [n]), [],
     [page.exporterLabel], [page.title], ...(page.subtitle ? [[page.subtitle]] : []),
     ...pairs(page.details), [],
     ...page.left.map((b) => [b.label, ...b.lines]),
@@ -390,8 +431,8 @@ export function sheetRowsFromPage(m, page) {
     [],
     ...page.notes.map((n) => [n]),
     ...(page.words ? [[page.words]] : []),
-    [], [page.bank.title], ...page.bank.rows,
-    [], ...page.declaration.map((d) => [d]),
+    ...(page.bank ? [[], [page.bank.title], ...page.bank.rows] : []),
+    ...(page.declaration.length ? [[], ...page.declaration.map((d) => [d])] : []),
     [], [`For ${m.signFor}`], [m.signatory],
   ];
 }
@@ -401,8 +442,12 @@ export const SHIPMENT_PACKING_WIDTHS = [22, 22, 14, 42, 16, 12, 12, 14, 14];
 
 // The first two widths belong to the marks column and the batch column. A
 // sheet that does not draw one does not reserve room for it either (db/040).
+/* The widths of the goods columns, in the order goodsColumns builds them.
+   Dropping a column must drop its width, or every column after it is drawn
+   at its neighbour's size (db/043 made four of the six droppable). */
+const GOODS_IDS = ["marks", "batch", "hsn", "desc", "packing", "qty"];
 export const widthsFor = (widths, fmt) =>
-  widths.filter((w, i) => !(i === 0 && hides(fmt, "marks")) && !(i === 1 && hides(fmt, "batch")));
+  widths.filter((w, i) => i >= GOODS_IDS.length || !hides(fmt, GOODS_IDS[i]));
 
 // The workbook: one sheet per document, in the order they are printed.
 export function shipmentSheets(s, pi, company) {

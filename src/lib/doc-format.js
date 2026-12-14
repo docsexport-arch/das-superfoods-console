@@ -8,7 +8,7 @@
  * So the shape is data, not code, and it comes in exactly two kinds:
  *
  *   hide   — blocks the console already draws, switched off by name;
- *   extra  — lines of the desk's own, each in one of three places.
+ *   extra  — lines of the desk's own, each in one place on the page.
  *
  * The format is typed once against the buyer in the party master, copied onto
  * an invoice when it is raised, and kept there — so a reprint years later
@@ -18,32 +18,104 @@
  * the block is drawn. Nothing else needs to know.
  */
 
-// What can be switched off. Everything is ON unless the desk says otherwise,
-// so every buyer already on file draws exactly as it did before db/040.
+/* What can be switched off. Everything is ON unless the desk says otherwise,
+   so every buyer already on file draws exactly as it did before db/040.
+
+   db/043: the first three were the three one Nepal buyer needed. These twelve
+   are what the documents actually HAVE that a buyer might not want — read off
+   shipment-docs.js, not guessed. The goods and the box count stay: a line
+   table with no goods and no count is not an invoice.
+
+   `group` only sorts them on the screen. To offer a new switch, add an entry
+   here and honour its id where the block is drawn; nothing else needs to know. */
 export const DOC_BLOCKS = [
+  // ---- the columns of the line table
   {
-    id: "marks",
+    id: "marks", group: "In the line table",
     title: "Marks & Nos. / Container No.",
-    note: "The first column of the line table — the container number and the seals. Switch it off for a buyer whose goods do not travel in a container of ours.",
+    note: "The first column — the container number, the customs and line seals, the vehicle. Leave it off for a buyer whose goods do not travel in a container of ours.",
   },
   {
-    id: "batch",
+    id: "batch", group: "In the line table",
     title: "Batch No. / MFG / Best before",
-    note: "The second column of the line table — each product's batch number and its two dates.",
+    note: "Each product's batch number and its two dates.",
   },
   {
-    id: "receipt",
+    id: "hsn", group: "In the line table",
+    title: "HSN Code",
+    note: "The tariff code against each product. Customs in some countries do not want ours.",
+  },
+  {
+    id: "packing", group: "In the line table",
+    title: "Packing",
+    note: "How each product is packed — the column, not the carton count, which stays.",
+  },
+  {
+    id: "perbox", group: "In the line table",
+    title: "Weight of a box, under each product",
+    note: "The \"NET Wt. … Gr wt …\" line printed under each product's name. The product name itself stays, and so do the totals.",
+  },
+  // ---- the Shipment block, top right of the page
+  {
+    id: "receipt", group: "In the Shipment block",
     title: "Pre-carriage and port of receipt",
-    note: "The two lines above the port of loading in the Shipment block. The port of loading, the port of discharge and the terms stay.",
+    note: "The two lines above the port of loading. The port of loading, the port of discharge and the terms of delivery stay.",
+  },
+  {
+    id: "payment", group: "In the Shipment block",
+    title: "Payment terms",
+    note: "The payment wording carried over from the proforma, or typed on the invoice.",
+  },
+  // ---- blocks of the page
+  {
+    id: "consignee", group: "Elsewhere on the page",
+    title: "Consignee",
+    note: "The whole consignee block under the buyer. Leave it off only for a buyer who is also the consignee and says so.",
+  },
+  {
+    id: "weights", group: "Elsewhere on the page",
+    title: "Net and gross weight, under the table",
+    note: "The two bold lines under the line table. The packing list's carton count stays, and so does any line of your own put there.",
+  },
+  {
+    id: "words", group: "Elsewhere on the page",
+    title: "Amount in words",
+    note: "The italic line that spells the total out. The packing list never had one.",
+  },
+  {
+    id: "bank", group: "Elsewhere on the page",
+    title: "Bank details for transfer",
+    note: "The whole boxed block at the foot. The signature beside it stays.",
+  },
+  {
+    id: "declaration", group: "Elsewhere on the page",
+    title: "Declaration",
+    note: "The grey wording above the bank block, and the packing list's returnable-packing note.",
   },
 ];
 
-// Where a line of the desk's own can go. Each place exists on all three
-// documents, so a line put there appears on every one of them.
+// The parts of the page the switches are grouped under, in the order the
+// panel shows them. Drawn from DOC_BLOCKS so the two can never drift.
+export const DOC_GROUPS = [...new Set(DOC_BLOCKS.map((b) => b.group))];
+
+/* Where a line of the desk's own can go. Each place exists on all three
+   documents, so a line put there appears on every one of them.
+
+   db/043: nine places, one for each part of the page, after the owner asked
+   for "heading, in shipment, In table, below table and all as per invoice
+   section". A line inside the goods table itself is not offered: it would
+   have to fit the columns and be counted in the totals, which is a product,
+   not a note. "As a row under the table" is the honest version of that. */
 export const DOC_PLACES = [
+  { id: "head", title: "Under the company name, top left", note: "Below the address and the GSTIN — where a licence or a registration goes." },
   { id: "details", title: "With the numbers, top right", note: "Beside the invoice number and the proforma number — where a bank reference belongs." },
+  { id: "buyer", title: "In the Buyer block", note: "Under the buyer's name and address." },
+  { id: "consignee", title: "In the Consignee block", note: "Under the consignee. Nothing shows here if the consignee block is left off." },
   { id: "shipment", title: "In the Shipment block", note: "Under the ports and the terms of delivery." },
-  { id: "foot", title: "Under the table, with the weights", note: "Above the bank details and the declaration." },
+  { id: "table", title: "As a row under the table", note: "A full-width row below the totals, inside the line table's own border." },
+  { id: "foot", title: "Under the table, with the weights", note: "Above the amount in words and the declaration." },
+  { id: "bank", title: "In the bank details block", note: "Under the account and the Swift code. Nothing shows here if the bank block is left off." },
+  { id: "declaration", title: "With the declaration, at the foot", note: "After the declaration wording, above the bank block." },
 ];
 
 // A line with a heading and nothing typed under it is ASKED on every invoice

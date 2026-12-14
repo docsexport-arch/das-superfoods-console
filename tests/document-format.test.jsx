@@ -22,6 +22,8 @@ import { SHIPMENT_KEYS, PARTY_KEYS, DOC_FORMAT_KEYS } from "../src/lib/payloads.
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const sql = readFileSync(join(ROOT, "db", "040_document_format.sql"), "utf8").replace(/\r\n/g, "\n");
 const sql41 = readFileSync(join(ROOT, "db", "041_named_document_shapes.sql"), "utf8").replace(/\r\n/g, "\n");
+// db/043 widened the lists the validator keeps; it is the live one now.
+const sql43 = readFileSync(join(ROOT, "db", "043_more_blocks_and_places.sql"), "utf8").replace(/\r\n/g, "\n");
 
 const line = { id: "l1", name: "Sample Butter 340g", hsn: "20081100", boxQty: 240, rate: 17.77, mrp: 0,
   netWt: 1.36, grossWt: 1.52, packsPerBox: 4, weightPerPackG: 340, packWeightUnit: "g",
@@ -91,10 +93,24 @@ describe("the format itself", () => {
   });
 
   it("names the same blocks and places the database accepts", () => {
-    for (const b of DOC_BLOCKS) expect(sql, b.id).toContain(`'${b.id}'`);
-    for (const p of DOC_PLACES) expect(sql, p.id).toContain(`'${p.id}'`);
-    expect(sql).toMatch(/in \('marks', 'batch', 'receipt'\)/);
-    expect(sql).toMatch(/in \('details', 'shipment', 'foot'\)/);
+    // The browser and the database must agree to the letter: a block the
+    // panel offers but the validator drops would look saved and do nothing.
+    for (const b of DOC_BLOCKS) expect(sql43, b.id).toContain(`'${b.id}'`);
+    for (const p of DOC_PLACES) expect(sql43, p.id).toContain(`'${p.id}'`);
+    // …and nothing the other way round: a name only the database knows would
+    // be a switch nobody can reach.
+    const listed = (after) => {
+      const at = sql43.indexOf(after);
+      return (sql43.slice(at, sql43.indexOf(")", at + after.length)).match(/'(\w+)'/g) || [])
+        .map((q) => q.slice(1, -1));
+    };
+    expect(listed("where e in (").sort()).toEqual(DOC_BLOCKS.map((b) => b.id).sort());
+    expect(listed("in ('head'").sort()).toEqual(DOC_PLACES.map((pl) => pl.id).sort());
+    // The three that shipped first are still accepted, so nothing on file
+    // quietly stops being honoured.
+    for (const id of ["marks", "batch", "receipt", "details", "shipment", "foot"]) {
+      expect(sql43, id).toContain(`'${id}'`);
+    }
   });
 });
 
@@ -280,10 +296,18 @@ describe("the document builder names no buyer", () => {
     const docs = readFileSync(join(ROOT, "src", "lib", "shipment-docs.js"), "utf8");
     expect(docs).not.toMatch(/pareli/i);
     expect(docs).not.toMatch(/nepal/i);
-    // every switch is read through the one helper
-    // two for each column that can go — its heading and its cell — plus the
-    // travel lines and the two Excel widths: every one through the one helper
-    expect((docs.match(/hides\(fmt, /g) || []).length).toBe(7);
+    // Every switch is read through the one helper — never by sniffing at a
+    // buyer, a port or a currency. Some blocks are read twice (a column needs
+    // its heading and its cell), so what matters is not the count but that
+    // every id the panel offers is actually read.
+    expect((docs.match(/hides\(fmt, /g) || []).length).toBeGreaterThanOrEqual(DOC_BLOCKS.length);
+    for (const b of DOC_BLOCKS) {
+      expect(docs, `${b.id} is offered but never read`).toContain(`hides(fmt, "${b.id}")`);
+    }
+    // …and every place a line can go is drawn from the same one list.
+    for (const pl of DOC_PLACES) {
+      expect(docs, `${pl.id} is offered but never drawn`).toContain(`extrasAt(fmt, "${pl.id}")`);
+    }
     expect(docs.match(/docFormat\(/g)).toHaveLength(4);
   });
 });
@@ -406,5 +430,158 @@ describe("a shape asks and the shipment answers (db/042)", () => {
       .toBe("STANDARD CHARTERED BANK NEPAL LIMITED");
     expect(extraPreview({ label: "Documentary Credit No.", value: "" }))
       .toBe(`Documentary Credit No. ${FILL_IN}`);
+  });
+});
+
+/* ───────────────────────────────────────────────────────────────────────────
+   db/043 — every block can go, and a line can go anywhere.
+
+   The owner, looking at the three switches db/040 shipped:
+
+     "there is the limited option of blocks leave off selection. not sure
+      which details need to remove from the invoice … we can select any of
+      invoice block like for example : marks and number, batch details,
+      weight etc.."
+
+     "also in 'where it goes' in that have option of all like heading, in
+      shipment, In table, below table and all as per invoice section."
+
+   A list of switches I happened to think of is a list the desk has to come
+   back and ask about. These tests are the guard that keeps the lists honest:
+   every switch offered must visibly change the documents, and every place
+   offered must visibly put a line on them. A name that does nothing is worse
+   than a name that is missing — it looks saved and is not.
+   ───────────────────────────────────────────────────────────────────────── */
+describe("every block offered can actually go (db/043)", () => {
+  const drawn = (hide = [], extra = []) =>
+    shipmentDocModel(shipmentFromRow(row({ doc_format: { hide, extra } })), pi, company);
+  const whole = (m) => JSON.stringify(m.pages);
+  const base = drawn();
+
+  it("offers nothing that leaves the documents unchanged", () => {
+    for (const b of DOC_BLOCKS) {
+      expect(whole(drawn([b.id])), `"${b.title}" changes nothing`).not.toBe(whole(base));
+    }
+  });
+
+  it("takes each column out of the heading and the cells together", () => {
+    const heads = (m) => m.pages[0].columns.map((c) => c.label);
+    expect(heads(drawn(["hsn"]))).not.toContain("HSN Code");
+    expect(heads(drawn(["packing"]))).not.toContain("Packing");
+    // Whatever survives, a row still has one cell per heading on every page.
+    for (const hide of [["hsn"], ["packing"], ["marks", "batch", "hsn", "packing"]]) {
+      for (const page of drawn(hide).pages) {
+        for (const cells of page.lines) expect(cells, page.title).toHaveLength(page.columns.length);
+        for (const t of page.totals) {
+          expect(t.reduce((n, c) => n + (c.span || 1), 0), page.title).toBe(page.columns.length);
+        }
+      }
+    }
+  });
+
+  it("drops a column's width with the column, so the rest are not shifted", () => {
+    const sheets = (hide) => shipmentSheets(shipmentFromRow(row({ doc_format: { hide } })), pi, company);
+    for (const hide of [[], ["hsn"], ["packing"], ["marks", "batch", "hsn", "packing"]]) {
+      const made = sheets(hide);
+      for (let i = 0; i < made.length; i += 1) {
+        const cols = drawn(hide).pages[i].columns.length;
+        expect(made[i].widths, `${made[i].name} with ${hide.join("+") || "nothing"} off`).toHaveLength(cols);
+      }
+    }
+  });
+
+  it("leaves the goods and the count alone whatever is switched off", () => {
+    const all = DOC_BLOCKS.map((b) => b.id);
+    for (const page of drawn(all).pages) {
+      const heads = page.columns.map((c) => c.label);
+      expect(heads, page.title).toContain("Description of Goods");
+      expect(heads.some((h) => /Qty/.test(h)), page.title).toBe(true);
+      for (const cells of page.lines) expect(cells, page.title).toHaveLength(page.columns.length);
+    }
+    // Everything off is still a page somebody could sign.
+    const m = drawn(all);
+    expect(m.signFor).toBeTruthy();
+    expect(m.pages).toHaveLength(3);
+  });
+
+  it("takes the blocks off the page, not just out of the model", () => {
+    const off = (id) => drawn([id]);
+    expect(off("bank").pages[0].bank).toBeNull();
+    expect(off("declaration").pages[0].declaration).toEqual([]);
+    expect(off("words").pages[0].words).toBe("");
+    expect(off("consignee").pages[0].left.map((b) => b.label)).toEqual(["Buyer"]);
+    expect(off("weights").pages[0].notes.join(" ")).not.toMatch(/WEIGHT/);
+    // …and the packing list keeps its carton count, which is not a weight.
+    expect(off("weights").pages[2].notes.join(" ")).toMatch(/TOTAL CARTONS/);
+    expect(off("payment").pages[0].right[0].lines.join(" ")).not.toMatch(/Payment terms/);
+    expect(JSON.stringify(off("perbox").pages[0].lines)).not.toMatch(/Gr wt/);
+    // The product is still named — only the weight line under it has gone.
+    expect(JSON.stringify(off("perbox").pages[0].lines)).toContain("Sample Butter 340g");
+  });
+
+  it("draws a page with no bank block and no declaration without falling over", () => {
+    const html = renderToString(
+      <ShipmentDocuments s={shipmentFromRow(row({ doc_format: { hide: ["bank", "declaration", "words", "consignee"] } }))}
+        pi={pi} company={company} />);
+    expect(html).not.toContain("Bank details for transfer");
+    expect(html).not.toContain("Consignee");
+    expect(html).toContain("Authorised signatory");
+  });
+});
+
+describe("every place offered actually puts a line on the page (db/043)", () => {
+  const withLine = (place) => shipmentDocModel(
+    shipmentFromRow(row({ doc_format: { extra: [{ label: "", value: `MARK-${place.toUpperCase()}`, place }] } })),
+    pi, company);
+
+  it("shows the line somewhere on every document, for every place", () => {
+    for (const pl of DOC_PLACES) {
+      const m = withLine(pl.id);
+      const mark = `MARK-${pl.id.toUpperCase()}`;
+      // "head" is on the model, not inside a page — it is the letterhead.
+      const flat = JSON.stringify(m.pages) + JSON.stringify(m.companyNotes || []);
+      expect(flat, `"${pl.title}" puts nothing on the page`).toContain(mark);
+    }
+  });
+
+  it("keeps a row under the table inside the table, spanning it", () => {
+    const m = withLine("table");
+    for (const page of m.pages) {
+      const mine = page.totals.filter((t) => t.some((c) => /MARK-TABLE/.test(String(c.text))));
+      expect(mine, page.title).toHaveLength(1);
+      // one cell, the whole width, and read as words rather than as a figure
+      expect(mine[0], page.title).toHaveLength(1);
+      expect(mine[0][0].span, page.title).toBe(page.columns.length);
+      expect(mine[0][0].left, page.title).toBe(true);
+    }
+  });
+
+  it("puts a line in a block that is switched off nowhere at all", () => {
+    // Asking for a line in the consignee block of a shape that has no
+    // consignee block is a contradiction; the line is simply not drawn.
+    const m = shipmentDocModel(shipmentFromRow(row({
+      doc_format: { hide: ["consignee", "bank"], extra: [
+        { label: "", value: "MARK-CONSIGNEE", place: "consignee" },
+        { label: "", value: "MARK-BANK", place: "bank" }] },
+    })), pi, company);
+    const flat = JSON.stringify(m.pages);
+    expect(flat).not.toContain("MARK-CONSIGNEE");
+    expect(flat).not.toContain("MARK-BANK");
+  });
+
+  it("carries every place through to the Excel sheets and the printed page", () => {
+    const fmt = { extra: DOC_PLACES.slice(0, 9).map((pl) => ({ label: "", value: `X${pl.id}`, place: pl.id })) };
+    const s = shipmentFromRow(row({ doc_format: fmt }));
+    const sheetText = JSON.stringify(shipmentSheets(s, pi, company));
+    const html = renderToString(<ShipmentDocuments s={s} pi={pi} company={company} />);
+    for (const pl of DOC_PLACES) {
+      expect(sheetText, `${pl.id} missing from the workbook`).toContain(`X${pl.id}`);
+      expect(html, `${pl.id} missing from the printed page`).toContain(`X${pl.id}`);
+    }
+  });
+
+  it("still refuses more than ten lines, however many places there are", () => {
+    const eleven = Array.from({ length: 11 }, (_, i) => ({ label: `L${i}`, value: "", place: "foot" }));
+    expect(docFormat({ extra: eleven }).extra).toHaveLength(10);
   });
 });

@@ -17,7 +17,7 @@ import { computeMigrationDrift, describeDrift } from "./lib/migrations.js";
 // The shape a buyer's documents take (db/040): the blocks that can be left
 // off, the places a line of the desk's own can go, and the cleaner both the
 // party form and the invoice form run their panel through before saving.
-import { DOC_BLOCKS, DOC_PLACES, docFormat, docFills, isPlain, hides, asked, extraPreview } from "./lib/doc-format.js";
+import { DOC_BLOCKS, DOC_GROUPS, DOC_PLACES, docFormat, docFills, isPlain, hides, asked, extraPreview } from "./lib/doc-format.js";
 import {
   QUOTATION_COLUMNS, QUOTATION_COLUMNS_DEFAULT, PROFORMA_COLUMNS, PROFORMA_COLUMNS_DEFAULT,
   INVOICE_COLUMNS, INVOICE_COLUMNS_DEFAULT, EMPTY_FILTER, ALL_DATES,
@@ -828,7 +828,7 @@ function boxWeightRow(p) {
  * only half typed does not vanish under their hands. Cleaning happens where
  * it is saved — and again in the database, which has the last word.
  */
-function DocFormatPanel({ value, onChange, note }) {
+export function DocFormatPanel({ value, onChange, note }) {
   const hide = Array.isArray(value && value.hide) ? value.hide : [];
   const extra = Array.isArray(value && value.extra) ? value.extra : [];
   const put = (next) => onChange({ hide, extra, ...next });
@@ -841,19 +841,30 @@ function DocFormatPanel({ value, onChange, note }) {
       <PanelHead title="What these documents show"
         note={note || "Every block is shown unless you switch it off here, and the lines you add are printed on the commercial invoice, the export invoice and the packing list alike."} />
 
+      {/* db/043: twelve of them now, so they are grouped by where on the page
+          they sit — the owner's trouble was not the count but not knowing
+          which part of the invoice a name referred to. */}
       <p className={label}>Blocks to leave off</p>
-      <div className="mb-5 grid gap-2.5 md:grid-cols-3">
-        {DOC_BLOCKS.map((b) => (
-          <label key={b.id} className="flex items-start gap-2 text-sm text-[var(--text)]">
-            <input type="checkbox" className="mt-0.5 h-4 w-4 accent-[var(--accent)]"
-              checked={hide.includes(b.id)} onChange={() => toggle(b.id)} />
-            <span className="flex items-center gap-1.5">
-              <span>{b.title}</span>
-              <PageNote text={b.note} name={`What "${b.title}" covers`} small />
-            </span>
-          </label>
-        ))}
-      </div>
+      {DOC_GROUPS.map((g) => (
+        <div key={g} className="mb-4">
+          <p className="mb-1.5 text-xs text-[var(--muted)]">{g}</p>
+          <div className="grid gap-2.5 md:grid-cols-3">
+            {DOC_BLOCKS.filter((b) => b.group === g).map((b) => (
+              <label key={b.id} className="flex items-start gap-2 text-sm text-[var(--text)]">
+                <input type="checkbox" className="mt-0.5 h-4 w-4 accent-[var(--accent)]"
+                  checked={hide.includes(b.id)} onChange={() => toggle(b.id)} />
+                <span className="flex items-center gap-1.5">
+                  <span>{b.title}</span>
+                  <PageNote text={b.note} name={`What "${b.title}" covers`} small />
+                </span>
+              </label>
+            ))}
+          </div>
+        </div>
+      ))}
+      <p className="mb-5 text-xs text-[var(--muted)]">
+        The goods, the carton count and the signature are not on this list: a document without them is not an invoice.
+      </p>
 
       <p className={label}>Lines of your own</p>
       {extra.length === 0 && (
@@ -2650,7 +2661,7 @@ function ProformaDocument({ pi, company }) {
             <tr key={r}>
               {row.map((c, j) => (c.bare
                 ? <td key={j}></td>
-                : <td key={j} colSpan={c.span} className="num">{c.strong ? <b>{c.text}</b> : c.text}</td>))}
+                : <td key={j} colSpan={c.span} className={c.left ? undefined : "num"}>{c.strong ? <b>{c.text}</b> : c.text}</td>))}
             </tr>
           ))}
         </tbody>
@@ -3436,6 +3447,8 @@ function ExportDocument({ m, page }) {
           <p style={{ fontSize: 18, fontWeight: "bold" }}>{m.companyName}</p>
           <p className="muted" style={{ marginTop: 2, maxWidth: 340 }}>{m.companyAddress}</p>
           <p className="muted" style={{ marginTop: 2 }}>{m.companyIds}</p>
+          {/* db/043: lines of the desk own under the letterhead. */}
+          {(m.companyNotes || []).map((n) => <p key={n} className="muted" style={{ marginTop: 2 }}>{n}</p>)}
         </div>
         <div style={{ textAlign: "right" }}>
           <h1>{page.title}</h1>
@@ -3493,7 +3506,7 @@ function ExportDocument({ m, page }) {
             <tr key={r}>
               {row.map((c, j) => (c.bare
                 ? <td key={j}></td>
-                : <td key={j} colSpan={c.span} className="num">{c.strong ? <b>{c.text}</b> : c.text}</td>))}
+                : <td key={j} colSpan={c.span} className={c.left ? undefined : "num"}>{c.strong ? <b>{c.text}</b> : c.text}</td>))}
             </tr>
           ))}
         </tbody>
@@ -3509,10 +3522,13 @@ function ExportDocument({ m, page }) {
       ))}
 
       <div className="house-section" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: 24 }}>
-        <div className="house-box">
-          <p className="house-label">{page.bank.title}</p>
-          {page.bank.rows.map(([name, value]) => <p key={name}><span className="muted">{name}</span> {value}</p>)}
-        </div>
+        {/* db/043: the whole block goes when the shape leaves it off. */}
+        {page.bank ? (
+          <div className="house-box">
+            <p className="house-label">{page.bank.title}</p>
+            {page.bank.rows.map(([name, value]) => <p key={name}><span className="muted">{name}</span> {value}</p>)}
+          </div>
+        ) : <div />}
         <div style={{ textAlign: "right" }}>
           <p>For <b>{m.signFor}</b></p>
           <p className="muted" style={{ marginTop: 44 }}>{m.signatory}</p>

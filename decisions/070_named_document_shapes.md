@@ -39,3 +39,54 @@ What is NOT done: the answers are per shipment, so a buyer whose credit
 number never changes still types it on each invoice. If that turns out to
 chafe, the shape could carry a default — but defaults that go stale on
 documents are worse than typing, so this waits for the desk to ask.
+
+## Amended again, 2026-12-14 — the lists are drawn from the page (db/043)
+
+The owner, looking at the panel:
+
+> "there is the limited option of blocks leave off selection. not sure which
+>  details need to remove from the invoice. so put the option selection point
+>  to remove from the invoice as per selection. we can select any of invoice
+>  block like for example : marks and number , batch details, weight etc.."
+
+> "also in 'where it goes' in that have option of all like heading, in
+>  shipment, In table, below table and all as per invoice section."
+
+db/040 shipped three switches and three places because three were what one
+Nepal buyer needed. That is the wrong way round: a list of what I happened to
+think of is a list the desk has to keep coming back and asking about.
+
+So both lists are now read off what the documents actually HAVE, in
+`shipment-docs.js`, rather than guessed:
+
+**Twelve blocks**, grouped on screen by where they sit —
+*in the line table*: marks, batch, HSN, packing, the per-box weights under
+each product name; *in the Shipment block*: pre-carriage and port of receipt,
+payment terms; *elsewhere*: consignee, the net and gross weights, the amount
+in words, the bank block, the declaration.
+
+**Nine places** for a line of the desk's own — under the company name, with
+the numbers, in the Buyer block, in the Consignee block, in the Shipment
+block, as a full-width row under the table, with the weights, in the bank
+block, and with the declaration.
+
+Three things are deliberately NOT on the list:
+
+* **the goods, the carton count and the signature.** A document without them
+  is not an invoice. The panel says so under the checkboxes rather than
+  leaving the desk to wonder why they are missing.
+* **a line INSIDE the goods table.** The owner asked for "In table". A row
+  among the products would have to fit the columns and be counted in the
+  totals — that is a product, not a note. "As a row under the table" is the
+  honest version, and it sits inside the table's own border.
+
+The guard that keeps this honest is in `tests/document-format.test.jsx`:
+every block in `DOC_BLOCKS` must visibly change the documents, every place in
+`DOC_PLACES` must visibly put text on the printed page AND in the workbook,
+and the two lists must match the database validator's own lists exactly, in
+both directions. A name that is offered and does nothing is worse than one
+that is missing — it looks saved and is not.
+
+`widthsFor` was the quiet trap: it dropped the first two widths by index. With
+four of six columns now droppable, it reads the ids instead, and a test
+checks the width count against the column count for every combination.
