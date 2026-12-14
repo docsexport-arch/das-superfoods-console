@@ -46,8 +46,10 @@ export const DOC_PLACES = [
   { id: "foot", title: "Under the table, with the weights", note: "Above the bank details and the declaration." },
 ];
 
-// A line with a label but no value prints a rule for the desk to fill in by
-// hand after the document is printed.
+// A line with a heading and nothing typed under it is ASKED on every invoice
+// drawn in this shape (db/042). Left unanswered there too, the document
+// prints a rule for the desk to fill in by hand after it comes off the
+// printer — which is what db/040 always did.
 export const FILL_IN = "______________________";
 
 const knownBlock = (id) => DOC_BLOCKS.some((b) => b.id === id);
@@ -79,7 +81,30 @@ export const isPlain = (fmt) => !fmt.hide.length && !fmt.extra.length;
 export const hides = (fmt, id) => fmt.hide.includes(id);
 export const extrasAt = (fmt, place) => fmt.extra.filter((e) => e.place === place);
 
-// A line as a label and a value, for the two-column blocks…
-export const extraPair = (e) => [e.label, e.label && !e.value ? FILL_IN : e.value];
+/* The lines this shape asks for on every invoice (db/042): the ones with a
+   heading and nothing typed under them. A line that already says something
+   says it on every invoice, so there is nothing to ask. */
+export const asked = (fmt) => fmt.extra.filter((e) => e.label && !e.value);
+
+/* The answers given on one invoice, by the heading they were asked under.
+   Anything unrecognised is dropped, as everywhere else. */
+export function docFills(raw) {
+  const f = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  const out = {};
+  for (const [k, v] of Object.entries(f)) {
+    const key = String(k).trim();
+    const value = String(v == null ? "" : v).trim();
+    if (key && value && Object.keys(out).length < 10) out[key] = value.slice(0, 60);
+  }
+  return out;
+}
+
+// A line as a heading and what follows it, for the two-column blocks. What
+// follows is this invoice's answer, else the shape's own words, else a rule.
+export const extraPair = (e, fills = {}) =>
+  [e.label, e.label ? (fills[e.label] || e.value || FILL_IN) : e.value];
 // …and as one piece of text, for the blocks that are a list of lines.
-export const extraText = (e) => extraPair(e).filter(Boolean).join(" ");
+export const extraText = (e, fills) => extraPair(e, fills).filter(Boolean).join(" ");
+
+// How one line will print, for the preview beside it in the shape editor.
+export const extraPreview = (e) => extraText(docFormat({ extra: [{ ...e, place: "details" }] }).extra[0] || { label: "", value: "" });

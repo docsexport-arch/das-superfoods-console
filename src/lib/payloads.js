@@ -48,6 +48,8 @@ export const SHIPMENT_KEYS = [
   // edit from an older browser, which leaves the shape frozen at invoicing
   // alone; empty means the usual documents.
   "docFormatId",
+  // What was typed into that shape's lines for this shipment (db/042).
+  "docFills",
   // Freight folded into the rate (db/033). The amount itself is "freight",
   // above; which lines carry it, and any rate typed by hand, ride on the items.
   "freightInRate",

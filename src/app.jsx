@@ -17,7 +17,7 @@ import { computeMigrationDrift, describeDrift } from "./lib/migrations.js";
 // The shape a buyer's documents take (db/040): the blocks that can be left
 // off, the places a line of the desk's own can go, and the cleaner both the
 // party form and the invoice form run their panel through before saving.
-import { DOC_BLOCKS, DOC_PLACES, docFormat, isPlain } from "./lib/doc-format.js";
+import { DOC_BLOCKS, DOC_PLACES, docFormat, docFills, isPlain, hides, asked, extraPreview } from "./lib/doc-format.js";
 import {
   QUOTATION_COLUMNS, QUOTATION_COLUMNS_DEFAULT, PROFORMA_COLUMNS, PROFORMA_COLUMNS_DEFAULT,
   INVOICE_COLUMNS, INVOICE_COLUMNS_DEFAULT, EMPTY_FILTER, ALL_DATES,
@@ -860,27 +860,36 @@ function DocFormatPanel({ value, onChange, note }) {
         <p className="mb-3 text-xs text-[var(--muted)]">None. The documents carry what they always have.</p>
       )}
       {extra.map((e, i) => (
-        <div key={i} className="mb-2 grid items-end gap-3 md:grid-cols-[1fr_1fr_13rem_auto]">
-          <Field label={`Line ${i + 1}`}>
-            <input className={input} list="doc-extra-labels" placeholder="Documentary Credit No."
-              value={e.label || ""} onChange={(ev) => setLine(i, "label", ev.target.value)} />
-          </Field>
-          <Field label="What it says"
-            hint="Leave this empty and the document prints a rule to fill in by hand after it is printed. Fill it in and the words themselves are printed.">
-            <input className={input} placeholder="leave empty for a blank to fill in"
-              aria-label={`What line ${i + 1} says`}
-              value={e.value || ""} onChange={(ev) => setLine(i, "value", ev.target.value)} />
-          </Field>
-          <Field label="Where it goes">
-            <select className={input} aria-label={`Where line ${i + 1} goes`}
-              value={e.place || "details"} onChange={(ev) => setLine(i, "place", ev.target.value)}>
-              {DOC_PLACES.map((pl) => <option key={pl.id} value={pl.id}>{pl.title}</option>)}
-            </select>
-          </Field>
-          <button type="button" className="mb-2.5" aria-label={`Remove line ${i + 1}`}
-            onClick={() => put({ extra: extra.filter((_, j) => j !== i) })}>
-            <Trash2 className="h-4 w-4 text-[var(--muted)] hover:text-[var(--status-danger)]" />
-          </button>
+        <div key={i} className="mb-4 border-b border-[var(--line)] pb-3 last:border-0">
+          <div className="grid items-end gap-3 md:grid-cols-[1fr_1fr_13rem_auto]">
+            <Field label={`Line ${i + 1} — heading`}
+              hint="The words printed at the start of the line. Leave it empty if the line is a sentence of its own, such as a bank's name.">
+              <input className={input} list="doc-extra-labels" placeholder="Documentary Credit No."
+                value={e.label || ""} onChange={(ev) => setLine(i, "label", ev.target.value)} />
+            </Field>
+            <Field label="What follows it"
+              hint="Leave this empty and every invoice drawn in this shape asks you for it, because it changes with every shipment. Type something and those exact words print every time instead.">
+              <input className={input} placeholder="leave empty to be asked each time"
+                aria-label={`What follows line ${i + 1}`}
+                value={e.value || ""} onChange={(ev) => setLine(i, "value", ev.target.value)} />
+            </Field>
+            <Field label="Where it goes">
+              <select className={input} aria-label={`Where line ${i + 1} goes`}
+                value={e.place || "details"} onChange={(ev) => setLine(i, "place", ev.target.value)}>
+                {DOC_PLACES.map((pl) => <option key={pl.id} value={pl.id}>{pl.title}</option>)}
+              </select>
+            </Field>
+            <button type="button" className="mb-2.5" aria-label={`Remove line ${i + 1}`}
+              onClick={() => put({ extra: extra.filter((_, j) => j !== i) })}>
+              <Trash2 className="h-4 w-4 text-[var(--muted)] hover:text-[var(--status-danger)]" />
+            </button>
+          </div>
+          {/* Seeing it settles heading-versus-words without anyone explaining it. */}
+          <p className="mt-1 text-xs text-[var(--muted)]">
+            {e.label || e.value
+              ? <React.Fragment>Prints as <span className="text-[var(--text)]">{extraPreview(e)}</span>{e.label && !e.value ? " — and every invoice will ask you for it" : ""}</React.Fragment>
+              : "Nothing typed yet, so this line prints nothing."}
+          </p>
         </div>
       ))}
       {/* The headings this desk has needed so far, offered but never forced. */}
@@ -3016,6 +3025,16 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
   const [paymentTerm, setPaymentTerm] = useState(saved.paymentTerm ?? (pi.paymentTerm || ""));
   // Editing shows the shape this invoice was drawn in; raising shows the buyer's.
   const [shapeId, setShapeId] = useState(() => saved.docFormatId ?? partyShape ?? "");
+  // db/042: the credit number, the date, the truck — asked by the shape,
+  // answered here, and different on every shipment.
+  const [fills, setFills] = useState(() => docFills(saved.docFills));
+  // What the shape asks for and what it leaves off. The shape chosen on this
+  // form wins; an invoice whose shape has since been put away falls back to
+  // the copy frozen onto it, so its boxes do not vanish under the desk.
+  const chosenShape = (store.docShapes || []).find((x) => x.id === shapeId);
+  const shapeFmt = docFormat(chosenShape ? chosenShape.format : (shapeId ? saved.docFormat : null));
+  const askedFor = asked(shapeFmt);
+  const setFill = (k, v) => setFills({ ...fills, [k]: v });
   const [portOfReceipt, setPortOfReceipt] = useState(saved.portOfReceipt || "");
   // The number and the date are typed by the desk (db/030). One number goes
   // on all three documents. Left empty, the old automatic series gives one.
@@ -3080,8 +3099,10 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
     commercialCurrency, commercialConsignee, taxConsignee,
     containerNo, vehicleNo, customSeal, lineSeal, portOfLoading, incoterm,
     preCarriage, portOfReceipt, paymentTerm,
-    // Which shape these three documents are drawn in (db/041).
+    // Which shape these three documents are drawn in (db/041), and what was
+    // typed into the lines it asks for on this shipment (db/042).
     docFormatId: shapeId || "",
+    docFills: docFills(fills),
   });
 
   const submit = async () => {
@@ -3121,16 +3142,22 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
         <Field label="Invoice date"><input type="date" className={input} value={docDate} onChange={(e) => setDocDate(e.target.value)} /></Field>
       </div>
 
-      <p className="mb-3 text-sm font-medium">Marks &amp; numbers</p>
+      {/* db/042: a shape that leaves the Marks column off does not ask for a
+          container or a seal — the documents would not print them. */}
+      <p className="mb-3 text-sm font-medium">{hides(shapeFmt, "marks") ? "Numbers" : "Marks & numbers"}</p>
       <div className="mb-6 grid gap-4 md:grid-cols-4">
         <Field label={`Exchange rate (₹ per ${pi.currency})`} hint={needsRate ? "Needed: the tax invoice is in INR" : "Not needed — this proforma is already in INR"}>
           <input type="number" step="0.01" className={input} value={exchangeRate} disabled={!needsRate}
             onChange={(e) => setExchangeRate(e.target.value)} />
         </Field>
-        <Field label="Container no."><input className={input} value={containerNo} onChange={(e) => setContainerNo(e.target.value)} /></Field>
-        <Field label="Vehicle no."><input className={input} value={vehicleNo} onChange={(e) => setVehicleNo(e.target.value)} /></Field>
-        <Field label="Customs seal"><input className={input} value={customSeal} onChange={(e) => setCustomSeal(e.target.value)} /></Field>
-        <Field label="Line seal"><input className={input} value={lineSeal} onChange={(e) => setLineSeal(e.target.value)} /></Field>
+        {!hides(shapeFmt, "marks") && (
+          <React.Fragment>
+            <Field label="Container no."><input className={input} value={containerNo} onChange={(e) => setContainerNo(e.target.value)} /></Field>
+            <Field label="Vehicle no."><input className={input} value={vehicleNo} onChange={(e) => setVehicleNo(e.target.value)} /></Field>
+            <Field label="Customs seal"><input className={input} value={customSeal} onChange={(e) => setCustomSeal(e.target.value)} /></Field>
+            <Field label="Line seal"><input className={input} value={lineSeal} onChange={(e) => setLineSeal(e.target.value)} /></Field>
+          </React.Fragment>
+        )}
         <Field label="Port of loading"><input className={input} value={portOfLoading} onChange={(e) => setPortOfLoading(e.target.value)} /></Field>
         <Field label="Incoterm">
           <select className={input} value={incoterm} onChange={(e) => setIncoterm(e.target.value)}>
@@ -3140,17 +3167,37 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
         <Field label="Destination"><input className={input} value={pi.destinationPort || ""} disabled /></Field>
       </div>
 
-      <PanelHead title="How the goods reach the port" note="Printed on all three documents." />
-      <div className="mb-6 grid gap-4 md:grid-cols-4">
-        <Field label="Pre-carriage by"><input className={input} value={preCarriage} onChange={(e) => setPreCarriage(e.target.value)} /></Field>
-        <Field label="Port of receipt" hint="The customs port the container is taken at">
-          <input className={input} value={portOfReceipt} onChange={(e) => setPortOfReceipt(e.target.value)} />
-        </Field>
-      </div>
+      {!hides(shapeFmt, "receipt") && (
+        <React.Fragment>
+          <PanelHead title="How the goods reach the port" note="Printed on all three documents." />
+          <div className="mb-6 grid gap-4 md:grid-cols-4">
+            <Field label="Pre-carriage by"><input className={input} value={preCarriage} onChange={(e) => setPreCarriage(e.target.value)} /></Field>
+            <Field label="Port of receipt" hint="The customs port the container is taken at">
+              <input className={input} value={portOfReceipt} onChange={(e) => setPortOfReceipt(e.target.value)} />
+            </Field>
+          </div>
+        </React.Fragment>
+      )}
 
       {/* db/041: it starts as the buyer's shape; another can be named here. */}
       <DocShapePicker value={shapeId} onChange={setShapeId}
         note="Which shape this invoice, its export invoice and its packing list are drawn in. It starts as the buyer's own; naming another here changes this invoice and nothing else." />
+
+      {/* db/042: what that shape asks for, answered for this shipment alone. */}
+      {askedFor.length > 0 && (
+        <div className={panel + " mb-5 p-4"}>
+          <PanelHead title={`What "${chosenShape ? chosenShape.name : "this shape"}" asks for`}
+            note="These change with every shipment, so they are typed here rather than on the shape. Leave one empty and the document prints a blank line to fill in by hand." />
+          <div className="grid gap-4 md:grid-cols-3">
+            {askedFor.map((e) => (
+              <Field key={e.label} label={e.label}>
+                <input className={input} value={fills[e.label] || ""} placeholder="leave empty for a blank line"
+                  onChange={(ev) => setFill(e.label, ev.target.value)} />
+              </Field>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className={panel + " mb-5 p-4"}>
         <PanelHead title="Payment term"

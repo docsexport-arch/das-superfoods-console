@@ -14,7 +14,7 @@ import { fmtDate, fmtNum, toNumber, unitsFromBoxes, amountInWords, packLabel } f
 // The shape this buyer's documents take (db/040). Every page below asks it
 // what to leave out and what to add; a shipment with no format of its own
 // gets the plain one, which hides nothing and adds nothing.
-import { docFormat, hides, extrasAt, extraPair, extraText } from "./doc-format.js";
+import { docFormat, docFills, hides, extrasAt, extraPair, extraText } from "./doc-format.js";
 
 const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
 const round3 = (n) => Math.round((n + Number.EPSILON) * 1000) / 1000;
@@ -100,8 +100,10 @@ export function shipmentHeader(s, docNo, o = {}) {
     ["P.I. No", s.piNo || ""], ["P.I. Date", fmtDate(s.piDate)]];
   if (s.orderNo) rows.push(["Buyer's Order No", s.orderNo], ["Order Date", fmtDate(s.orderDate)]);
   // db/040: a letter of credit number, a consignment note — whatever this
-  // buyer's documents carry here, after the numbers that are always there.
-  extrasAt(docFormat(s.docFormat), "details").forEach((e) => rows.push(extraPair(e)));
+  // buyer's documents carry here, after the numbers that are always there,
+  // answered for this shipment where the desk answered it (db/042).
+  const fills = docFills(s.docFills);
+  extrasAt(docFormat(s.docFormat), "details").forEach((e) => rows.push(extraPair(e, fills)));
   return rows;
 }
 
@@ -118,6 +120,7 @@ export const marksLines = (s) => filled([
 // is deliberately absent (spec 2).
 export const shipmentLines = (s, pi) => {
   const fmt = docFormat(s && s.docFormat);
+  const fills = docFills(s && s.docFills);
   return filled([
   // db/040: a buyer who does not want to read how the goods reached the port.
   ...(hides(fmt, "receipt") ? [] : [
@@ -131,7 +134,7 @@ export const shipmentLines = (s, pi) => {
   (s && s.paymentTerm) || (pi && pi.paymentTerm)
     ? `Payment terms: ${(s && s.paymentTerm) || pi.paymentTerm}` : "",
   // db/040: the desk's own lines about this shipment, under the terms.
-  ...extrasAt(fmt, "shipment").map(extraText),
+  ...extrasAt(fmt, "shipment").map((e) => extraText(e, fills)),
   ]);
 };
 
@@ -186,8 +189,10 @@ export const bankRows = (company) => [
    — and a cell given as a list of texts prints as a line each.             */
 export function shipmentDocModel(s, pi, company = {}) {
   const m = shipmentModel(s, pi);
-  // db/040: what this buyer's documents leave out and what they add.
+  // db/040: what this buyer's documents leave out and what they add, with
+  // this shipment's own answers to the lines the shape asks for (db/042).
   const fmt = docFormat(s && s.docFormat);
+  const fills = docFills(s && s.docFills);
   const companyName = company.name || "Das Superfoods";
   const marks = marksLines(s);
   const symbol = (currency) => (currency === "INR" ? "₹" : "US$");
@@ -228,7 +233,7 @@ export function shipmentDocModel(s, pi, company = {}) {
     `GROSS WEIGHT: ${fmtNum(m.packing.gross, 3)} KGS`,
     // db/040: a consignment note, a credit reference — under the table, above
     // the bank block, on all three documents.
-    ...extrasAt(fmt, "foot").map(extraText),
+    ...extrasAt(fmt, "foot").map((e) => extraText(e, fills)),
   ];
   const bank = { title: "Bank details for transfer", rows: bankRows(company).map(([name, value]) => [`${name}:`, value || "—"]) };
   const party = (label, lines) => ({ label, lines: filled(lines), nameFirst: true });

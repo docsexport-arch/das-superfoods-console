@@ -15,8 +15,8 @@ import { fileURLToPath } from "node:url";
 import { renderToString } from "react-dom/server";
 import { AppCtx, ShipmentDocuments, ShipmentForm, PartyForm, PartiesPage, ShapeSummary } from "../src/app.jsx";
 import { emptyStore, shipmentFromRow } from "../src/lib/db.js";
-import { shipmentCompany, shipmentDocModel, shipmentSheets, shipmentLines } from "../src/lib/shipment-docs.js";
-import { docFormat, DOC_BLOCKS, DOC_PLACES, FILL_IN } from "../src/lib/doc-format.js";
+import { shipmentCompany, shipmentDocModel, shipmentSheets, shipmentLines, shipmentHeader } from "../src/lib/shipment-docs.js";
+import { docFormat, docFills, asked, extraPair, extraPreview, DOC_BLOCKS, DOC_PLACES, FILL_IN } from "../src/lib/doc-format.js";
 import { SHIPMENT_KEYS, PARTY_KEYS, DOC_FORMAT_KEYS } from "../src/lib/payloads.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -285,5 +285,126 @@ describe("the document builder names no buyer", () => {
     // travel lines and the two Excel widths: every one through the one helper
     expect((docs.match(/hides\(fmt, /g) || []).length).toBe(7);
     expect(docs.match(/docFormat\(/g)).toHaveLength(4);
+  });
+});
+
+/* ───────────────────────────────────────────────────────────────────────────
+   db/042 — a shape asks; the shipment answers.
+
+   The owner, having made a shape and used it:
+
+     "date, credit documentery number, vehicle number chnage with every
+      shipment. and didnot showing this option to fill manual entry while
+      making invoice. … after selecting this details no need to add in
+      invoice still showing"
+
+   Two separate complaints, and both are fair:
+
+     * a line with a heading and nothing under it was a rule to fill in by
+       pen. It should be a question the invoice asks;
+     * the invoice FORM went on asking for a container and seals that the
+       chosen shape leaves off the documents entirely.
+   ───────────────────────────────────────────────────────────────────────── */
+describe("a shape asks and the shipment answers (db/042)", () => {
+  const src = (f) => readFileSync(join(ROOT, f), "utf8");
+
+  it("asks only for the lines that have a heading and no words of their own", () => {
+    const fmt = docFormat({
+      extra: [
+        { label: "Documentary Credit No.", value: "", place: "shipment" },
+        { label: "Date", value: "", place: "shipment" },
+        { label: "", value: "STANDARD CHARTERED BANK NEPAL LIMITED", place: "shipment" },
+        { label: "Issued under", value: "UCP 600", place: "foot" },
+      ],
+    });
+    // Two questions. The bank's name and the UCP reference say the same thing
+    // on every shipment, so there is nothing to ask about them.
+    expect(asked(fmt).map((e) => e.label)).toEqual(["Documentary Credit No.", "Date"]);
+  });
+
+  it("prints the answer where the rule used to be, and the rule when unanswered", () => {
+    const line = { label: "Documentary Credit No.", value: "", place: "shipment" };
+    expect(extraPair(line, { "Documentary Credit No.": "LC-99812/26" }))
+      .toEqual(["Documentary Credit No.", "LC-99812/26"]);
+    // Nothing typed on this shipment: the document still prints a rule, which
+    // is exactly what db/040 did, so nothing on file reads differently.
+    expect(extraPair(line, {})).toEqual(["Documentary Credit No.", FILL_IN]);
+    // A line that carries its own words is never overridden by an answer
+    // typed against some other heading.
+    expect(extraPair({ label: "Issued under", value: "UCP 600" }, { Date: "x" }))
+      .toEqual(["Issued under", "UCP 600"]);
+  });
+
+  it("keeps the answers clean: trimmed, capped, and never more than ten", () => {
+    expect(docFills({ "  Date  ": "  12/12/2026 " })).toEqual({ Date: "12/12/2026" });
+    expect(docFills({ Date: "   " })).toEqual({});          // blank is no answer
+    expect(docFills(null)).toEqual({});
+    expect(docFills("Date")).toEqual({});                   // not an object
+    expect(docFills({ Date: "x".repeat(99) }).Date).toHaveLength(60);
+    const many = {}; for (let i = 0; i < 14; i += 1) many[`q${i}`] = "a";
+    expect(Object.keys(docFills(many))).toHaveLength(10);
+  });
+
+  it("puts this shipment's answers on all three documents", () => {
+    const s = {
+      ...nepal,
+      docFills: { "Documentary Credit No.": "LC-99812/26", Date: "12/12/2026",
+                  "Consignment Note": "CN-4471" },
+    };
+    const flat = JSON.stringify(shipmentDocModel(s, pi, company).pages);
+    expect(flat).toContain("LC-99812/26");
+    expect(flat).toContain("CN-4471");
+    // The answered lines no longer print a rule; an unanswered one still does.
+    // These four sit with the numbers, so they come through the header block.
+    const header = (sh) => JSON.stringify(shipmentHeader(sh, pi));
+    expect(header(s)).toContain("LC-99812/26");
+    expect(header({ ...s, docFills: {} })).toContain(FILL_IN);
+    expect(header({ ...s, docFills: {} })).not.toContain("LC-99812/26");
+  });
+
+  it("carries the answers from the shipment row and up to the database", () => {
+    expect(src("src/lib/db.js")).toContain("docFills: r.doc_fills || {}");
+    expect(SHIPMENT_KEYS).toContain("docFills");
+    // The one-payload rule: the console never writes a table directly.
+    expect(src("db/042_document_line_fills.sql"))
+      .toContain("doc_fills = case when p ? 'docFills'");
+    // A save that says nothing about them leaves what is on file alone, so an
+    // older console cannot wipe a shipment's answers.
+    expect(src("db/042_document_line_fills.sql")).toContain("else doc_fills end");
+  });
+
+  it("stops the invoice form asking for what the shape leaves off", () => {
+    const app = src("src/app.jsx");
+    // The container and the seals go with the Marks column…
+    expect(app).toContain(`{!hides(shapeFmt, "marks") && (`);
+    // …and the pre-carriage block goes with the port of receipt.
+    expect(app).toContain(`{!hides(shapeFmt, "receipt") && (`);
+    // The heading loses the word "Marks" when there are no marks to give.
+    expect(app).toContain(`{hides(shapeFmt, "marks") ? "Numbers" : "Marks & numbers"}`);
+  });
+
+  it("asks for the shape's lines on the invoice form, under the picker", () => {
+    const app = src("src/app.jsx");
+    expect(app).toContain("const askedFor = asked(shapeFmt);");
+    expect(app).toContain("{askedFor.length > 0 && (");
+    expect(app).toContain(`placeholder="leave empty for a blank line"`);
+    expect(app).toContain("docFills: docFills(fills),");
+    // An invoice whose shape has since been put away keeps its own boxes,
+    // rather than losing them because the list no longer holds the shape.
+    expect(app).toContain("(shapeId ? saved.docFormat : null)");
+  });
+
+  it("shows, in the shape editor, how each line will print", () => {
+    const app = src("src/app.jsx");
+    expect(app).toContain("{extraPreview(e)}");
+    expect(app).toContain("every invoice will ask you for it");
+    // The two boxes now say which is which, so the bank's name cannot be
+    // typed into the heading by mistake and come out with a rule after it.
+    expect(app).toContain("— heading`}");
+    expect(app).toContain(`<Field label="What follows it"`);
+    expect(extraPreview({ label: "", value: "STANDARD CHARTERED BANK NEPAL LIMITED" }))
+      .toBe("STANDARD CHARTERED BANK NEPAL LIMITED");
+    expect(extraPreview({ label: "Documentary Credit No.", value: "" }))
+      .toBe(`Documentary Credit No. ${FILL_IN}`);
   });
 });

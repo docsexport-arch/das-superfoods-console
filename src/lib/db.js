@@ -197,6 +197,8 @@ export const shipmentFromRow = (r) => ({
   // say which shape it came from, for the form and the detail panel.
   docFormat: r.doc_format || {},
   docFormatId: r.doc_format_id || "", docFormatName: r.doc_format_name || "",
+  // What was typed into the shape's lines for this shipment (db/042).
+  docFills: r.doc_fills || {},
   gstPercent: num(r.gst_percent), roundOff: num(r.round_off), freight: num(r.freight),
   // The freight went inside the rates instead of beside them (db/033). False
   // on every shipment invoiced before that.
