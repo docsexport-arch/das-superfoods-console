@@ -7,10 +7,12 @@
 // the list in the same commit.
 export const PARTY_KEYS = [
   "id", "type", "buyerName", "buyerAddress", "consigneeName", "consigneeAddress",
-  "consigneeOptions", "altBuyers", "country", "currency", "shipmentTerm", "paymentTerm", "docFormat",
+  "consigneeOptions", "altBuyers", "country", "currency", "shipmentTerm", "paymentTerm", "docFormatId",
   "conditions", "portOfLoading", "destinationPort", "products",
   "buyerMobile", "buyerEmail", "buyerTaxId", "consigneeMobile", "consigneeEmail", "consigneeTaxId",
 ];
+// A named document shape (db/041). "remove" puts one away and asks nothing else.
+export const DOC_FORMAT_KEYS = ["id", "name", "format", "remove"];
 // One entry of altBuyers — another name the same party orders under.
 export const ALT_BUYER_KEYS = ["name", "address"];
 export const PARTY_PRODUCT_KEYS = [
@@ -42,9 +44,10 @@ export const SHIPMENT_KEYS = [
   "preCarriage", "portOfReceipt",
   // The term as the desk left it on this invoice (db/036).
   "paymentTerm",
-  // The shape these documents are drawn in (db/040). Absent on an edit from an
-  // older browser, which leaves the format frozen at invoicing alone.
-  "docFormat",
+  // Which named shape these documents are drawn in (db/041). Absent on an
+  // edit from an older browser, which leaves the shape frozen at invoicing
+  // alone; empty means the usual documents.
+  "docFormatId",
   // Freight folded into the rate (db/033). The amount itself is "freight",
   // above; which lines carry it, and any rate typed by hand, ride on the items.
   "freightInRate",
@@ -62,6 +65,7 @@ export const DRAFT_KEYS = ["id", "kind", "title", "refId", "payload", "expectedU
 // Which function each list is sent to — used by the contract test.
 export const RPC_CONTRACT = {
   save_party: [...PARTY_KEYS, ...PARTY_PRODUCT_KEYS, ...ALT_BUYER_KEYS],
+  save_doc_format: DOC_FORMAT_KEYS,
   save_quotation: QUOTATION_KEYS,
   save_proforma: PROFORMA_KEYS,
   save_shipment: SHIPMENT_KEYS,

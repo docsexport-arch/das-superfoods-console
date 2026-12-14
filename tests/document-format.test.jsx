@@ -13,14 +13,15 @@ import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { renderToString } from "react-dom/server";
-import { AppCtx, ShipmentDocuments, ShipmentForm, PartyForm } from "../src/app.jsx";
+import { AppCtx, ShipmentDocuments, ShipmentForm, PartyForm, PartiesPage, ShapeSummary } from "../src/app.jsx";
 import { emptyStore, shipmentFromRow } from "../src/lib/db.js";
 import { shipmentCompany, shipmentDocModel, shipmentSheets, shipmentLines } from "../src/lib/shipment-docs.js";
 import { docFormat, DOC_BLOCKS, DOC_PLACES, FILL_IN } from "../src/lib/doc-format.js";
-import { SHIPMENT_KEYS, PARTY_KEYS } from "../src/lib/payloads.js";
+import { SHIPMENT_KEYS, PARTY_KEYS, DOC_FORMAT_KEYS } from "../src/lib/payloads.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const sql = readFileSync(join(ROOT, "db", "040_document_format.sql"), "utf8").replace(/\r\n/g, "\n");
+const sql41 = readFileSync(join(ROOT, "db", "041_named_document_shapes.sql"), "utf8").replace(/\r\n/g, "\n");
 
 const line = { id: "l1", name: "Sample Butter 340g", hsn: "20081100", boxQty: 240, rate: 17.77, mrp: 0,
   netWt: 1.36, grossWt: 1.52, packsPerBox: 4, weightPerPackG: 340, packWeightUnit: "g",
@@ -178,55 +179,99 @@ describe("the Pareli invoice: three blocks off, four lines of its own", () => {
   });
 });
 
-describe("where a format lives and how it travels", () => {
-  it("is a key on the party and on the shipment, so both can carry one", () => {
-    expect(PARTY_KEYS).toContain("docFormat");
-    expect(SHIPMENT_KEYS).toContain("docFormat");
+describe("a shape is made once and picked by name (db/041)", () => {
+  const SHAPE = { id: "ffffffff-ffff-4fff-8fff-ffffffffffff", name: "Nepal L/C set", format: NEPAL };
+  const party = { id: pi.partyId, type: "international", buyerName: pi.buyerName, buyerAddress: pi.buyerAddress,
+    consigneeName: "", consigneeAddress: "", country: "Nepal", currency: "USD", shipmentTerm: "CIF",
+    paymentTerm: "", conditions: "", portOfLoading: "Raxaul", destinationPort: "Birgunj",
+    consigneeOptions: [], altBuyers: [], products: [], docFormatId: SHAPE.id };
+
+  it("a party and an invoice name a shape; neither carries one of its own", () => {
+    expect(PARTY_KEYS).toContain("docFormatId");
+    expect(SHIPMENT_KEYS).toContain("docFormatId");
+    expect(PARTY_KEYS).not.toContain("docFormat");
+    expect(SHIPMENT_KEYS).not.toContain("docFormat");
+    expect(DOC_FORMAT_KEYS).toEqual(["id", "name", "format", "remove"]);
   });
 
-  it("is frozen onto an invoice when it is raised, from the party master", () => {
-    expect(sql).toMatch(/select pa\.doc_format from public\.parties pa where pa\.id = v_pi\.party_id/);
-    // and an edit that carries no format leaves the frozen one alone
-    expect(sql).toMatch(/doc_format = case when p \? 'docFormat' then public\._doc_format\(p -> 'docFormat'\) else doc_format end/);
+  it("two live shapes cannot share a name, however they are capitalised", () => {
+    expect(sql41).toMatch(/unique index if not exists document_formats_name_live[\s\S]*lower\(name\)[\s\S]*where deleted_at is null/);
+    expect(sql41).toMatch(/There is already a document shape called that/);
   });
 
-  it("so editing the party master later does not reshape an invoice already raised", () => {
-    // Two invoices for the same buyer, drawn from their own stored formats and
-    // from nothing else: the documents never look the party up.
-    expect(shipmentDocModel(plain, pi, company).pages[0].columns.map((c) => c.label))
-      .toContain("Batch No. / MFG / Best before");
-    expect(shipmentDocModel(nepal, pi, company).pages[0].columns.map((c) => c.label))
-      .not.toContain("Batch No. / MFG / Best before");
-    expect(readFileSync(join(ROOT, "src", "lib", "shipment-docs.js"), "utf8")).not.toContain("parties");
+  it("the browser may read the shapes but never write one", () => {
+    expect(sql41).toMatch(/create policy document_formats_read on public\.document_formats for select/);
+    expect(sql41).toMatch(/document_formats must only be written through save_doc_format/);
+    expect(sql41).toMatch(/grant execute on function public\.save_doc_format\(jsonb\) to authenticated/);
+    // and only someone who may touch the party master
+    expect(sql41).toMatch(/if not public\.has_access\('parties'\) then/);
   });
 
-  it("starts a new invoice from the buyer's format, and an edit from the invoice's", () => {
-    const party = { id: pi.partyId, buyerName: pi.buyerName, docFormat: NEPAL, products: [], consigneeOptions: [] };
-    const fresh = draw(<ShipmentForm pi={pi} onSave={() => {}} onCancel={() => {}} />, { parties: [party] });
-    expect(fresh).toContain("What these documents show");
-    // the buyer's three switches arrive ticked
-    expect((fresh.match(/checked=""/g) || []).length).toBeGreaterThanOrEqual(3);
-    expect(fresh).toContain("Documentary Credit No.");
+  it("an invoice copies the shape rather than pointing at it, so a reprint cannot change", () => {
+    expect(sql41).toMatch(/v_shape_id, v_shape, v_shape_nm,/);
+    expect(sql41).toMatch(/doc_format {6}= case when p \? 'docFormatId' then v_shape else doc_format end,/);
+    // the copy is what the documents read — not the shape, and never the party
+    const docs = readFileSync(join(ROOT, "src", "lib", "shipment-docs.js"), "utf8");
+    expect(docs).toContain("docFormat(s && s.docFormat)");
+    expect(docs).not.toContain("docShapes");
   });
 
-  it("offers the same panel in the party master", () => {
-    const blank = draw(<PartyForm tab="international" onSave={() => {}} onCancel={() => {}} />);
-    expect(blank).toContain("What these documents show");
-    // an ampersand reaches the page escaped, as every heading on it does
-    const shown = (html, t) => html.includes(t.replace(/&/g, "&amp;"));
-    for (const b of DOC_BLOCKS) expect(shown(blank, b.title), b.id).toBe(true);
-    // a buyer with nothing set reads as the plain documents, and offers no
-    // "where it goes" list until there is a line to place
-    expect(blank).toContain("None. The documents carry what they always have.");
-    for (const pl of DOC_PLACES) expect(shown(blank, pl.title), pl.id).toBe(false);
+  it("putting a shape away leaves every party and every invoice standing", () => {
+    expect(sql41).toMatch(/set deleted_at = now\(\)/);
+    // the lookup ignores a shape put away, so a party that pointed at one
+    // falls back to '{}' — the usual documents
+    expect(sql41).toMatch(/where f\.id = v_shape_id and f\.deleted_at is null/);
+    expect(sql41).toMatch(/v_shape := coalesce\(v_shape, '\{\}'::jsonb\);/);
+  });
 
-    const saved = { id: pi.partyId, type: "international", buyerName: pi.buyerName, buyerAddress: pi.buyerAddress,
-      consigneeName: "", consigneeAddress: "", country: "Nepal", currency: "USD", shipmentTerm: "CIF",
-      paymentTerm: "", conditions: "", portOfLoading: "Raxaul", destinationPort: "Birgunj",
-      consigneeOptions: [], altBuyers: [], products: [], docFormat: NEPAL };
-    const html = draw(<PartyForm tab="international" initial={saved} onSave={() => {}} onCancel={() => {}} />);
-    for (const pl of DOC_PLACES) expect(shown(html, pl.title), pl.id).toBe(true);
-    expect(html).toContain("STANDARD CHARTERED BANK NEPAL LIMITED");
+  it("the party form picks a shape by name and does not offer to type one", () => {
+    const html = draw(<PartyForm tab="international" initial={party} onSave={() => {}} onCancel={() => {}} />,
+      { parties: [party], docShapes: [SHAPE] });
+    expect(html).toContain("Document shape");
+    expect(html).toContain("Nepal L/C set");
+    expect(html).toContain("The usual documents");
+    // what the shape does is said beside it, so nobody opens it to remember
+    expect(html).toContain("Leaves off:");
+    expect(html).toContain("Documentary Credit No.");
+    // the shape itself is made elsewhere
+    expect(html).not.toContain("What these documents show");
+    expect(html).not.toContain("Blocks to leave off");
+  });
+
+  it("a new invoice arrives already on the buyer's shape", () => {
+    const html = draw(<ShipmentForm pi={pi} onSave={() => {}} onCancel={() => {}} />,
+      { parties: [party], docShapes: [SHAPE] });
+    expect(html).toContain("Document shape");
+    expect(html).toMatch(/<option value="ffffffff-ffff-4fff-8fff-ffffffffffff" selected="">Nepal L\/C set<\/option>/);
+  });
+
+  it("a buyer with no shape, and a console with none at all, read as the usual documents", () => {
+    const bare = { ...party, docFormatId: "" };
+    const html = draw(<ShipmentForm pi={pi} onSave={() => {}} onCancel={() => {}} />,
+      { parties: [bare], docShapes: [SHAPE] });
+    expect(html).toMatch(/<option value="" selected="">The usual documents<\/option>/);
+    const empty = draw(<PartyForm tab="international" onSave={() => {}} onCancel={() => {}} />, { docShapes: [] });
+    expect(empty).toContain("No shapes have been made yet");
+  });
+
+  it("the shapes are made, changed and put away in one list on the party screen", () => {
+    const html = draw(<PartiesPage initialView="list" />, { parties: [party], docShapes: [SHAPE] });
+    expect(html).toContain("Document shapes");
+    expect(html).toContain("Nepal L/C set");
+    expect(html).toContain("New shape");
+    expect(html).toContain("Change");
+    expect(html).toContain("Put away");
+    // and the warning that matters: changing one does not reach paper already sent
+    expect(html).toContain("paper already sent keeps the shape it went out in");
+  });
+
+  it("says in one line what a shape does, without opening it", () => {
+    const plainSummary = renderToString(<ShapeSummary format={{}} />);
+    expect(plainSummary).toContain("Everything the documents normally show");
+    const busy = renderToString(<ShapeSummary format={NEPAL} />);
+    expect(busy).toContain("Marks &amp; Nos. / Container No.");
+    expect(busy).toContain("Documentary Credit No.");
+    expect(busy).toContain("STANDARD CHARTERED BANK NEPAL LIMITED");
   });
 });
 

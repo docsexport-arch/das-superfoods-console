@@ -38,6 +38,11 @@ a green build.
       carries none of them (decisions/052), so the console neither shows nor
       sends them and the columns stand empty. Take the three keys out of
       `save_shipment` with them.
+- [ ] Then drop `parties.doc_format`: db/040 gave a buyer a document format of
+      its own, and db/041 replaced it two days later with a named shape the
+      party points at (`doc_format_id`). Nothing was ever typed into the
+      column — every row holds `{}` — so dropping it loses nothing. Check that
+      first, then drop it.
 - [ ] Then decide what to do with `parties.port_of_loading` / `destination_port`:
       ports are typed on the proforma now (decisions/014) and the party form no
       longer shows them. Drop the columns once no proforma should be pre-filled

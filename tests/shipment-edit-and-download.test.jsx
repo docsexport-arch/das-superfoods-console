@@ -423,8 +423,10 @@ describe("what the database does with an edit", () => {
       "031_export_document_fields.sql", "032_company_profile_details.sql", "033_freight_into_rate.sql",
       // db/036 gave it the invoice's own payment term (decisions/064); db/039
       // froze the IFSC onto the company block it stores (decisions/068).
-      // db/040 gave it the document format, frozen with the company block.
-      "036_shipment_payment_term.sql", "039_shipment_snapshot_ifsc.sql", "040_document_format.sql"]);
+      // db/040 gave it the document format, frozen with the company block;
+      // db/041 made that format a named shape, copied from the party master.
+      "036_shipment_payment_term.sql", "039_shipment_snapshot_ifsc.sql", "040_document_format.sql",
+      "041_named_document_shapes.sql"]);
   });
 
   it("stores what the export documents carry of their own, on both branches", () => {

@@ -17,7 +17,7 @@ import { computeMigrationDrift, describeDrift } from "./lib/migrations.js";
 // The shape a buyer's documents take (db/040): the blocks that can be left
 // off, the places a line of the desk's own can go, and the cleaner both the
 // party form and the invoice form run their panel through before saving.
-import { DOC_BLOCKS, DOC_PLACES, docFormat } from "./lib/doc-format.js";
+import { DOC_BLOCKS, DOC_PLACES, docFormat, isPlain } from "./lib/doc-format.js";
 import {
   QUOTATION_COLUMNS, QUOTATION_COLUMNS_DEFAULT, PROFORMA_COLUMNS, PROFORMA_COLUMNS_DEFAULT,
   INVOICE_COLUMNS, INVOICE_COLUMNS_DEFAULT, EMPTY_FILTER, ALL_DATES,
@@ -36,7 +36,7 @@ import {
 import { proformaSheetRows, proformaLineAmount, proformaUnits, fileSafe, PROFORMA_SHEET_WIDTHS, quotationModel, quotationFileName, proformaModel } from "./lib/documents.js";
 import { downloadQuotationWord, downloadProformaWord, downloadShipmentWord } from "./lib/word.js";
 import {
-  pick, PARTY_KEYS, PARTY_PRODUCT_KEYS, QUOTATION_KEYS, PROFORMA_KEYS, SHIPMENT_KEYS, COMPANY_KEYS, DRAFT_KEYS,
+  pick, PARTY_KEYS, PARTY_PRODUCT_KEYS, QUOTATION_KEYS, PROFORMA_KEYS, SHIPMENT_KEYS, COMPANY_KEYS, DRAFT_KEYS, DOC_FORMAT_KEYS,
 } from "./lib/payloads.js";
 import {
   card, panel, input, btn, btnGhost, th, td, tdNum, label, errText,
@@ -897,6 +897,135 @@ function DocFormatPanel({ value, onChange, note }) {
   );
 }
 
+/* What a shape does, in a line, so nobody has to open it to remember. */
+export function ShapeSummary({ format }) {
+  const fmt = docFormat(format);
+  if (isPlain(fmt)) return <p className="text-xs text-[var(--muted)]">Everything the documents normally show, and nothing added.</p>;
+  const off = fmt.hide.map((id) => (DOC_BLOCKS.find((b) => b.id === id) || {}).title).filter(Boolean);
+  return (
+    <div className="text-xs text-[var(--muted)]">
+      {off.length > 0 && <p>Leaves off: {off.join(" · ")}</p>}
+      {fmt.extra.length > 0 && <p className="mt-1">Adds: {fmt.extra.map((e) => e.label || e.value).join(" · ")}</p>}
+    </div>
+  );
+}
+
+/* Pick a shape by name (db/041) — on a buyer, and on an invoice.
+ *
+ * This is the whole of the choosing. The shape itself is made once, under
+ * View or Edit party, and after that it is never typed again: twenty buyers
+ * can be drawn in the same one, and changing that one changes what all twenty
+ * get next time.
+ */
+function DocShapePicker({ value, onChange, note, label = "Drawn in" }) {
+  const { store } = useApp();
+  const shapes = store.docShapes || [];
+  const chosen = shapes.find((x) => x.id === value);
+  return (
+    <div className={panel + " mb-5 p-4"}>
+      <PanelHead title="Document shape" note={note} />
+      <div className="grid gap-4 md:grid-cols-[20rem_1fr] md:items-center">
+        <Field label={label}>
+          <select className={input} value={value || ""} onChange={(e) => onChange(e.target.value)}>
+            <option value="">The usual documents</option>
+            {shapes.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+          </select>
+        </Field>
+        <ShapeSummary format={chosen ? chosen.format : null} />
+      </div>
+      {shapes.length === 0 && (
+        <p className="mt-3 text-xs text-[var(--muted)]">
+          No shapes have been made yet. They are made once under View or Edit party, and picked by name from here afterwards.
+        </p>
+      )}
+    </div>
+  );
+}
+
+/* Where shapes are made and changed — one list, on the party screen.
+ *
+ * Changing a shape changes the invoices raised AFTER it and nothing else:
+ * every invoice keeps a copy of the shape as it stood the day it went out.
+ */
+function DocShapesPanel({ shapes, onSave, onRemove }) {
+  const [openId, setOpenId] = useState(null);     // a shape's id, or "new"
+  const [name, setName] = useState("");
+  const [format, setFormat] = useState({ hide: [], extra: [] });
+  const [confirmId, setConfirmId] = useState(null);
+  const open = (x) => {
+    setConfirmId(null);
+    setOpenId(x ? x.id : "new");
+    setName(x ? x.name : "");
+    setFormat(x ? x.format : { hide: [], extra: [] });
+  };
+  const close = () => { setOpenId(null); setConfirmId(null); };
+
+  return (
+    <div className={card + " mb-6 p-6"}>
+      <PanelHead title="Document shapes"
+        note="A shape says what a set of documents leaves off and what it adds. Make one here, give it a name, and pick it by name on a buyer or on an invoice — any number of buyers can share one. Changing a shape changes the invoices raised after it; paper already sent keeps the shape it went out in.">
+        {openId === null && (
+          <button type="button" className={btnGhost + " flex items-center gap-1.5"} onClick={() => open(null)}>
+            <Plus className="h-4 w-4" /> New shape
+          </button>
+        )}
+      </PanelHead>
+
+      {shapes.length === 0 && openId === null && (
+        <p className="text-sm text-[var(--muted)]">None yet. Every buyer gets the usual documents until a shape is made and picked.</p>
+      )}
+
+      {openId === null && shapes.length > 0 && (
+        <div className="divide-y divide-[var(--line)]">
+          {shapes.map((x) => (
+            <div key={x.id} className="flex items-start justify-between gap-4 py-3">
+              <div>
+                <p className="text-sm font-medium">{x.name}</p>
+                <div className="mt-1"><ShapeSummary format={x.format} /></div>
+              </div>
+              <span className="flex shrink-0 items-center gap-3">
+                <button type="button" className="text-xs text-[var(--accent)]" onClick={() => open(x)}>Change</button>
+                {confirmId === x.id ? (
+                  <React.Fragment>
+                    <span className="text-xs text-[var(--muted)]">Put it away?</span>
+                    <button type="button" className="text-xs text-[var(--status-danger)]"
+                      onClick={() => { setConfirmId(null); onRemove(x); }}>Yes</button>
+                    <button type="button" className="text-xs text-[var(--muted)]" onClick={() => setConfirmId(null)}>No</button>
+                  </React.Fragment>
+                ) : (
+                  <button type="button" className="text-xs text-[var(--muted)]" aria-label={`Put away ${x.name}`}
+                    onClick={() => setConfirmId(x.id)}>Put away</button>
+                )}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {openId !== null && (
+        <React.Fragment>
+          <div className="mb-4 md:w-80">
+            <Field label="Name" hint="What the desk calls this set of documents — the name you will pick from a list afterwards.">
+              <input className={input} placeholder="Nepal L/C set" value={name} onChange={(e) => setName(e.target.value)} />
+            </Field>
+          </div>
+          <DocFormatPanel value={format} onChange={setFormat} />
+          <div className="flex justify-end gap-3">
+            <button type="button" onClick={close} className={btnGhost}>Cancel</button>
+            <button type="button" className={btn} disabled={!name.trim()}
+              onClick={async () => {
+                if (await onSave({ id: openId === "new" ? undefined : openId, name: name.trim(), format: docFormat(format) })) close();
+              }}>
+              {openId === "new" ? "Make this shape" : "Save changes"}
+            </button>
+          </div>
+          {!name.trim() && <p className="mt-2 text-right text-xs text-[var(--muted)]">A shape needs a name before it can be saved.</p>}
+        </React.Fragment>
+      )}
+    </div>
+  );
+}
+
 function PartyForm({ tab, initial, draft, onSave, onSaveDraft, onCancel, closable = true, cancelLabel = "Cancel" }) {
   const isEdit = Boolean(initial);
   // Continuing a draft (db/017): the form starts exactly as it was left — the
@@ -908,9 +1037,9 @@ function PartyForm({ tab, initial, draft, onSave, onSaveDraft, onCancel, closabl
     shipmentTerm: "", paymentTerm: "", conditions: "", portOfLoading: "", destinationPort: "",
     consigneeOptions: [], altBuyers: [],
     buyerMobile: "", buyerEmail: "", buyerTaxId: "", consigneeMobile: "", consigneeEmail: "", consigneeTaxId: "",
-    // The shape this buyer's documents take (db/040). Nothing hidden, nothing
-    // added — which is what every party on file had before the panel existed.
-    docFormat: { hide: [], extra: [] },
+    // Which named shape this buyer's documents are drawn in (db/041). Empty
+    // is the usual documents, which is what every party on file had before.
+    docFormatId: "",
   };
   const [f, setF] = useState(() => initial || (left && left.f && typeof left.f === "object" ? { ...blank, ...left.f, type: tab } : blank));
   const [products, setProducts] = useState(() => (left && Array.isArray(left.products)
@@ -1006,10 +1135,9 @@ function PartyForm({ tab, initial, draft, onSave, onSaveDraft, onCancel, closabl
           <Plus className="h-4 w-4" /> Add another name
         </button>
       </div>
-      {/* db/040: what this buyer's invoices show. Typed once here; every
-          invoice raised for them starts from it, and can still be changed. */}
-      <DocFormatPanel value={f.docFormat} onChange={(v) => set("docFormat", v)}
-        note="This buyer's invoices, export invoices and packing lists start from what you set here. Nothing changes for anyone else, and an invoice already raised keeps the shape it was issued in." />
+      {/* db/041: picked by name, never typed here. */}
+      <DocShapePicker value={f.docFormatId} onChange={(v) => set("docFormatId", v)}
+        note="Which shape this buyer's invoices, export invoices and packing lists are drawn in. Every invoice you raise for them starts here; an invoice already raised keeps the shape it went out in." />
 
       <p className="mb-2 text-sm font-medium">Products</p>
       <ProductRows products={products} setProducts={setProducts} mode={tab} />
@@ -1034,8 +1162,7 @@ function PartyForm({ tab, initial, draft, onSave, onSaveDraft, onCancel, closabl
               secondaryName: String(p.secondaryName || "").trim(),
             }));
             const party = { ...f, conditions: conditionsToText(conditions), products: lines, consigneeOptions,
-              // Half-typed lines are dropped here as the database drops them.
-              docFormat: docFormat(f.docFormat) };
+              docFormatId: f.docFormatId || "" };
             onSave(isEdit ? party : { id: tempId(), ...party });
           }}
           className={btn}
@@ -1147,6 +1274,29 @@ function PartiesPage({ initialView = "create" }) {
     return message === "";
   };
 
+  // db/041. Making, renaming and changing a shape are one call; putting one
+  // away is the same call with "remove", and never touches a party or an
+  // invoice — a party that pointed at it falls back to the usual documents,
+  // and an invoice keeps the copy it froze.
+  const saveShape = async (shape) => {
+    const message = await attempt(async () => {
+      await call("save_doc_format", { p: pick(shape, DOC_FORMAT_KEYS) });
+      await refresh();
+    });
+    setSaveError(message);
+    if (!message) setNotice(`Document shape "${shape.name}" saved. Pick it by name on a buyer or an invoice.`);
+    return message === "";
+  };
+
+  const removeShape = async (shape) => {
+    const message = await attempt(async () => {
+      await call("save_doc_format", { p: { id: shape.id, remove: true } });
+      await refresh();
+    });
+    setSaveError(message);
+    if (!message) setNotice(`"${shape.name}" was put away. Buyers that used it get the usual documents from now on; invoices already raised are untouched.`);
+  };
+
   const deleteParty = async (p) => {
     const message = await attempt(async () => {
       await call("delete_party", { p_id: p.id });
@@ -1244,6 +1394,7 @@ function PartiesPage({ initialView = "create" }) {
 
       {view === "list" && (
         <React.Fragment>
+          {!editing && <DocShapesPanel shapes={store.docShapes} onSave={saveShape} onRemove={removeShape} />}
           {editing && <PartyForm key={editing.id} tab={editing.type} initial={editing} onCancel={() => setEditingId(null)} onSave={async (u) => {
             if (await saveParty(u)) { setEditingId(null); setNotice(`${u.buyerName} was updated.`); }
           }} />}
@@ -2829,9 +2980,9 @@ function ProformaPage({ initialTab = "open" }) {
 function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error }) {
   const { store } = useApp();
   const needsRate = pi.currency !== "INR";
-  // The buyer's standing document format (db/040). A new invoice starts from
-  // it; one already raised keeps the copy frozen onto it instead.
-  const partyFormat = (store.parties.find((x) => x.id === pi.partyId) || {}).docFormat;
+  // The buyer's standing shape (db/041). A new invoice starts from it; one
+  // already raised keeps the shape it was drawn in.
+  const partyShape = (store.parties.find((x) => x.id === pi.partyId) || {}).docFormatId;
   // The form starts from one of three things: the proforma alone, a saved
   // draft, or — when editing — the shipment itself, read into a draft's shape.
   const saved = editing ? {
@@ -2843,7 +2994,7 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
     otherAdj: editing.otherAdj, otherReason: editing.otherReason, freightInRate: editing.freightInRate,
     taxConsignee: editing.taxInvoice.consignee, commercialCurrency: editing.commercialInvoice.currency,
     commercialConsignee: editing.commercialInvoice.consignee, items: editing.items,
-    paymentTerm: editing.paymentTerm, docFormat: editing.docFormat,
+    paymentTerm: editing.paymentTerm, docFormatId: editing.docFormatId,
   } : (draft && draft.payload) || {};
   const [exchangeRate, setExchangeRate] = useState(saved.exchangeRate ?? (needsRate ? "" : "1"));
   const [containerNo, setContainerNo] = useState(saved.containerNo || "");
@@ -2864,7 +3015,7 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
      with them. Edited here, neither the proforma nor the party changes. */
   const [paymentTerm, setPaymentTerm] = useState(saved.paymentTerm ?? (pi.paymentTerm || ""));
   // Editing shows the shape this invoice was drawn in; raising shows the buyer's.
-  const [format, setFormat] = useState(() => docFormat(saved.docFormat ?? partyFormat));
+  const [shapeId, setShapeId] = useState(() => saved.docFormatId ?? partyShape ?? "");
   const [portOfReceipt, setPortOfReceipt] = useState(saved.portOfReceipt || "");
   // The number and the date are typed by the desk (db/030). One number goes
   // on all three documents. Left empty, the old automatic series gives one.
@@ -2929,8 +3080,8 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
     commercialCurrency, commercialConsignee, taxConsignee,
     containerNo, vehicleNo, customSeal, lineSeal, portOfLoading, incoterm,
     preCarriage, portOfReceipt, paymentTerm,
-    // The shape these three documents take (db/040).
-    docFormat: docFormat(format),
+    // Which shape these three documents are drawn in (db/041).
+    docFormatId: shapeId || "",
   });
 
   const submit = async () => {
@@ -2997,10 +3148,9 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
         </Field>
       </div>
 
-      {/* db/040: what this set of documents shows. It starts as the buyer's
-          standing format and can be changed for this invoice alone. */}
-      <DocFormatPanel value={format} onChange={setFormat}
-        note="This invoice, its export invoice and its packing list. It starts as the buyer's standing format from the party master; changing it here changes this invoice and nothing else." />
+      {/* db/041: it starts as the buyer's shape; another can be named here. */}
+      <DocShapePicker value={shapeId} onChange={setShapeId}
+        note="Which shape this invoice, its export invoice and its packing list are drawn in. It starts as the buyer's own; naming another here changes this invoice and nothing else." />
 
       <div className={panel + " mb-5 p-4"}>
         <PanelHead title="Payment term"
