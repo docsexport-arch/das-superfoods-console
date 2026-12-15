@@ -159,6 +159,10 @@ export const proformaFromRow = (r) => ({
   quotationRef: r.quotation_ref,
   buyerName: r.buyer_name, buyerAddress: r.buyer_address,
   consigneeName: r.consignee_name, consigneeAddress: r.consignee_address,
+  // How to reach them, frozen onto this proforma when it was saved (db/044).
+  buyerMobile: r.buyer_mobile || "", buyerEmail: r.buyer_email || "", buyerTaxId: r.buyer_tax_id || "",
+  consigneeMobile: r.consignee_mobile || "", consigneeEmail: r.consignee_email || "",
+  consigneeTaxId: r.consignee_tax_id || "",
   consigneeOptions: r.consignee_options || [],
   portOfLoading: r.port_of_loading, destinationPort: r.destination_port,
   shipmentTerm: r.shipment_term, paymentTerm: r.payment_term, conditions: r.conditions,
@@ -179,6 +183,11 @@ export const shipmentFromRow = (r) => ({
   id: r.id, docNo: r.doc_no, taxDocNo: r.tax_doc_no, commercialDocNo: r.commercial_doc_no,
   date: r.doc_date, piId: r.proforma_id, piNo: r.proforma_no, piDate: r.proforma_date,
   buyerName: r.buyer_name, buyerAddress: r.buyer_address,
+  // How to reach them, as the proforma held it when this invoice was raised
+  // (db/044). An invoice raised before that migration carries none.
+  buyerMobile: r.buyer_mobile || "", buyerEmail: r.buyer_email || "", buyerTaxId: r.buyer_tax_id || "",
+  consigneeMobile: r.consignee_mobile || "", consigneeEmail: r.consignee_email || "",
+  consigneeTaxId: r.consignee_tax_id || "",
   orderNo: r.order_no, orderDate: r.order_date,
   exchangeRate: num(r.exchange_rate), containerNo: r.container_no, vehicleNo: r.vehicle_no,
   customSeal: r.customs_seal, lineSeal: r.line_seal,

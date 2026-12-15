@@ -2629,6 +2629,9 @@ function ProformaDocument({ pi, company }) {
             <p className="house-label">{p.label}</p>
             <p style={{ fontWeight: "bold" }}>{p.name}</p>
             <p className="muted">{p.address}</p>
+            {/* db/044: the telephone, the e-mail and the tax number, each
+                only when this party has one. */}
+            {(p.contact || []).map((line) => <p key={line} className="muted">{line}</p>)}
           </div>
         ))}
       </div>
@@ -3436,7 +3439,7 @@ function DocCell({ value, num }) {
   );
 }
 
-function ExportDocument({ m, page }) {
+export function ExportDocument({ m, page }) {
   return (
     <div className="doc house">
       {/* The letterhead on its band, the label the document gives us over it

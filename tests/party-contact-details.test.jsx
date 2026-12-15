@@ -5,6 +5,7 @@
 // does not know them; a box on one kind of party and missing on the other.
 import React from "react";
 import { describe, it, expect } from "vitest";
+import { contactLines, contactBits } from "../src/lib/format.js";
 import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -178,10 +179,49 @@ describe("where the details go, and where they do not", () => {
     }
   });
 
-  it("no document prints them yet — a proforma or shipment is unchanged", () => {
+  /* This said the opposite until db/044. The party master held all six and
+     no document printed one, which the owner found on reading an invoice:
+     "the contact number, mail id and tax id doesn't mentioned in the
+     document". They are on every document now, by the one helper, so the
+     proforma and the three export documents cannot drift apart in how they
+     word a telephone line. */
+  it("every document builder reaches for them", () => {
     for (const f of ["documents.js", "shipment-docs.js"]) {
       const src = text("src", "lib", f);
-      for (const k of KEYS) expect(src).not.toContain(k);
+      expect(src).toContain("contactLines");
+      for (const k of ["buyerMobile", "buyerEmail", "buyerTaxId",
+                       "consigneeMobile", "consigneeEmail", "consigneeTaxId"]) {
+        expect(src, `${f} should print ${k}`).toContain(k);
+      }
     }
+  });
+
+  it("a party with nothing on file gets no empty label", () => {
+    expect(contactLines({})).toEqual([]);
+    expect(contactLines({ mobile: "", email: "   ", taxId: null })).toEqual([]);
+    expect(contactLines({ mobile: " +977-1-4567890 " })).toEqual(["Tel: +977-1-4567890"]);
+    // One line under the address, not three: three on each of the buyer and
+    // the consignee cost six lines, and the sheet has about three to give.
+    expect(contactLines({ mobile: "1", email: "a@b.co", taxId: "601" }))
+      .toEqual(["Tel: 1   ·   Email: a@b.co   ·   Tax ID: 601"]);
+    expect(contactBits({ mobile: "1", email: "a@b.co", taxId: "601" }))
+      .toEqual(["Tel: 1", "Email: a@b.co", "Tax ID: 601"]);
+  });
+
+  it("db/044 freezes them onto the proforma and carries them to the shipment", () => {
+    const sql44 = text("db", "044_buyer_and_consignee_contacts.sql");
+    for (const t of ["proformas", "shipments"]) {
+      for (const c of ["buyer_mobile", "buyer_email", "buyer_tax_id",
+                       "consignee_mobile", "consignee_email", "consignee_tax_id"]) {
+        expect(sql44).toContain(`alter table public.${t} add column if not exists ${c}`);
+      }
+    }
+    // The party fills the proforma; the proforma fills the shipment.
+    expect(sql44).toContain("into v_c from public.parties");
+    expect(sql44).toContain("v_pi.buyer_mobile");
+    // …and the lookup lands once, not in both "if v_id is not null" blocks.
+    expect(sql44).toContain("should read the party''s contacts once");
+    expect(EXPECTED_MIGRATION).toBeGreaterThanOrEqual(44);
+    expect(sql44).toContain("values (44, 'buyer_and_consignee_contacts')");
   });
 });

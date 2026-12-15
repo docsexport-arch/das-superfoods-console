@@ -116,10 +116,12 @@ html, body {
      border instead, so the page looks the same as before. The side margins
      stay on @page, so they hold on a document that runs past one page. */
   @page { size: A4; margin: 0 14mm; }
-  /* decisions/071: 9mm, not 14mm. Five millimetres at each end is five
+  /* decisions/071, then db/044: 9mm, and now 8mm — the contact lines the
+     owner asked for cost a line on each party, and this is where it is paid
+     from. 8mm is still a wider white border than any printer needs. Five millimetres at each end is five
      millimetres a document does not spend on a second sheet of paper. The
      SIDE margins are untouched, so nothing moves left or right. */
-  #print-portal .doc { padding: 9mm 0; }
+  #print-portal .doc { padding: 8mm 0; }
 
   /* decisions/071: nothing is ever cut in half by a page ending.
      A bank block, a signature, a party block or a product row that will not
@@ -192,4 +194,4 @@ html, body {
    product rows and three totals rows that is a centimetre. The 6px at the
    sides is untouched, so no column changes width. */
 #print-portal .doc.house .house-lines th,
-#print-portal .doc.house .house-lines td { padding: 3.5px 6px; }
+#print-portal .doc.house .house-lines td { padding: 3px 6px; }

@@ -1,7 +1,7 @@
 // What a document says, as plain rows — shared by the printed page and the
 // Excel download so the two can never disagree. No arithmetic beyond a line's
 // own amount: the totals are the ones the database computed and stored.
-import { fmtDate, fmtNum, toNumber, unitsFromBoxes, amountInWords, conditionsFromText, docMoney, docAmountInWords, quoteCurrencyOf } from "./format.js";
+import { fmtDate, fmtNum, toNumber, unitsFromBoxes, amountInWords, conditionsFromText, docMoney, docAmountInWords, quoteCurrencyOf, contactLines } from "./format.js";
 import { chargeRows } from "./money.js";
 
 // An international proforma is priced by rate; a private-label one by MRP.
@@ -52,6 +52,12 @@ export function proformaSheetRows(pi, company = {}) {
     [],
     ["Buyer", pi.buyerName, "", intl ? "Consignee" : "Ship to", pi.consigneeName || ""],
     ["Address", pi.buyerAddress || "", "", "Address", pi.consigneeAddress || ""],
+// db/044: one row, beside each party's address, when either has details.
+    ...(() => {
+      const b = contactLines({ mobile: pi.buyerMobile, email: pi.buyerEmail, taxId: pi.buyerTaxId })[0] || "";
+      const c = contactLines({ mobile: pi.consigneeMobile, email: pi.consigneeEmail, taxId: pi.consigneeTaxId })[0] || "";
+      return b || c ? [["Contact", b, "", "Contact", c]] : [];
+    })(),
     [],
     ["Shipment details"],
     // Ports are typed on the proforma; a proforma with neither says nothing about them.
@@ -180,9 +186,13 @@ export function proformaModel(pi, company = {}) {
       ...(pi.buyerOrderNo ? [["Buyer order no.", pi.buyerOrderNo], ["Buyer order date", fmtDate(pi.buyerOrderDate)]] : []),
     ],
     parties: [
-      { label: "Buyer", name: pi.buyerName || "", address: pi.buyerAddress || "" },
+      { label: "Buyer", name: pi.buyerName || "", address: pi.buyerAddress || "",
+        // db/044: how to reach them, as the party master held it when this
+        // proforma was saved.
+        contact: contactLines({ mobile: pi.buyerMobile, email: pi.buyerEmail, taxId: pi.buyerTaxId }) },
       // A private-label proforma heads this party "Ship to", never "Consignee" (decisions/014).
-      { label: isIntl ? "Consignee" : "Ship to", name: pi.consigneeName || "—", address: pi.consigneeAddress || "" },
+      { label: isIntl ? "Consignee" : "Ship to", name: pi.consigneeName || "—", address: pi.consigneeAddress || "",
+        contact: contactLines({ mobile: pi.consigneeMobile, email: pi.consigneeEmail, taxId: pi.consigneeTaxId }) },
     ],
     // Ports (when typed) and the terms of the deal, in the third box beside the parties.
     // No "Currency" line: the currency is in the headings and the totals (decisions/038).

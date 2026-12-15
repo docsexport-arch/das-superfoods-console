@@ -80,7 +80,11 @@ const PLACEMENT = [
 describe("the documents fit one sheet of paper (decisions/071)", () => {
   it("spends less of the page on white border and more on the document", () => {
     // 14mm at each end was 28mm — a tenth of A4 — before a word was printed.
-    expect(css).toContain("#print-portal .doc { padding: 9mm 0; }");
+    const border = css.match(/#print-portal \.doc \{ padding: ([\d.]+)mm 0; \}/);
+    expect(border, "each document keeps a white border of its own").toBeTruthy();
+    expect(Number(border[1])).toBeLessThanOrEqual(10);
+    expect(Number(border[1]), "a border thinner than 7mm is outside some printers")
+      .toBeGreaterThanOrEqual(7);
     expect(css).not.toContain("#print-portal .doc { padding: 14mm 0; }");
   });
 
@@ -95,7 +99,11 @@ describe("the documents fit one sheet of paper (decisions/071)", () => {
     expect(css).toContain(".house-section { margin-top: 13px; }");
     expect(css).toContain(".house-lines { margin-top: 13px; }");
     expect(css).toMatch(/\.rule \{ border-bottom: 2px solid var\(--print-ink\); margin: 7px 0 9px; \}/);
-    expect(css).toMatch(/\.house-lines td \{ padding: 3\.5px 6px; \}/);
+    const cell = css.match(/\.house-lines td \{ padding: ([\d.]+)px 6px; \}/);
+    expect(cell, "the cell sides stay at 6px, so no column changes width").toBeTruthy();
+    expect(Number(cell[1])).toBeLessThanOrEqual(4);
+    expect(Number(cell[1]), "a row still needs air above and below its text")
+      .toBeGreaterThanOrEqual(2.5);
   });
 
   it("never lets a page ending cut a block in half", () => {

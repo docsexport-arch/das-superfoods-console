@@ -188,6 +188,29 @@ export function packWeightText(grams, unit) {
    only its tail: "340g x 12 Jar" (the owner, 2026-12-05 — decisions/054).
    Typed as the product's name and nothing else, it says nothing new, so the
    pack in words is used instead.                                           */
+/* How to reach a buyer or a consignee, for the block their name sits in
+   (db/044). Only what there is: a label with a blank after it tells a customs
+   officer nothing and costs a line of paper.
+
+   The labels are the ones an export document uses — "Tel", not "Mobile",
+   because the number on an invoice is a company's, not a person's. */
+export const contactBits = (who = {}) => [
+  [who.mobile, "Tel"], [who.email, "Email"], [who.taxId, "Tax ID"],
+].filter(([v]) => String(v || "").trim()).map(([v, label]) => `${label}: ${String(v).trim()}`);
+
+/* All of it on ONE line under the address, and nothing at all when there is
+   nothing. Three separate lines on each of the buyer and the consignee cost
+   98px — six lines of an A4 sheet that has 53px to spare (decisions/071), so
+   a six-product invoice would have gone back to two pages, which is what the
+   owner had just asked to be rid of. One line each costs 33px and keeps both
+   promises: every detail on the paper, and the paper one sheet.
+
+   A long tax number simply wraps, where the data is long and only there. */
+export const contactLines = (who = {}) => {
+  const bits = contactBits(who);
+  return bits.length ? [bits.join("   ·   ")] : [];
+};
+
 export function packLabel(product) {
   const name = String((product && product.name) || "").trim();
   let label = String((product && product.secondaryName) || "").trim();

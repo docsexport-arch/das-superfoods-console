@@ -10,7 +10,7 @@
 // here is a line's own amount and weight; the rupee rate and rupee amount of a
 // line are read from the line itself, where public.save_shipment stored them
 // (db/031), so the printed lines always add up to the figure under them.
-import { fmtDate, fmtNum, toNumber, unitsFromBoxes, amountInWords, packLabel } from "./format.js";
+import { fmtDate, fmtNum, toNumber, unitsFromBoxes, amountInWords, packLabel, contactLines } from "./format.js";
 // The shape this buyer's documents take (db/040). Every page below asks it
 // what to leave out and what to add; a shipment with no format of its own
 // gets the plain one, which hides nothing and adds nothing.
@@ -269,6 +269,11 @@ export function shipmentDocModel(s, pi, company = {}) {
      endorsement, not a company — has none to print. An alternative consignee
      the party master lists by name alone prints by name alone; a wrong
      address is worse than no address. */
+  /* db/044: how to reach the buyer, frozen onto this shipment when it was
+     raised. A shipment invoiced before db/044 carries none and prints none. */
+  const buyerContact = contactLines({ mobile: s.buyerMobile, email: s.buyerEmail, taxId: s.buyerTaxId });
+  const consigneeContact = contactLines({ mobile: s.consigneeMobile, email: s.consigneeEmail, taxId: s.consigneeTaxId });
+
   const consignee = (name) => {
     // db/043: a buyer who is its own consignee and wants the block gone.
     if (hides(fmt, "consignee")) return null;
@@ -276,13 +281,19 @@ export function shipmentDocModel(s, pi, company = {}) {
     const who = text(name).trim();
     if (!who) return party("Consignee", ["—"], own);
     const same = (other) => text(other).trim().toLowerCase() === who.toLowerCase();
+    /* Whose details these are follows whose address it is, by the same rule
+       (decisions/058): the proforma's own consignee has its own, the buyer
+       named as its own consignee keeps the buyer's, and a consignee the party
+       master lists by name alone has none — wrong details are worse than none. */
     const address = same(pi.consigneeName) ? pi.consigneeAddress
       : same(s.buyerName) ? s.buyerAddress : "";
-    return party("Consignee", [who, address || ""], own);
+    const contact = same(pi.consigneeName) ? consigneeContact
+      : same(s.buyerName) ? buyerContact : [];
+    return party("Consignee", [who, address || "", ...contact], own);
   };
   // Who the page is for: the buyer always, the consignee unless it is off.
   const addressedTo = (name) => filled([
-    party("Buyer", [s.buyerName || "—", s.buyerAddress || ""], extrasAt(fmt, "buyer")),
+    party("Buyer", [s.buyerName || "—", s.buyerAddress || "", ...buyerContact], extrasAt(fmt, "buyer")),
     consignee(name),
   ]);
   const travel = { label: "Shipment", lines: shipmentLines(s, pi) };
