@@ -24,6 +24,7 @@
   h1{font:600 40px/1.15 var(--font-display);letter-spacing:-.02em;margin:0 0 10px}
   h2{font:600 25px/1.2 var(--font-display);letter-spacing:-.01em;margin:0 0 6px}
   h3{font:600 16px/1.3 var(--font-sans);margin:0 0 3px}
+  h4{font:600 13px/1.3 var(--font-sans);margin:18px 0 4px;color:var(--muted)}
   p{margin:0 0 14px;max-width:72ch}
   .lede{font-size:17px;color:var(--muted);max-width:66ch}
   .band{margin-top:56px;padding-top:30px;border-top:1px solid var(--line)}
@@ -35,33 +36,49 @@
   .g2{grid-template-columns:1fr 1fr}
   .g3{grid-template-columns:repeat(3,1fr)}
   .g4{grid-template-columns:repeat(4,1fr)}
+  .g6{grid-template-columns:repeat(6,1fr)}
+  .wide-left{grid-template-columns:1.6fr 1fr}
+  .wide-right{grid-template-columns:1fr 1.6fr}
   .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px 22px}
   .card.flat{background:var(--panel);border-style:dashed}
   .cap{font:600 10.5px/1 var(--font-num);letter-spacing:.12em;text-transform:uppercase;
        color:var(--faint);margin-bottom:9px}
-  .tile .big{font:600 31px/1.05 var(--font-num);letter-spacing:-.02em;display:block;margin:2px 0 3px}
-  .tile .sub{font-size:12.5px;color:var(--muted)}
+  .tile .big{font:600 29px/1.05 var(--font-num);letter-spacing:-.02em;display:block;margin:2px 0 3px}
+  .tile .sub{font-size:12.5px;color:var(--muted);margin:0}
   .tag{display:inline-block;font:600 10px/1 var(--font-num);letter-spacing:.09em;
        text-transform:uppercase;padding:5px 8px;border-radius:999px;vertical-align:2px}
   .tag.live{background:#E7F3EC;color:var(--ok)}
   .tag.need{background:#FBF1DF;color:var(--warn)}
+  .tag.bad{background:#FBEAE8;color:var(--danger)}
   .legend{display:flex;flex-wrap:wrap;gap:16px;margin:4px 0 12px;font-size:12.5px;color:var(--muted)}
   .key{display:inline-flex;align-items:center;gap:7px}
   .dot{width:10px;height:10px;border-radius:3px;display:inline-block}
-  table{border-collapse:collapse;width:100%;font-size:13.5px;margin-top:6px}
-  th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line)}
-  th{font:600 10.5px/1 var(--font-num);letter-spacing:.1em;text-transform:uppercase;color:var(--faint)}
-  td.n{text-align:right;font-family:var(--font-num);font-variant-numeric:tabular-nums}
+  table{border-collapse:collapse;width:100%;font-size:13px;margin-top:6px}
+  th,td{text-align:left;padding:6px 9px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{font:600 10px/1.3 var(--font-num);letter-spacing:.09em;text-transform:uppercase;color:var(--faint);white-space:nowrap}
+  td.n{text-align:right;font-family:var(--font-num);font-variant-numeric:tabular-nums;white-space:nowrap}
+  tbody tr:hover{background:var(--panel)}
+  .bar-cell{display:inline-block;height:5px;border-radius:3px;vertical-align:middle}
+  .cur{font:600 9.5px/1 var(--font-num);letter-spacing:.06em;padding:3px 5px;border-radius:4px;
+       background:var(--panel);color:var(--muted)}
+  .cur.inr{background:#EDE7FB;color:var(--s3)}
   .rule-box{background:var(--panel);border-left:3px solid var(--accent);border-radius:0 10px 10px 0;
             padding:16px 20px;margin:18px 0}
   .rule-box h3{color:var(--accent)}
+  .rule-box.bad{border-left-color:var(--danger)}
+  .rule-box.bad h3{color:var(--danger)}
   ul{margin:0 0 14px;padding-left:20px;max-width:72ch}
   li{margin-bottom:7px}
+  svg{display:block;max-width:100%}
   svg text{font-family:var(--font-sans)}
   .num{font-family:var(--font-num);font-variant-numeric:tabular-nums}
   .no-list li::marker{color:var(--danger)}
+  .scroll{overflow-x:auto}
   footer{margin-top:64px;padding-top:22px;border-top:1px solid var(--line);
          font-size:13px;color:var(--faint)}
+  @media (max-width:900px){
+    .g2,.g3,.g4,.g6,.wide-left,.wide-right{grid-template-columns:1fr}
+  }
 </style>
 </head>
 <body>
@@ -69,413 +86,376 @@
 
 <p class="cap" style="color:var(--accent)">Das Superfoods · Export console</p>
 <h1>Analytics</h1>
-<p class="lede">What the section should answer, what each panel looks like, and which
-questions your data can already settle. Every figure marked <span class="tag live">live</span>
-was read from the database on 15 December 2026. Panels marked
-<span class="tag need">needs shipments</span> are drawn to shape only — the console holds one
-invoice so far, and a chart drawn from one point would be a decoration, not a measurement.</p>
+<p class="lede">Eighteen panels, each drawn from the console's own records on
+15 December 2026 — so you are not looking at a mock-up with invented numbers, you are
+looking at your business. Every panel is paired with the table behind it, because a
+chart you cannot check is a chart you cannot trust. Panels marked
+<span class="tag need">needs shipments</span> are drawn to shape only: the console holds
+one invoice, and a chart drawn from one point is a decoration, not a measurement.</p>
 
 <div class="rule-box">
   <h3>The rule that shapes everything below</h3>
-  <p style="margin:0">A number is only worth printing if it changes what you do on Monday.
-  Panels here are ordered by that test — the money and the risk first, the data's own health
-  last, and a short list at the end of what this section should refuse to show.</p>
+  <p style="margin:0">Your order book is <strong>two numbers</strong>: <span class="num">$601,985.35</span>
+  and <span class="num">₹44,51,775.00</span>. They are never added, never averaged, never placed on one
+  axis. Every money panel on this page states its currency in the heading and shows one
+  currency at a time. A single "total sales" figure would be a false number, and the
+  section is designed so that it cannot be produced by accident.</p>
 </div>
 
-<!-- ============================================ BAND 1 -->
+<!-- ============================================================ band 1 -->
 <div class="band">
   <p class="band-no">Band 1 · The line that opens the page</p>
-  <h2>Six numbers, no charts</h2>
-  <p>The commonest mistake in an analytics screen is to draw a chart where a number
-  would do. These are stat tiles — read in a second, before any chart is looked at.</p>
+  <h2>Eight numbers before any chart</h2>
+  <p class="muted">The commonest failure in an analytics screen is drawing a chart where a
+  number would do. These tiles answer "how are we doing" in one glance, and each one is a
+  single query.</p>
 
-  <div class="grid g3">
+  <div class="grid g4">
+    
     <div class="card tile">
       <p class="cap">Order book · US dollars</p>
-      <span class="big" style="color:var(--s1)">$601,985</span>
-      <span class="sub">13 proformas not yet invoiced <span class="tag live">live</span></span>
+      <span class="big">$601,985</span>
+      <p class="sub">13 proformas · Oct–Nov 2026</p>
+      <p style="margin:9px 0 0"><span class="tag live">live</span></p>
     </div>
+    
     <div class="card tile">
       <p class="cap">Order book · Rupees</p>
-      <span class="big" style="color:var(--s2)">₹44,51,775</span>
-      <span class="sub">1 proforma, Nepal <span class="tag live">live</span></span>
+      <span class="big">₹44,51,775</span>
+      <p class="sub">1 proforma · Nepal</p>
+      <p style="margin:9px 0 0"><span class="tag live">live</span></p>
     </div>
+    
     <div class="card tile">
-      <p class="cap">Buyers on the book</p>
-      <span class="big">4 <span style="font-size:17px;color:var(--muted)">of 23</span></span>
-      <span class="sub">19 parties have never been quoted <span class="tag live">live</span></span>
+      <p class="cap">Proformas raised</p>
+      <span class="big">14</span>
+      <p class="sub">Across 4 buyers</p>
+      <p style="margin:9px 0 0"><span class="tag live">live</span></p>
     </div>
+    
     <div class="card tile">
-      <p class="cap">Shipped · net weight</p>
-      <span class="big">15.57 <span style="font-size:17px;color:var(--muted)">t</span></span>
-      <span class="sub">1 invoice raised <span class="tag live">live</span></span>
+      <p class="cap">Turned into an invoice</p>
+      <span class="big">1</span>
+      <p class="sub">7% of the book, by count</p>
+      <p style="margin:9px 0 0"><span class="tag live">live</span></p>
     </div>
+    
     <div class="card tile">
-      <p class="cap">Awaiting invoice</p>
-      <span class="big">13</span>
-      <span class="sub">proformas with no shipment <span class="tag live">live</span></span>
+      <p class="cap">Buyers on file</p>
+      <span class="big">23</span>
+      <p class="sub">In 16 countries</p>
+      <p style="margin:9px 0 0"><span class="tag live">live</span></p>
     </div>
+    
     <div class="card tile">
-      <p class="cap">Proforma → invoice</p>
-      <span class="big faint">—</span>
-      <span class="sub">median days <span class="tag need">needs shipments</span></span>
+      <p class="cap">Buyers who have ordered</p>
+      <span class="big">4</span>
+      <p class="sub">19 have never been quoted</p>
+      <p style="margin:9px 0 0"><span class="tag live">live</span></p>
     </div>
-  </div>
-
-  <div class="rule-box" style="border-left-color:var(--danger)">
-    <h3 style="color:var(--danger)">Two currencies are never added together</h3>
-    <p style="margin:0">Your book is $601,985 <em>and</em> ₹44,51,775. Adding them gives
-    “50.5 lakh”, a number that means nothing and moves wildly with the exchange rate.
-    Every money panel in this section is either one currency, or two panels side by side.
-    If a converted total is ever wanted, it carries the rate and the date it used.</p>
+    
+    <div class="card tile">
+      <p class="cap">Boxes committed</p>
+      <span class="big">41,187</span>
+      <p class="sub">274.4 tonnes net weight</p>
+      <p style="margin:9px 0 0"><span class="tag live">live</span></p>
+    </div>
+    
+    <div class="card tile">
+      <p class="cap">Faults found in the data</p>
+      <span class="big">7</span>
+      <p class="sub">Listed in band 7, worst first</p>
+      <p style="margin:9px 0 0"><span class="tag bad">needs you</span></p>
+    </div>
   </div>
 </div>
 
-<!-- ============================================ BAND 2 -->
+<!-- ============================================================ band 2 -->
 <div class="band">
-  <p class="band-no">Band 2 · The money</p>
+  <p class="band-no">Band 2 · The money, in dollars</p>
   <h2>Where the order book sits, and how exposed it is</h2>
 
   <div class="grid g2">
     <div class="card">
       <p class="cap">Order book by month · US dollars <span class="tag live">live</span></p>
       <h3>October was quiet. November was the year.</h3>
-      <p class="muted" style="font-size:13px;margin-bottom:10px">Two months on the books so far —
-      the panel extends as months pass. One currency, one axis.</p>
-      <svg viewBox="0 0 430 220" width="100%" role="img" aria-label="Order book by month in US dollars: October 68,728; November 533,258">
-        <line x1="58" y1="20"  x2="412" y2="20"  stroke="var(--grid)"/>
-        <line x1="58" y1="68"  x2="412" y2="68"  stroke="var(--grid)"/>
-        <line x1="58" y1="116" x2="412" y2="116" stroke="var(--grid)"/>
-        <line x1="58" y1="164" x2="412" y2="164" stroke="var(--grid)"/>
-        <text x="50" y="24"  text-anchor="end" font-size="10.5" fill="var(--faint)">$600k</text>
-        <text x="50" y="72"  text-anchor="end" font-size="10.5" fill="var(--faint)">$400k</text>
-        <text x="50" y="120" text-anchor="end" font-size="10.5" fill="var(--faint)">$200k</text>
-        <text x="50" y="168" text-anchor="end" font-size="10.5" fill="var(--faint)">$0</text>
-        <line x1="58" y1="164" x2="412" y2="164" stroke="var(--line)"/>
-        <!-- Oct 68,728 -> 16.5px tall -->
-        <rect x="118" y="147.5" width="72" height="16.5" rx="4" fill="var(--s1)"/>
-        <text x="154" y="140" text-anchor="middle" font-size="11.5" font-weight="600" fill="var(--text)" class="num">$68,728</text>
-        <text x="154" y="182" text-anchor="middle" font-size="11.5" fill="var(--muted)">Oct 2026</text>
-        <text x="154" y="196" text-anchor="middle" font-size="10" fill="var(--faint)">2 proformas</text>
-        <!-- Nov 533,258 -> 128px tall -->
-        <rect x="268" y="36" width="72" height="128" rx="4" fill="var(--s1)"/>
-        <text x="304" y="28" text-anchor="middle" font-size="11.5" font-weight="600" fill="var(--text)" class="num">$533,258</text>
-        <text x="304" y="182" text-anchor="middle" font-size="11.5" fill="var(--muted)">Nov 2026</text>
-        <text x="304" y="196" text-anchor="middle" font-size="10" fill="var(--faint)">11 proformas</text>
-      </svg>
+      <p class="muted" style="font-size:13px;margin-bottom:6px">Columns, not a line: two
+      months is not a trend, and a line drawn through two points invites you to extend it.</p>
+      <svg viewBox="0 0 430 200" width="100%" role="img" aria-label="Order book by month in US dollars: October 68,728; November 533,258; December nothing yet"><line x1="34" y1="166" x2="396" y2="166" stroke="var(--line)" stroke-width="1"/><rect x="63.0" y="149.8" width="62.7" height="16.2" rx="4" fill="var(--s1)"/><text x="94.33333333333334" y="140.76076309085892" font-size="12" font-weight="600" fill="var(--text)" text-anchor="middle" font-family="var(--font-num)">$68,728</text><text x="94.33333333333334" y="182" font-size="11.5" fill="var(--muted)" text-anchor="middle">Oct 2026</text><text x="94.33333333333334" y="196" font-size="10.5" fill="var(--faint)" text-anchor="middle">2 proformas</text><rect x="183.6" y="40.0" width="62.7" height="126.0" rx="4" fill="var(--s1)"/><text x="215.00000000000003" y="31" font-size="12" font-weight="600" fill="var(--text)" text-anchor="middle" font-family="var(--font-num)">$533,258</text><text x="215.00000000000003" y="182" font-size="11.5" fill="var(--muted)" text-anchor="middle">Nov 2026</text><text x="215.00000000000003" y="196" font-size="10.5" fill="var(--faint)" text-anchor="middle">11 proformas</text><line x1="304.3" y1="166" x2="367.0" y2="166" stroke="var(--faint)" stroke-width="2" stroke-dasharray="3 3"/><text x="335.6666666666667" y="157" font-size="12" font-weight="600" fill="var(--text)" text-anchor="middle" font-family="var(--font-num)">—</text><text x="335.6666666666667" y="182" font-size="11.5" fill="var(--muted)" text-anchor="middle">Dec 2026</text><text x="335.6666666666667" y="196" font-size="10.5" fill="var(--faint)" text-anchor="middle">nothing yet</text></svg>
+      <table class=""><thead><tr><th>Month</th><th style="text-align:right">Proformas</th><th style="text-align:right">US dollars</th><th style="text-align:right">Share</th></tr></thead><tbody><tr><td>Oct 2026</td><td class="n">2</td><td class="n">$68,727.75</td><td class="n">11.4%</td></tr><tr><td>Nov 2026</td><td class="n">11</td><td class="n">$533,257.60</td><td class="n">88.6%</td></tr><tr><td>Dec 2026</td><td class="n">—</td><td class="n">—</td><td class="n">—</td></tr><tr><td><strong>Total</strong></td><td class="n"><strong>13</strong></td><td class="n"><strong>$601,985.35</strong></td><td class="n"><strong>100%</strong></td></tr></tbody></table>
     </div>
 
     <div class="card">
       <p class="cap">Buyer concentration · US dollars <span class="tag live">live</span></p>
       <h3>Three buyers, one third each.</h3>
-      <p class="muted" style="font-size:13px;margin-bottom:10px">Ranked, so the eye compares lengths
-      rather than angles. The warning here is not an outlier — it is the flatness.</p>
-      <svg viewBox="0 0 430 220" width="100%" role="img" aria-label="Order book by buyer: Monteagle 209,683; CTS 204,876; MTN 187,426">
-        <text x="0" y="26" font-size="12" fill="var(--text)">MONTEAGLE INTERNATIONAL (UK)</text>
-        <rect x="0" y="34" width="300" height="17" rx="4" fill="var(--s1)"/>
-        <text x="310" y="47" font-size="12" font-weight="600" fill="var(--text)" class="num">$209,683</text>
-        <text x="0" y="52" font-size="0" fill="none"></text>
-
-        <text x="0" y="83" font-size="12" fill="var(--text)">DISTRIBUTION ÉPICERIE C.T.S.</text>
-        <rect x="0" y="91" width="293" height="17" rx="4" fill="var(--s2)"/>
-        <text x="303" y="104" font-size="12" font-weight="600" fill="var(--text)" class="num">$204,876</text>
-
-        <text x="0" y="140" font-size="12" fill="var(--text)">MTN PRODUCTS, LLC</text>
-        <rect x="0" y="148" width="268" height="17" rx="4" fill="var(--s3)"/>
-        <text x="278" y="161" font-size="12" font-weight="600" fill="var(--text)" class="num">$187,426</text>
-
-        <line x1="0" y1="185" x2="430" y2="185" stroke="var(--line)"/>
-        <text x="0" y="205" font-size="12" fill="var(--muted)">Top 3 of 3 buyers =</text>
-        <text x="128" y="205" font-size="12" font-weight="600" fill="var(--danger)">100% of the dollar book</text>
-      </svg>
+      <p class="muted" style="font-size:13px;margin-bottom:6px">The most important chart on
+      the page. Losing any one of these three removes about a third of the dollar book.</p>
+      <svg viewBox="0 0 430 100" width="100%" role="img" aria-label="Order book by buyer: Monteagle 209,683; CTS 204,876; MTN 187,426"><text x="100" y="14" font-size="11.5" font-weight="500" fill="var(--text)" text-anchor="end">Monteagle</text><rect x="110" y="1" width="184.0" height="13" rx="4" fill="var(--s1)"/><text x="302" y="14" font-size="11" fill="var(--muted)" font-family="var(--font-num)">$209,683 · 34.8%</text><text x="100" y="48" font-size="11.5" font-weight="500" fill="var(--text)" text-anchor="end">Épicerie C.T.S.</text><rect x="110" y="35" width="179.8" height="13" rx="4" fill="var(--s2)"/><text x="297.78148479600316" y="48" font-size="11" fill="var(--muted)" font-family="var(--font-num)">$204,876 · 34.0%</text><text x="100" y="82" font-size="11.5" font-weight="500" fill="var(--text)" text-anchor="end">MTN Products</text><rect x="110" y="69" width="164.5" height="13" rx="4" fill="var(--s3)"/><text x="282.4688717535274" y="82" font-size="11" fill="var(--muted)" font-family="var(--font-num)">$187,426 · 31.1%</text></svg>
+      <table class=""><thead><tr><th>Buyer</th><th>Country</th><th style="text-align:right">PIs</th><th style="text-align:right">US dollars</th><th style="text-align:right">Share</th><th style="text-align:right">Running</th></tr></thead><tbody><tr><td>MONTEAGLE INTERNATIONAL</td><td>South Africa</td><td class="n">6</td><td class="n">$209,683.35</td><td class="n">34.8%</td><td class="n">34.8%</td></tr><tr><td>DISTRIBUTION ÉPICERIE C.T.S.</td><td>Canada</td><td class="n">4</td><td class="n">$204,876.00</td><td class="n">34.0%</td><td class="n">68.9%</td></tr><tr><td>MTN Products, LLC</td><td>USA</td><td class="n">3</td><td class="n">$187,426.00</td><td class="n">31.1%</td><td class="n">100.0%</td></tr></tbody></table>
     </div>
   </div>
 
-  <div class="card" style="margin-top:4px">
-    <h3>Why concentration earns a panel of its own</h3>
-    <p style="margin-bottom:0">Every dollar on your book today comes from three companies in
-    three countries. That is not a mistake — it is where a young export desk starts. But it is the
-    single number most worth watching, because losing one buyer is losing a third of the business.
-    The panel should show the top five and the share they carry, so the day it falls to 60% is visible
-    without anyone running a report.</p>
+  <div class="rule-box bad">
+    <h3>What the concentration panel is for</h3>
+    <p style="margin:0">Not decoration — a warning light. When one buyer passes 40% of the
+    book the number turns red and the panel says so in words. Right now the top three hold
+    <strong>100%</strong> of the dollar book between them, and the fourth-largest dollar
+    buyer does not exist yet. That is the single most useful sentence your data can say
+    today, and it needs no new records to be true.</p>
   </div>
 </div>
 
-<!-- ============================================ BAND 3 -->
+<!-- ============================================================ band 3 -->
 <div class="band">
-  <p class="band-no">Band 3 · The goods and the map</p>
-  <h2>What ships, and where it goes</h2>
+  <p class="band-no">Band 3 · The money, in rupees</p>
+  <h2>The rupee book gets its own panels, never a shared axis</h2>
 
-  <div class="card">
-    <p class="cap">Buyers by country <span class="tag live">live</span></p>
-    <h3>Sixteen countries on file, and a spelling mistake.</h3>
-    <p class="muted" style="font-size:13px;margin-bottom:14px">Ranked bars, not a world map:
-    a map of 16 sparse countries is mostly empty sea. Once shipments accumulate this panel switches
-    from <em>buyers</em> to <em>net weight</em>, which is what an export desk actually plans around.</p>
-    <svg viewBox="0 0 1040 150" width="100%" role="img" aria-label="Buyers by country: India 5; Somalia, UAE, USA 2 each; twelve countries with 1 each">
-      <line x1="0" y1="96" x2="1040" y2="96" stroke="var(--line)"/>
-      <g font-size="10.5" fill="var(--faint)">
-        <text x="0" y="22">5</text><text x="0" y="52">3</text><text x="0" y="92">1</text>
-      </g>
-      <line x1="16" y1="18" x2="1040" y2="18" stroke="var(--grid)"/>
-      <line x1="16" y1="48" x2="1040" y2="48" stroke="var(--grid)"/>
-      <line x1="16" y1="88" x2="1040" y2="88" stroke="var(--grid)"/>
-
-      <!-- 5 -->
-      <rect x="26"  y="18" width="40" height="78" rx="4" fill="var(--s1)"/>
-      <text x="46"  y="12" text-anchor="middle" font-size="11" font-weight="600" fill="var(--text)">5</text>
-      <text x="46"  y="112" text-anchor="middle" font-size="10.5" fill="var(--muted)">India</text>
-      <text x="46"  y="126" text-anchor="middle" font-size="9" fill="var(--faint)">domestic</text>
-      <!-- 2s -->
-      <rect x="88"  y="66" width="40" height="30" rx="4" fill="var(--s2)"/>
-      <text x="108" y="60" text-anchor="middle" font-size="11" font-weight="600" fill="var(--text)">2</text>
-      <text x="108" y="112" text-anchor="middle" font-size="10.5" fill="var(--muted)">Somalia</text>
-      <rect x="150" y="66" width="40" height="30" rx="4" fill="var(--s2)"/>
-      <text x="170" y="60" text-anchor="middle" font-size="11" font-weight="600" fill="var(--text)">2</text>
-      <text x="170" y="112" text-anchor="middle" font-size="10.5" fill="var(--muted)">UAE</text>
-      <rect x="212" y="66" width="40" height="30" rx="4" fill="var(--s2)"/>
-      <text x="232" y="60" text-anchor="middle" font-size="11" font-weight="600" fill="var(--text)">2</text>
-      <text x="232" y="112" text-anchor="middle" font-size="10.5" fill="var(--muted)">USA</text>
-      <!-- 1s -->
-      <g fill="var(--s4)">
-        <rect x="274" y="81" width="40" height="15" rx="4"/><rect x="336" y="81" width="40" height="15" rx="4"/>
-        <rect x="398" y="81" width="40" height="15" rx="4"/><rect x="460" y="81" width="40" height="15" rx="4"/>
-        <rect x="522" y="81" width="40" height="15" rx="4"/><rect x="584" y="81" width="40" height="15" rx="4"/>
-        <rect x="646" y="81" width="40" height="15" rx="4"/><rect x="708" y="81" width="40" height="15" rx="4"/>
-        <rect x="770" y="81" width="40" height="15" rx="4"/><rect x="832" y="81" width="40" height="15" rx="4"/>
-        <rect x="894" y="81" width="40" height="15" rx="4"/>
-      </g>
-      <rect x="956" y="81" width="40" height="15" rx="4" fill="var(--danger)"/>
-      <g font-size="10.5" fill="var(--muted)" text-anchor="middle">
-        <text x="294" y="112">Canada</text><text x="356" y="112">Chile</text>
-        <text x="418" y="112">Mauritius</text><text x="480" y="112">Nepal</text>
-        <text x="542" y="112">Philippines</text><text x="604" y="112">Qatar</text>
-        <text x="666" y="112">Romania</text><text x="728" y="112">Saudi Arabia</text>
-        <text x="790" y="112">S. Africa</text><text x="852" y="112">S. Korea</text>
-        <text x="914" y="112">UK</text>
-      </g>
-      <text x="976" y="112" text-anchor="middle" font-size="10.5" font-weight="600" fill="var(--danger)">“Balize”</text>
-      <text x="976" y="126" text-anchor="middle" font-size="9" fill="var(--danger)">should be Belize</text>
-    </svg>
-  </div>
-
-  <div class="grid g2" style="margin-top:18px">
+  <div class="grid wide-right">
     <div class="card">
-      <p class="cap">Product mix <span class="tag live">live</span></p>
-      <h3>Forty-two names. Far fewer products.</h3>
-      <p class="muted" style="font-size:13px;margin-bottom:12px">Counted across every buyer's price
-      list. The long tail is not variety — it is the same jar under each buyer's own label.</p>
-      <svg viewBox="0 0 430 206" width="100%" role="img" aria-label="Product names by number of buyer price lists">
-        <text x="0" y="14" font-size="11.5" fill="var(--text)">PEANUT BUTTER CREAMY</text>
-        <rect x="0" y="20" width="286" height="15" rx="4" fill="var(--s1)"/>
-        <text x="294" y="32" font-size="11" font-weight="600" fill="var(--text)" class="num">22</text>
-
-        <text x="0" y="54" font-size="11.5" fill="var(--text)">PEANUT BUTTER CRUNCHY</text>
-        <rect x="0" y="60" width="286" height="15" rx="4" fill="var(--s1)"/>
-        <text x="294" y="72" font-size="11" font-weight="600" fill="var(--text)" class="num">22</text>
-
-        <text x="0" y="94" font-size="11.5" fill="var(--text)">CK PEANUT BUTTER CREAMY</text>
-        <rect x="0" y="100" width="78" height="15" rx="4" fill="var(--s3)"/>
-        <text x="86" y="112" font-size="11" font-weight="600" fill="var(--text)" class="num">6</text>
-
-        <text x="0" y="134" font-size="11.5" fill="var(--text)">ORGANIC / NATURAL / CHOCOLATE …</text>
-        <rect x="0" y="140" width="52" height="15" rx="4" fill="var(--s3)"/>
-        <text x="60" y="152" font-size="11" font-weight="600" fill="var(--text)" class="num">4 each</text>
-
-        <text x="0" y="174" font-size="11.5" fill="var(--muted)">28 further names, 1–3 lists each</text>
-        <rect x="0" y="180" width="26" height="15" rx="4" fill="var(--faint)"/>
-        <text x="34" y="192" font-size="11" fill="var(--muted)" class="num">tail</text>
-      </svg>
+      <p class="cap">How a total is built <span class="tag live">live</span></p>
+      <h3>Goods, then charges, then the total.</h3>
+      <p class="muted" style="font-size:13px;margin-bottom:6px">Drawn from
+      <span class="num">SFPI2627EXP048</span> — the one proforma that carries a charge.</p>
+      <svg viewBox="0 0 430 210" width="100%" role="img" aria-label="How a proforma total is built: goods plus charges"><rect x="50.0" y="29.8" width="70.0" height="138.2" rx="3" fill="var(--s1)"/><text x="85" y="21.822396684468544" font-size="10.5" fill="var(--muted)" text-anchor="middle" font-family="var(--font-num)">+42,71,775.00</text><text x="85" y="184" font-size="10.5" fill="var(--muted)" text-anchor="middle">Goods</text><line x1="120.0" y1="29.8" x2="180.0" y2="29.8" stroke="var(--line)" stroke-width="1" stroke-dasharray="3 3"/><rect x="180.0" y="24.0" width="70.0" height="5.8" rx="3" fill="var(--s2)"/><text x="215" y="16" font-size="10.5" fill="var(--muted)" text-anchor="middle" font-family="var(--font-num)">+1,80,000.00</text><text x="215" y="184" font-size="10.5" fill="var(--muted)" text-anchor="middle">Transport</text><line x1="250.0" y1="24.0" x2="310.0" y2="24.0" stroke="var(--line)" stroke-width="1" stroke-dasharray="3 3"/><rect x="310.0" y="24.0" width="70.0" height="144.0" rx="3" fill="var(--text)"/><text x="345" y="16" font-size="11" font-weight="600" fill="var(--text)" text-anchor="middle" font-family="var(--font-num)">44,51,775.00</text><text x="345" y="184" font-size="10.5" font-weight="600" fill="var(--muted)" text-anchor="middle">Grand total</text><line x1="20" y1="168" x2="410" y2="168" stroke="var(--line)"/></svg>
     </div>
-
-    <div class="card flat">
-      <p class="cap">Container utilisation <span class="tag need">needs shipments</span></p>
-      <h3>The panel that pays for itself.</h3>
-      <p class="muted" style="font-size:13px;margin-bottom:12px">Gross weight of each shipment against
-      the container's safe payload. Empty space is freight you paid for and did not sell.</p>
-      <svg viewBox="0 0 430 206" width="100%" role="img" aria-label="Illustration of container fill against payload limit">
-        <text x="0" y="16" font-size="11" fill="var(--faint)">20 ft · payload limit</text>
-        <line x1="0" y1="24" x2="430" y2="24" stroke="var(--line)"/>
-        <rect x="0" y="32" width="430" height="20" rx="4" fill="var(--panel)" stroke="var(--line)"/>
-        <rect x="0" y="32" width="366" height="20" rx="4" fill="var(--s4)"/>
-        <text x="376" y="46" font-size="11" font-weight="600" fill="var(--text)" class="num">85%</text>
-        <text x="0" y="72" font-size="11" fill="var(--muted)">SF2627EXP70047 · 16.38 t gross</text>
-
-        <rect x="0" y="92" width="430" height="20" rx="4" fill="var(--panel)" stroke="var(--line)"/>
-        <rect x="0" y="92" width="258" height="20" rx="4" fill="var(--warn)"/>
-        <text x="268" y="106" font-size="11" font-weight="600" fill="var(--text)" class="num">60%</text>
-        <text x="0" y="132" font-size="11" fill="var(--muted)">a half-empty container — the alert worth having</text>
-
-        <rect x="0" y="152" width="430" height="20" rx="4" fill="var(--panel)" stroke="var(--line)"/>
-        <rect x="0" y="152" width="412" height="20" rx="4" fill="var(--s4)"/>
-        <text x="300" y="166" font-size="11" font-weight="600" fill="#FFFFFF" class="num">96%</text>
-        <text x="0" y="192" font-size="11" fill="var(--muted)">well loaded</text>
-        <text x="0" y="204" font-size="9.5" fill="var(--faint)">Shape only — drawn from one real shipment and two illustrative loads.</text>
-      </svg>
+    <div class="card">
+      <p class="cap">The rupee proforma, line by line <span class="tag live">live</span></p>
+      <h3>Six lines, and the chocolate oats carry it.</h3>
+      <svg viewBox="0 0 620 202" width="100%" role="img" aria-label="Rupee proforma lines by value"><text x="226" y="14" font-size="11.5" font-weight="500" fill="var(--text)" text-anchor="end">High Protein Oats Dark Chocolate 1kg</text><rect x="236" y="1" width="272.0" height="13" rx="4" fill="var(--s1)"/><text x="516" y="14" font-size="11" fill="var(--muted)" font-family="var(--font-num)">₹11,86,175.00</text><text x="226" y="48" font-size="11.5" font-weight="500" fill="var(--text)" text-anchor="end">High Protein Muesli Dark Chocolate 1kg</text><rect x="236" y="35" width="230.9" height="13" rx="4" fill="var(--s2)"/><text x="474.90218559656034" y="48" font-size="11" fill="var(--muted)" font-family="var(--font-num)">₹10,06,950.00</text><text x="226" y="82" font-size="11.5" font-weight="500" fill="var(--text)" text-anchor="end">High Protein Oats Dark Chocolate 400g</text><rect x="236" y="69" width="167.7" height="13" rx="4" fill="var(--s3)"/><text x="411.7162307416696" y="82" font-size="11" fill="var(--muted)" font-family="var(--font-num)">₹7,31,400.00</text><text x="226" y="116" font-size="11.5" font-weight="500" fill="var(--text)" text-anchor="end">High Protein Muesli Dark Chocolate 400g</text><rect x="236" y="103" width="143.7" height="13" rx="4" fill="var(--s4)"/><text x="387.71909709781437" y="116" font-size="11" fill="var(--muted)" font-family="var(--font-num)">₹6,26,750.00</text><text x="226" y="150" font-size="11.5" font-weight="500" fill="var(--text)" text-anchor="end">Peanut Butter Chocolate 1kg</text><rect x="236" y="137" width="143.3" height="13" rx="4" fill="var(--s5)"/><text x="387.3178072375493" y="150" font-size="11" fill="var(--muted)" font-family="var(--font-num)">₹6,25,000.00</text><text x="226" y="184" font-size="11.5" font-weight="500" fill="var(--text)" text-anchor="end">Peanut Butter Chocolate 350g</text><rect x="236" y="171" width="21.9" height="13" rx="4" fill="var(--s6)"/><text x="265.89896094589756" y="184" font-size="11" fill="var(--muted)" font-family="var(--font-num)">₹95,500.00</text></svg>
+      <table class=""><thead><tr><th>Line</th><th style="text-align:right">Boxes</th><th style="text-align:right">Net kg</th><th style="text-align:right">Rupees</th><th style="text-align:right">Share</th></tr></thead><tbody><tr><td>High Protein Oats Dark Chocolate 1kg</td><td class="n">425</td><td class="n">4,250</td><td class="n">₹11,86,175.00</td><td class="n">27.8%</td></tr><tr><td>High Protein Muesli Dark Chocolate 1kg</td><td class="n">350</td><td class="n">3,500</td><td class="n">₹10,06,950.00</td><td class="n">23.6%</td></tr><tr><td>High Protein Oats Dark Chocolate 400g</td><td class="n">300</td><td class="n">2,400</td><td class="n">₹7,31,400.00</td><td class="n">17.1%</td></tr><tr><td>High Protein Muesli Dark Chocolate 400g</td><td class="n">250</td><td class="n">2,000</td><td class="n">₹6,26,750.00</td><td class="n">14.7%</td></tr><tr><td>Peanut Butter Chocolate 1kg</td><td class="n">500</td><td class="n">3,000</td><td class="n">₹6,25,000.00</td><td class="n">14.6%</td></tr><tr><td>Peanut Butter Chocolate 350g</td><td class="n">100</td><td class="n">420</td><td class="n">₹95,500.00</td><td class="n">2.2%</td></tr></tbody></table>
     </div>
   </div>
 </div>
 
-<!-- ============================================ BAND 4 -->
+<!-- ============================================================ band 4 -->
 <div class="band">
-  <p class="band-no">Band 4 · The work itself</p>
-  <h2>Where documents get stuck</h2>
+  <p class="band-no">Band 4 · The order book, row by row</p>
+  <h2>The table that sits under everything</h2>
+  <p class="muted">Every chart above is a summary of these fourteen rows. The table ships with
+  the charts, sortable, with the bar drawn inside the cell so the eye can rank without reading.
+  The currency badge is on every money row — that is how the two books stay apart.</p>
+
+  <div class="card scroll">
+    <table class=""><thead><tr><th>Document</th><th>Date</th><th>Buyer</th><th>Country</th><th>Cur.</th><th style="text-align:right">Value</th><th></th><th style="text-align:right">Boxes</th><th style="text-align:right">Lines</th></tr></thead><tbody><tr><td><span class="num">SFPI2627EXP056</span></td><td>2026-10-09</td><td>MONTEAGLE INTERNATIONAL (UK) LTD</td><td>South Africa</td><td><span class="cur ">USD</span></td><td class="n">$34,519.00</td><td><span class="bar-cell" style="width:43px;background:var(--s1)"></span></td><td class="n">1,950</td><td class="n">3</td></tr><tr><td><span class="num">SFPI2627EXP057</span></td><td>2026-10-09</td><td>MONTEAGLE INTERNATIONAL (UK) LTD</td><td>South Africa</td><td><span class="cur ">USD</span></td><td class="n">$34,208.75</td><td><span class="bar-cell" style="width:43px;background:var(--s1)"></span></td><td class="n">1,750</td><td class="n">5</td></tr><tr><td><span class="num">SFPI2627EXP058</span></td><td>2026-11-20</td><td>MONTEAGLE INTERNATIONAL (UK) LTD</td><td>South Africa</td><td><span class="cur ">USD</span></td><td class="n">$35,513.00</td><td><span class="bar-cell" style="width:44px;background:var(--s1)"></span></td><td class="n">1,845</td><td class="n">5</td></tr><tr><td><span class="num">SFPI2627EXP059</span></td><td>2026-11-20</td><td>MONTEAGLE INTERNATIONAL (UK) LTD</td><td>South Africa</td><td><span class="cur ">USD</span></td><td class="n">$35,303.25</td><td><span class="bar-cell" style="width:44px;background:var(--s1)"></span></td><td class="n">1,850</td><td class="n">5</td></tr><tr><td><span class="num">SFPI2627EXP060</span></td><td>2026-11-20</td><td>MONTEAGLE INTERNATIONAL (UK) LTD</td><td>South Africa</td><td><span class="cur ">USD</span></td><td class="n">$34,718.75</td><td><span class="bar-cell" style="width:43px;background:var(--s1)"></span></td><td class="n">1,700</td><td class="n">5</td></tr><tr><td><span class="num">SFPI2627EXP061</span></td><td>2026-11-20</td><td>MONTEAGLE INTERNATIONAL (UK) LTD</td><td>South Africa</td><td><span class="cur ">USD</span></td><td class="n">$35,420.60</td><td><span class="bar-cell" style="width:44px;background:var(--s1)"></span></td><td class="n">1,815</td><td class="n">5</td></tr><tr><td><span class="num">SFPI2627EXP048</span></td><td>2026-11-21</td><td>PARELI BUSINESS HOUSE PVT. LTD.</td><td>Nepal</td><td><span class="cur inr">INR</span></td><td class="n">₹44,51,775.00</td><td><span class="bar-cell" style="width:78px;background:var(--s3)"></span></td><td class="n">1,925</td><td class="n">6</td></tr><tr><td><span class="num">SFPI2627EXP049</span></td><td>2026-11-25</td><td>MTN Products, LLC</td><td>USA</td><td><span class="cur ">USD</span></td><td class="n">$62,496.00</td><td><span class="bar-cell" style="width:78px;background:var(--s1)"></span></td><td class="n">4,032</td><td class="n">2</td></tr><tr><td><span class="num">SFPI2627EXP050</span></td><td>2026-11-25</td><td>MTN Products, LLC</td><td>USA</td><td><span class="cur ">USD</span></td><td class="n">$62,434.00</td><td><span class="bar-cell" style="width:78px;background:var(--s1)"></span></td><td class="n">4,028</td><td class="n">2</td></tr><tr><td><span class="num">SFPI2627EXP051</span></td><td>2026-11-25</td><td>MTN Products, LLC</td><td>USA</td><td><span class="cur ">USD</span></td><td class="n">$62,496.00</td><td><span class="bar-cell" style="width:78px;background:var(--s1)"></span></td><td class="n">4,032</td><td class="n">2</td></tr><tr><td><span class="num">SFPI2627EXP052</span></td><td>2026-11-25</td><td>DISTRIBUTION ÉPICERIE C.T.S. INC.</td><td>Canada</td><td><span class="cur ">USD</span></td><td class="n">$51,219.00</td><td><span class="bar-cell" style="width:64px;background:var(--s1)"></span></td><td class="n">4,065</td><td class="n">1</td></tr><tr><td><span class="num">SFPI2627EXP053</span></td><td>2026-11-25</td><td>DISTRIBUTION ÉPICERIE C.T.S. INC.</td><td>Canada</td><td><span class="cur ">USD</span></td><td class="n">$51,219.00</td><td><span class="bar-cell" style="width:64px;background:var(--s1)"></span></td><td class="n">4,065</td><td class="n">1</td></tr><tr><td><span class="num">SFPI2627EXP054</span></td><td>2026-11-25</td><td>DISTRIBUTION ÉPICERIE C.T.S. INC.</td><td>Canada</td><td><span class="cur ">USD</span></td><td class="n">$51,219.00</td><td><span class="bar-cell" style="width:64px;background:var(--s1)"></span></td><td class="n">4,065</td><td class="n">1</td></tr><tr><td><span class="num">SFPI2627EXP055</span></td><td>2026-11-25</td><td>DISTRIBUTION ÉPICERIE C.T.S. INC.</td><td>Canada</td><td><span class="cur ">USD</span></td><td class="n">$51,219.00</td><td><span class="bar-cell" style="width:64px;background:var(--s1)"></span></td><td class="n">4,065</td><td class="n">1</td></tr></tbody></table>
+    <p class="faint" style="font-size:12px;margin:12px 0 0">Bars are scaled within each
+    currency, never across them. The rupee row is violet so it cannot be read as a dollar row
+    at a glance.</p>
+  </div>
+</div>
+
+<!-- ============================================================ band 5 -->
+<div class="band">
+  <p class="band-no">Band 5 · The goods</p>
+  <h2>What actually ships, by value and by weight</h2>
 
   <div class="grid g2">
     <div class="card">
-      <p class="cap">The pipeline <span class="tag live">live</span></p>
-      <h3>Fourteen proformas. One invoice.</h3>
-      <p class="muted" style="font-size:13px;margin-bottom:14px">An ordered funnel, so the ramp runs
-      light to dark in one hue — the stages have a natural order, unlike buyers or products.</p>
-      <svg viewBox="0 0 430 200" width="100%" role="img" aria-label="Pipeline: 0 quotations, 14 proformas, 1 invoiced">
-        <rect x="0" y="10" width="40" height="30" rx="4" fill="#F6D3C5"/>
-        <text x="52" y="24" font-size="12.5" fill="var(--text)">Quotations</text>
-        <text x="52" y="38" font-size="10.5" fill="var(--faint)">none open — the step is being skipped</text>
-        <text x="410" y="31" text-anchor="end" font-size="15" font-weight="600" fill="var(--muted)" class="num">0</text>
-
-        <rect x="0" y="70" width="330" height="30" rx="4" fill="#E2562B"/>
-        <text x="12" y="90" font-size="12.5" font-weight="600" fill="#FFFFFF">Proformas raised</text>
-        <text x="410" y="91" text-anchor="end" font-size="15" font-weight="600" fill="var(--text)" class="num">14</text>
-
-        <rect x="0" y="130" width="24" height="30" rx="4" fill="#7A2710"/>
-        <text x="36" y="150" font-size="12.5" fill="var(--text)">Invoiced &amp; shipped</text>
-        <text x="410" y="151" text-anchor="end" font-size="15" font-weight="600" fill="var(--text)" class="num">1</text>
-
-        <line x1="0" y1="176" x2="430" y2="176" stroke="var(--line)"/>
-        <text x="0" y="194" font-size="12" fill="var(--muted)">Conversion to invoice</text>
-        <text x="410" y="194" text-anchor="end" font-size="12" font-weight="600" fill="var(--warn)">7%</text>
-      </svg>
+      <p class="cap">Product mix by value · US dollars <span class="tag live">live</span></p>
+      <h3>Six products carry the dollar book.</h3>
+      <svg viewBox="0 0 500 202" width="100%" role="img" aria-label="Product mix by value in US dollars"><text x="186" y="14" font-size="11.5" font-weight="500" fill="var(--text)" text-anchor="end">PEANUT BUTTER CREAMY</text><rect x="196" y="1" width="230.0" height="13" rx="4" fill="var(--s1)"/><text x="434" y="14" font-size="11" fill="var(--muted)" font-family="var(--font-num)">$204,876</text><text x="186" y="48" font-size="11.5" font-weight="500" fill="var(--text)" text-anchor="end">Peanut Butter Smooth</text><rect x="196" y="35" width="168.4" height="13" rx="4" fill="var(--s2)"/><text x="372.3746144009059" y="48" font-size="11" fill="var(--muted)" font-family="var(--font-num)">$149,982</text><text x="186" y="82" font-size="11.5" font-weight="500" fill="var(--text)" text-anchor="end">Organic Peanut Butter Creamy</text><rect x="196" y="69" width="152.0" height="13" rx="4" fill="var(--s3)"/><text x="356.01312013120133" y="82" font-size="11" fill="var(--muted)" font-family="var(--font-num)">$135,408</text><text x="186" y="116" font-size="11.5" font-weight="500" fill="var(--text)" text-anchor="end">Organic Peanut Butter Crunchy</text><rect x="196" y="103" width="58.4" height="13" rx="4" fill="var(--s4)"/><text x="262.39698158886347" y="116" font-size="11" fill="var(--muted)" font-family="var(--font-num)">$52,018</text><text x="186" y="150" font-size="11.5" font-weight="500" fill="var(--text)" text-anchor="end">Peanut Butter Crunchy</text><rect x="196" y="137" width="42.4" height="13" rx="4" fill="var(--s5)"/><text x="246.35740155020596" y="150" font-size="11" fill="var(--muted)" font-family="var(--font-num)">$37,731</text><text x="186" y="184" font-size="11.5" font-weight="500" fill="var(--text)" text-anchor="end">Peanut Butter All Natural</text><rect x="196" y="171" width="24.7" height="13" rx="4" fill="var(--s6)"/><text x="228.66486069622601" y="184" font-size="11" fill="var(--muted)" font-family="var(--font-num)">$21,971</text></svg>
     </div>
+    <div class="card">
+      <p class="cap">Value per kilo · US dollars <span class="tag live">live</span></p>
+      <h3>Organic earns 35% more per kilo.</h3>
+      <p class="muted" style="font-size:13px;margin-bottom:6px">The same six products, ranked
+      by what a kilo of them is worth. This is the panel that answers "which product should we
+      push", and the ranking is not the same as the one on the left.</p>
+      <svg viewBox="0 0 500 202" width="100%" role="img" aria-label="Value per kilogram by product"><text x="186" y="14" font-size="11.5" font-weight="500" fill="var(--text)" text-anchor="end">Organic Peanut Butter Creamy</text><rect x="196" y="1" width="230.0" height="13" rx="4" fill="var(--s1)"/><text x="434" y="14" font-size="11" fill="var(--muted)" font-family="var(--font-num)">$2.85 / kg</text><text x="186" y="48" font-size="11.5" font-weight="500" fill="var(--text)" text-anchor="end">Organic Peanut Butter Crunchy</text><rect x="196" y="35" width="230.0" height="13" rx="4" fill="var(--s2)"/><text x="433.999713732362" y="48" font-size="11" fill="var(--muted)" font-family="var(--font-num)">$2.85 / kg</text><text x="186" y="82" font-size="11.5" font-weight="500" fill="var(--text)" text-anchor="end">Peanut Butter All Natural</text><rect x="196" y="69" width="185.9" height="13" rx="4" fill="var(--s3)"/><text x="389.9433216331953" y="82" font-size="11" fill="var(--muted)" font-family="var(--font-num)">$2.30 / kg</text><text x="186" y="116" font-size="11.5" font-weight="500" fill="var(--text)" text-anchor="end">Peanut Butter Crunchy</text><rect x="196" y="103" width="179.0" height="13" rx="4" fill="var(--s4)"/><text x="383.00120364171346" y="116" font-size="11" fill="var(--muted)" font-family="var(--font-num)">$2.21 / kg</text><text x="186" y="150" font-size="11.5" font-weight="500" fill="var(--text)" text-anchor="end">Peanut Butter Smooth</text><rect x="196" y="137" width="176.3" height="13" rx="4" fill="var(--s5)"/><text x="380.27284662614886" y="150" font-size="11" fill="var(--muted)" font-family="var(--font-num)">$2.18 / kg</text><text x="186" y="184" font-size="11.5" font-weight="500" fill="var(--text)" text-anchor="end">PEANUT BUTTER CREAMY</text><rect x="196" y="171" width="169.8" height="13" rx="4" fill="var(--s6)"/><text x="373.7666098014888" y="184" font-size="11" fill="var(--muted)" font-family="var(--font-num)">$2.10 / kg</text></svg>
+    </div>
+  </div>
 
-    <div class="card flat">
-      <p class="cap">Days from proforma to invoice <span class="tag need">needs shipments</span></p>
-      <h3>How long money waits.</h3>
-      <p class="muted" style="font-size:13px;margin-bottom:14px">One dot per shipment along a day
-      axis. A dot strip, not a histogram — with a dozen shipments a year, bins would hide more
-      than they show.</p>
-      <svg viewBox="0 0 430 200" width="100%" role="img" aria-label="Illustration of a dot strip of days from proforma to invoice">
-        <line x1="10" y1="120" x2="420" y2="120" stroke="var(--line)"/>
-        <g font-size="10.5" fill="var(--faint)" text-anchor="middle">
-          <text x="10" y="140">0</text><text x="113" y="140">15</text>
-          <text x="216" y="140">30</text><text x="319" y="140">45</text><text x="420" y="140">60 days</text>
-        </g>
-        <g fill="var(--s2)" opacity="0.85">
-          <circle cx="58" cy="120" r="7"/><circle cx="75" cy="120" r="7"/><circle cx="92" cy="120" r="7"/>
-          <circle cx="113" cy="120" r="7"/><circle cx="127" cy="120" r="7"/><circle cx="148" cy="120" r="7"/>
-          <circle cx="168" cy="120" r="7"/><circle cx="196" cy="120" r="7"/>
-        </g>
-        <circle cx="360" cy="120" r="7" fill="var(--danger)"/>
-        <line x1="134" y1="60" x2="134" y2="112" stroke="var(--text)" stroke-dasharray="3 3"/>
-        <text x="134" y="52" text-anchor="middle" font-size="11.5" font-weight="600" fill="var(--text)">median 19 days</text>
-        <text x="360" y="98" text-anchor="middle" font-size="10.5" font-weight="600" fill="var(--danger)">the one that stalled</text>
-        <text x="10" y="180" font-size="9.5" fill="var(--faint)">Shape only — illustrative points, not your data.</text>
-      </svg>
+  <div class="card">
+    <p class="cap">The table behind both charts <span class="tag live">live</span></p>
+    <table class=""><thead><tr><th>Product</th><th style="text-align:right">Boxes</th><th style="text-align:right">Net kg</th><th style="text-align:right">US dollars</th><th style="text-align:right">$ / kg</th><th style="text-align:right">Share of book</th></tr></thead><tbody><tr><td>PEANUT BUTTER CREAMY</td><td class="n">16,260</td><td class="n">97,560</td><td class="n">$204,876.00</td><td class="n">$2.10</td><td class="n">34.0%</td></tr><tr><td>Peanut Butter Smooth</td><td class="n">8,140</td><td class="n">68,784</td><td class="n">$149,982.25</td><td class="n">$2.18</td><td class="n">24.9%</td></tr><tr><td>Organic Peanut Butter Creamy</td><td class="n">8,736</td><td class="n">47,594</td><td class="n">$135,408.00</td><td class="n">$2.85</td><td class="n">22.5%</td></tr><tr><td>Organic Peanut Butter Crunchy</td><td class="n">3,356</td><td class="n">18,284</td><td class="n">$52,018.00</td><td class="n">$2.85</td><td class="n">8.6%</td></tr><tr><td>Peanut Butter Crunchy</td><td class="n">1,775</td><td class="n">17,040</td><td class="n">$37,730.50</td><td class="n">$2.21</td><td class="n">6.3%</td></tr><tr><td>Peanut Butter All Natural</td><td class="n">995</td><td class="n">9,552</td><td class="n">$21,970.60</td><td class="n">$2.30</td><td class="n">3.6%</td></tr><tr><td><strong>Total</strong></td><td class="n"><strong>39,262</strong></td><td class="n"><strong>258,813</strong></td><td class="n"><strong>$601,985.35</strong></td><td class="n"></td><td class="n"><strong>100%</strong></td></tr></tbody></table>
+  </div>
+
+  <div class="grid" style="grid-template-columns:1fr">
+    <div class="card">
+      <p class="cap">Agreed rate per box, across the buyers who price in dollars <span class="tag live">live</span></p>
+      <h3>The same jar is sold at $5.60 and at $17.77.</h3>
+      <p class="muted" style="font-size:13px">Each line is one product. The left dot is the
+      cheapest buyer, the right dot the dearest, the bar between them is the spread, and the
+      upright mark is the average. Lines with no spread are products only two buyers hold.
+      Peanut Butter Creamy runs <strong>3.2× from end to end</strong> — some of that is
+      packing and freight terms, and some of it is a price nobody has revisited.</p>
+      <p class="legend"><span class="key"><i class="dot" style="background:var(--s2)"></i>Cheapest buyer</span><span class="key"><i class="dot" style="background:var(--text)"></i>Average</span><span class="key"><i class="dot" style="background:var(--s1)"></i>Dearest buyer</span></p>
+      <svg viewBox="0 0 1040 322" width="100%" role="img" aria-label="Price band per product across dollar buyers"><line x1="230.0" y1="10" x2="230.0" y2="296" stroke="var(--grid)" stroke-width="1"/><text x="230" y="314" font-size="10.5" fill="var(--faint)" text-anchor="middle" font-family="var(--font-num)">$5</text><line x1="359.6" y1="10" x2="359.6" y2="296" stroke="var(--grid)" stroke-width="1"/><text x="359.6296296296296" y="314" font-size="10.5" fill="var(--faint)" text-anchor="middle" font-family="var(--font-num)">$10</text><line x1="489.3" y1="10" x2="489.3" y2="296" stroke="var(--grid)" stroke-width="1"/><text x="489.25925925925924" y="314" font-size="10.5" fill="var(--faint)" text-anchor="middle" font-family="var(--font-num)">$15</text><line x1="618.9" y1="10" x2="618.9" y2="296" stroke="var(--grid)" stroke-width="1"/><text x="618.8888888888889" y="314" font-size="10.5" fill="var(--faint)" text-anchor="middle" font-family="var(--font-num)">$20</text><line x1="748.5" y1="10" x2="748.5" y2="296" stroke="var(--grid)" stroke-width="1"/><text x="748.5185185185185" y="314" font-size="10.5" fill="var(--faint)" text-anchor="middle" font-family="var(--font-num)">$25</text><line x1="878.1" y1="10" x2="878.1" y2="296" stroke="var(--grid)" stroke-width="1"/><text x="878.1481481481482" y="314" font-size="10.5" fill="var(--faint)" text-anchor="middle" font-family="var(--font-num)">$30</text><text x="218" y="26" font-size="11.5" font-weight="500" fill="var(--text)" text-anchor="end">Peanut Butter Crunchy</text><line x1="245.6" y1="22" x2="658.0" y2="22" stroke="var(--line)" stroke-width="5" stroke-linecap="round"/><circle cx="245.6" cy="22" r="5" fill="var(--s2)" stroke="var(--card)" stroke-width="2"/><circle cx="658.0" cy="22" r="5" fill="var(--s1)" stroke="var(--card)" stroke-width="2"/><rect x="410.8" y="14" width="3" height="16" rx="1.5" fill="var(--text)"/><text x="942" y="26" font-size="10.5" fill="var(--muted)" font-family="var(--font-num)">$5.60 – $21.51</text><text x="218" y="50" font-size="11.5" font-weight="500" fill="var(--text)" text-anchor="end">Peanut Butter Creamy</text><line x1="245.6" y1="46" x2="561.1" y2="46" stroke="var(--line)" stroke-width="5" stroke-linecap="round"/><circle cx="245.6" cy="46" r="5" fill="var(--s2)" stroke="var(--card)" stroke-width="2"/><circle cx="561.1" cy="46" r="5" fill="var(--s1)" stroke="var(--card)" stroke-width="2"/><rect x="381.7" y="38" width="3" height="16" rx="1.5" fill="var(--text)"/><text x="942" y="50" font-size="10.5" fill="var(--muted)" font-family="var(--font-num)">$5.60 – $17.77</text><text x="218" y="74" font-size="11.5" font-weight="500" fill="var(--text)" text-anchor="end">Organic Peanut Butter Creamy</text><line x1="371.3" y1="70" x2="511.3" y2="70" stroke="var(--line)" stroke-width="5" stroke-linecap="round"/><circle cx="371.3" cy="70" r="5" fill="var(--s2)" stroke="var(--card)" stroke-width="2"/><circle cx="511.3" cy="70" r="5" fill="var(--s1)" stroke="var(--card)" stroke-width="2"/><rect x="463.1" y="62" width="3" height="16" rx="1.5" fill="var(--text)"/><text x="942" y="74" font-size="10.5" fill="var(--muted)" font-family="var(--font-num)">$10.45 – $15.85</text><text x="218" y="98" font-size="11.5" font-weight="500" fill="var(--text)" text-anchor="end">Natural Peanut Butter Creamy</text><line x1="385.6" y1="94" x2="398.5" y2="94" stroke="var(--line)" stroke-width="5" stroke-linecap="round"/><circle cx="385.6" cy="94" r="5" fill="var(--s2)" stroke="var(--card)" stroke-width="2"/><circle cx="398.5" cy="94" r="5" fill="var(--s1)" stroke="var(--card)" stroke-width="2"/><rect x="390.5" y="86" width="3" height="16" rx="1.5" fill="var(--text)"/><text x="942" y="98" font-size="10.5" fill="var(--muted)" font-family="var(--font-num)">$11.00 – $11.50</text><text x="218" y="122" font-size="11.5" font-weight="500" fill="var(--text)" text-anchor="end">Peanut Butter Smooth</text><line x1="439.0" y1="118" x2="658.0" y2="118" stroke="var(--line)" stroke-width="5" stroke-linecap="round"/><circle cx="439.0" cy="118" r="5" fill="var(--s2)" stroke="var(--card)" stroke-width="2"/><circle cx="658.0" cy="118" r="5" fill="var(--s1)" stroke="var(--card)" stroke-width="2"/><rect x="574.9" y="110" width="3" height="16" rx="1.5" fill="var(--text)"/><text x="942" y="122" font-size="10.5" fill="var(--muted)" font-family="var(--font-num)">$13.06 – $21.51</text><text x="218" y="146" font-size="11.5" font-weight="500" fill="var(--text)" text-anchor="end">Chocolate Peanut Butter Creamy</text><line x1="336.3" y1="142" x2="463.1" y2="142" stroke="var(--line)" stroke-width="5" stroke-linecap="round"/><circle cx="336.3" cy="142" r="5" fill="var(--s2)" stroke="var(--card)" stroke-width="2"/><circle cx="463.1" cy="142" r="5" fill="var(--s1)" stroke="var(--card)" stroke-width="2"/><rect x="391.6" y="134" width="3" height="16" rx="1.5" fill="var(--text)"/><text x="942" y="146" font-size="10.5" fill="var(--muted)" font-family="var(--font-num)">$9.10 – $13.99</text><text x="218" y="170" font-size="11.5" font-weight="500" fill="var(--text)" text-anchor="end">CK Peanut Butter Creamy</text><line x1="315.6" y1="166" x2="408.9" y2="166" stroke="var(--line)" stroke-width="5" stroke-linecap="round"/><circle cx="315.6" cy="166" r="5" fill="var(--s2)" stroke="var(--card)" stroke-width="2"/><circle cx="408.9" cy="166" r="5" fill="var(--s1)" stroke="var(--card)" stroke-width="2"/><rect x="371.9" y="158" width="3" height="16" rx="1.5" fill="var(--text)"/><text x="942" y="170" font-size="10.5" fill="var(--muted)" font-family="var(--font-num)">$8.30 – $11.90</text><text x="218" y="194" font-size="11.5" font-weight="500" fill="var(--text)" text-anchor="end">Organic Peanut Butter Crunchy</text><line x1="473.7" y1="190" x2="502.2" y2="190" stroke="var(--line)" stroke-width="5" stroke-linecap="round"/><circle cx="473.7" cy="190" r="5" fill="var(--s2)" stroke="var(--card)" stroke-width="2"/><circle cx="502.2" cy="190" r="5" fill="var(--s1)" stroke="var(--card)" stroke-width="2"/><rect x="486.5" y="182" width="3" height="16" rx="1.5" fill="var(--text)"/><text x="942" y="194" font-size="10.5" fill="var(--muted)" font-family="var(--font-num)">$14.40 – $15.50</text><text x="218" y="218" font-size="11.5" font-weight="500" fill="var(--text)" text-anchor="end">All-Natural Peanut Butter Creamy</text><line x1="341.5" y1="214" x2="401.1" y2="214" stroke="var(--line)" stroke-width="5" stroke-linecap="round"/><circle cx="341.5" cy="214" r="5" fill="var(--s2)" stroke="var(--card)" stroke-width="2"/><circle cx="401.1" cy="214" r="5" fill="var(--s1)" stroke="var(--card)" stroke-width="2"/><rect x="369.8" y="206" width="3" height="16" rx="1.5" fill="var(--text)"/><text x="942" y="218" font-size="10.5" fill="var(--muted)" font-family="var(--font-num)">$9.30 – $11.60</text><text x="218" y="242" font-size="11.5" font-weight="500" fill="var(--text)" text-anchor="end">CK Peanut Butter Crunchy</text><line x1="315.6" y1="238" x2="408.9" y2="238" stroke="var(--line)" stroke-width="5" stroke-linecap="round"/><circle cx="315.6" cy="238" r="5" fill="var(--s2)" stroke="var(--card)" stroke-width="2"/><circle cx="408.9" cy="238" r="5" fill="var(--s1)" stroke="var(--card)" stroke-width="2"/><rect x="360.7" y="230" width="3" height="16" rx="1.5" fill="var(--text)"/><text x="942" y="242" font-size="10.5" fill="var(--muted)" font-family="var(--font-num)">$8.30 – $11.90</text><text x="218" y="266" font-size="11.5" font-weight="500" fill="var(--text)" text-anchor="end">All-Natural Peanut Butter Crunchy</text><line x1="322.0" y1="262" x2="341.5" y2="262" stroke="var(--line)" stroke-width="5" stroke-linecap="round"/><circle cx="322.0" cy="262" r="5" fill="var(--s2)" stroke="var(--card)" stroke-width="2"/><circle cx="341.5" cy="262" r="5" fill="var(--s1)" stroke="var(--card)" stroke-width="2"/><rect x="330.4" y="254" width="3" height="16" rx="1.5" fill="var(--text)"/><text x="942" y="266" font-size="10.5" fill="var(--muted)" font-family="var(--font-num)">$8.55 – $9.30</text><text x="218" y="290" font-size="11.5" font-weight="500" fill="var(--text)" text-anchor="end">High Protein Dark Choco Oats</text><line x1="878.1" y1="286" x2="902.8" y2="286" stroke="var(--line)" stroke-width="5" stroke-linecap="round"/><circle cx="878.1" cy="286" r="5" fill="var(--s2)" stroke="var(--card)" stroke-width="2"/><circle cx="902.8" cy="286" r="5" fill="var(--s1)" stroke="var(--card)" stroke-width="2"/><rect x="889.1" y="278" width="3" height="16" rx="1.5" fill="var(--text)"/><text x="942" y="290" font-size="10.5" fill="var(--muted)" font-family="var(--font-num)">$30.00 – $30.95</text></svg>
+      <table class=""><thead><tr><th>Product</th><th style="text-align:right">Buyers</th><th style="text-align:right">Lowest</th><th style="text-align:right">Average</th><th style="text-align:right">Highest</th><th style="text-align:right">Spread</th></tr></thead><tbody><tr><td>Peanut Butter Crunchy</td><td class="n">19</td><td class="n">$5.60</td><td class="n">$12.03</td><td class="n">$21.51</td><td class="n">3.84×</td></tr><tr><td>Peanut Butter Creamy</td><td class="n">18</td><td class="n">$5.60</td><td class="n">$10.91</td><td class="n">$17.77</td><td class="n">3.17×</td></tr><tr><td>Organic Peanut Butter Creamy</td><td class="n">4</td><td class="n">$10.45</td><td class="n">$14.05</td><td class="n">$15.85</td><td class="n">1.52×</td></tr><tr><td>Natural Peanut Butter Creamy</td><td class="n">4</td><td class="n">$11.00</td><td class="n">$11.25</td><td class="n">$11.50</td><td class="n">1.05×</td></tr><tr><td>Peanut Butter Smooth</td><td class="n">3</td><td class="n">$13.06</td><td class="n">$18.36</td><td class="n">$21.51</td><td class="n">1.65×</td></tr><tr><td>Chocolate Peanut Butter Creamy</td><td class="n">3</td><td class="n">$9.10</td><td class="n">$11.29</td><td class="n">$13.99</td><td class="n">1.54×</td></tr><tr><td>CK Peanut Butter Creamy</td><td class="n">3</td><td class="n">$8.30</td><td class="n">$10.53</td><td class="n">$11.90</td><td class="n">1.43×</td></tr><tr><td>Organic Peanut Butter Crunchy</td><td class="n">2</td><td class="n">$14.40</td><td class="n">$14.95</td><td class="n">$15.50</td><td class="n">1.08×</td></tr><tr><td>All-Natural Peanut Butter Creamy</td><td class="n">2</td><td class="n">$9.30</td><td class="n">$10.45</td><td class="n">$11.60</td><td class="n">1.25×</td></tr><tr><td>CK Peanut Butter Crunchy</td><td class="n">2</td><td class="n">$8.30</td><td class="n">$10.10</td><td class="n">$11.90</td><td class="n">1.43×</td></tr><tr><td>All-Natural Peanut Butter Crunchy</td><td class="n">2</td><td class="n">$8.55</td><td class="n">$8.93</td><td class="n">$9.30</td><td class="n">1.09×</td></tr><tr><td>High Protein Dark Choco Oats</td><td class="n">2</td><td class="n">$30.00</td><td class="n">$30.48</td><td class="n">$30.95</td><td class="n">1.03×</td></tr></tbody></table>
+      <p class="faint" style="font-size:12px;margin:12px 0 0">Rupee price lists are excluded
+      from this chart on purpose. A rupee rate of 834 and a dollar rate of 11.90 on one axis
+      would make the chart lie, and the axis cannot be labelled honestly.</p>
     </div>
   </div>
 </div>
 
-<!-- ============================================ BAND 5 -->
+<!-- ============================================================ band 6 -->
 <div class="band">
-  <p class="band-no">Band 5 · The health of the data</p>
-  <h2>The panel nobody asks for and everybody needs</h2>
-  <p>Analytics is where bad data finally becomes visible. These three panels are cheap to
-  build, run entirely on what you already hold, and each one ends in something a person can fix
-  this week.</p>
+  <p class="band-no">Band 6 · The map</p>
+  <h2>Sixteen countries on file. Four of them order.</h2>
 
-  <div class="grid g3">
+  <div class="grid wide-left">
     <div class="card">
-      <p class="cap">Party records · completeness <span class="tag live">live</span></p>
-      <svg viewBox="0 0 300 160" width="100%" role="img" aria-label="Completeness: telephone 13 of 23, email 9 of 23, tax ID 6 of 23">
-        <text x="0" y="14" font-size="11.5" fill="var(--text)">Telephone</text>
-        <rect x="0" y="20" width="280" height="14" rx="4" fill="var(--panel)"/>
-        <rect x="0" y="20" width="158" height="14" rx="4" fill="var(--s2)"/>
-        <text x="168" y="31" font-size="11" fill="var(--muted)" class="num">13 / 23</text>
-
-        <text x="0" y="62" font-size="11.5" fill="var(--text)">E-mail</text>
-        <rect x="0" y="68" width="280" height="14" rx="4" fill="var(--panel)"/>
-        <rect x="0" y="68" width="110" height="14" rx="4" fill="var(--warn)"/>
-        <text x="120" y="79" font-size="11" fill="var(--muted)" class="num">9 / 23</text>
-
-        <text x="0" y="110" font-size="11.5" fill="var(--text)">Tax registration</text>
-        <rect x="0" y="116" width="280" height="14" rx="4" fill="var(--panel)"/>
-        <rect x="0" y="116" width="73" height="14" rx="4" fill="var(--danger)"/>
-        <text x="83" y="127" font-size="11" fill="var(--muted)" class="num">6 / 23</text>
-
-        <text x="0" y="152" font-size="10" fill="var(--faint)">Each gap is a blank line on a document.</text>
-      </svg>
+      <p class="cap">Buyers by country <span class="tag live">live</span></p>
+      <p class="legend"><span class="key"><i class="dot" style="background:var(--s1)"></i>A buyer here has ordered</span><span class="key"><i class="dot" style="background:var(--s2)"></i>On file, never ordered</span><span class="key"><i class="dot" style="background:var(--danger)"></i>Spelling needs fixing</span></p>
+      <svg viewBox="0 0 500 417" width="100%" role="img" aria-label="Buyers by country, 23 parties across 16 countries"><text x="132" y="12" font-size="11.5" font-weight="500" fill="var(--text)" text-anchor="end">India</text><rect x="142" y="1" width="266.0" height="11" rx="4" fill="var(--s2)"/><text x="416" y="12" font-size="11" fill="var(--muted)" font-family="var(--font-num)">5</text><text x="132" y="38" font-size="11.5" font-weight="500" fill="var(--text)" text-anchor="end">Somalia</text><rect x="142" y="27" width="106.4" height="11" rx="4" fill="var(--s2)"/><text x="256.4" y="38" font-size="11" fill="var(--muted)" font-family="var(--font-num)">2</text><text x="132" y="64" font-size="11.5" font-weight="500" fill="var(--text)" text-anchor="end">UAE</text><rect x="142" y="53" width="106.4" height="11" rx="4" fill="var(--s2)"/><text x="256.4" y="64" font-size="11" fill="var(--muted)" font-family="var(--font-num)">2</text><text x="132" y="90" font-size="11.5" font-weight="500" fill="var(--text)" text-anchor="end">USA</text><rect x="142" y="79" width="106.4" height="11" rx="4" fill="var(--s1)"/><text x="256.4" y="90" font-size="11" fill="var(--muted)" font-family="var(--font-num)">2  ·  ordering</text><text x="132" y="116" font-size="11.5" font-weight="600" fill="var(--danger)" text-anchor="end">Balize</text><rect x="142" y="105" width="53.2" height="11" rx="4" fill="var(--s2)"/><text x="203.2" y="116" font-size="11" fill="var(--muted)" font-family="var(--font-num)">1</text><text x="132" y="142" font-size="11.5" font-weight="500" fill="var(--text)" text-anchor="end">Canada</text><rect x="142" y="131" width="53.2" height="11" rx="4" fill="var(--s1)"/><text x="203.2" y="142" font-size="11" fill="var(--muted)" font-family="var(--font-num)">1  ·  ordering</text><text x="132" y="168" font-size="11.5" font-weight="500" fill="var(--text)" text-anchor="end">Chile</text><rect x="142" y="157" width="53.2" height="11" rx="4" fill="var(--s2)"/><text x="203.2" y="168" font-size="11" fill="var(--muted)" font-family="var(--font-num)">1</text><text x="132" y="194" font-size="11.5" font-weight="500" fill="var(--text)" text-anchor="end">Mauritius</text><rect x="142" y="183" width="53.2" height="11" rx="4" fill="var(--s2)"/><text x="203.2" y="194" font-size="11" fill="var(--muted)" font-family="var(--font-num)">1</text><text x="132" y="220" font-size="11.5" font-weight="500" fill="var(--text)" text-anchor="end">Nepal</text><rect x="142" y="209" width="53.2" height="11" rx="4" fill="var(--s1)"/><text x="203.2" y="220" font-size="11" fill="var(--muted)" font-family="var(--font-num)">1  ·  ordering</text><text x="132" y="246" font-size="11.5" font-weight="500" fill="var(--text)" text-anchor="end">Philippines</text><rect x="142" y="235" width="53.2" height="11" rx="4" fill="var(--s2)"/><text x="203.2" y="246" font-size="11" fill="var(--muted)" font-family="var(--font-num)">1</text><text x="132" y="272" font-size="11.5" font-weight="500" fill="var(--text)" text-anchor="end">Qatar</text><rect x="142" y="261" width="53.2" height="11" rx="4" fill="var(--s2)"/><text x="203.2" y="272" font-size="11" fill="var(--muted)" font-family="var(--font-num)">1</text><text x="132" y="298" font-size="11.5" font-weight="500" fill="var(--text)" text-anchor="end">Romania</text><rect x="142" y="287" width="53.2" height="11" rx="4" fill="var(--s2)"/><text x="203.2" y="298" font-size="11" fill="var(--muted)" font-family="var(--font-num)">1</text><text x="132" y="324" font-size="11.5" font-weight="600" fill="var(--danger)" text-anchor="end">SAUDI ARABIA</text><rect x="142" y="313" width="53.2" height="11" rx="4" fill="var(--s2)"/><text x="203.2" y="324" font-size="11" fill="var(--muted)" font-family="var(--font-num)">1</text><text x="132" y="350" font-size="11.5" font-weight="500" fill="var(--text)" text-anchor="end">South Africa</text><rect x="142" y="339" width="53.2" height="11" rx="4" fill="var(--s1)"/><text x="203.2" y="350" font-size="11" fill="var(--muted)" font-family="var(--font-num)">1  ·  ordering</text><text x="132" y="376" font-size="11.5" font-weight="500" fill="var(--text)" text-anchor="end">South Korea</text><rect x="142" y="365" width="53.2" height="11" rx="4" fill="var(--s2)"/><text x="203.2" y="376" font-size="11" fill="var(--muted)" font-family="var(--font-num)">1</text><text x="132" y="402" font-size="11.5" font-weight="500" fill="var(--text)" text-anchor="end">UK</text><rect x="142" y="391" width="53.2" height="11" rx="4" fill="var(--s2)"/><text x="203.2" y="402" font-size="11" fill="var(--muted)" font-family="var(--font-num)">1</text></svg>
+      <p class="faint" style="font-size:12px;margin:10px 0 0">No world map. A map of
+      sixteen pins tells you less than this list and takes six times the screen — and it would
+      have nowhere to put "Balize".</p>
     </div>
+    <div class="card">
+      <p class="cap">Where the money actually comes from <span class="tag live">live</span></p>
+      <h3>Four countries. Twelve waiting.</h3>
+      <table class=""><thead><tr><th>Country</th><th style="text-align:right">Buyers</th><th style="text-align:right">Order book</th></tr></thead><tbody><tr><td>USA</td><td class="n">2</td><td class="n">$187,426.00</td></tr><tr><td>Canada</td><td class="n">1</td><td class="n">$204,876.00</td></tr><tr><td>South Africa</td><td class="n">1</td><td class="n">$209,683.35</td></tr><tr><td>Nepal</td><td class="n">1</td><td class="n">₹44,51,775.00</td></tr><tr><td><span class='faint'>Twelve other countries</span></td><td class="n">12</td><td class="n">—</td></tr></tbody></table>
+      <p class="muted" style="font-size:13px;margin-top:12px">Twenty-three buyers were entered
+      in October. Fourteen months of sales effort is not what this shows — it shows that the
+      address book was built and then only four of its entries were used.</p>
+    </div>
+  </div>
+</div>
 
+<!-- ============================================================ band 7 -->
+<div class="band">
+  <p class="band-no">Band 7 · The work itself</p>
+  <h2>Where documents get stuck, and when the desk is busy</h2>
+
+  <div class="grid g2">
+    <div class="card">
+      <p class="cap">Pipeline <span class="tag live">live</span></p>
+      <h3>Fourteen proformas. One invoice.</h3>
+      <svg viewBox="0 0 430 210" width="100%" role="img" aria-label="Pipeline funnel: quotations, proformas, invoices"><text x="126" y="29" font-size="11.5" font-weight="500" fill="var(--text)" text-anchor="end">Quotations</text><rect x="136" y="10" width="24" height="28" rx="4" fill="none" stroke="var(--faint)" stroke-width="1.5" stroke-dasharray="4 3"/><text x="169" y="29" font-size="13" font-weight="600" fill="var(--text)" font-family="var(--font-num)">0</text><text x="126" y="75" font-size="11.5" font-weight="500" fill="var(--text)" text-anchor="end">Proformas</text><rect x="136" y="56" width="244.0" height="28" rx="4" fill="var(--s2)"/><text x="389" y="75" font-size="13" font-weight="600" fill="var(--text)" font-family="var(--font-num)">14</text><text x="140" y="98" font-size="10.5" fill="var(--faint)">↓ 7% of these go on</text><text x="126" y="121" font-size="11.5" font-weight="500" fill="var(--text)" text-anchor="end">Invoiced</text><rect x="136" y="102" width="17.4" height="28" rx="4" fill="var(--s3)"/><text x="169" y="121" font-size="13" font-weight="600" fill="var(--text)" font-family="var(--font-num)">1</text></svg>
+      <p class="muted" style="font-size:13px">The quotation stage is empty because every
+      quotation raised so far was deleted after use. If quotations are meant to be the first
+      step, this panel will show whether they are being used at all.</p>
+    </div>
+    <div class="card">
+      <p class="cap">When the desk is busy <span class="tag live">live</span></p>
+      <h3>Nineteen working days in a hundred.</h3>
+      <p class="muted" style="font-size:13px;margin-bottom:4px">One square per day, from the
+      first record to today; colour is how many records were written. The ringed square is
+      9 October — forty-five writes, the day the address book was built.</p>
+      <svg viewBox="0 0 396.5 153.5" width="100%" role="img" aria-label="A square for every day; colour is how many records were written"><text x="22" y="32" font-size="9.5" fill="var(--faint)" text-anchor="end" font-family="var(--font-num)">M</text><text x="22" y="65" font-size="9.5" fill="var(--faint)" text-anchor="end" font-family="var(--font-num)">W</text><text x="22" y="98" font-size="9.5" fill="var(--faint)" text-anchor="end" font-family="var(--font-num)">F</text><rect x="30" y="104.5" width="13" height="13" rx="2.5" fill="color-mix(in oklab, var(--s2) 25%, var(--card))"/><rect x="30" y="121" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="46.5" y="22" width="13" height="13" rx="2.5" fill="var(--grid)"/><text x="46.5" y="14" font-size="10" fill="var(--faint)" font-family="var(--font-num)">Sep</text><rect x="46.5" y="38.5" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="46.5" y="55" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="46.5" y="71.5" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="46.5" y="88" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="46.5" y="104.5" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="46.5" y="121" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="63" y="22" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="63" y="38.5" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="63" y="55" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="63" y="71.5" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="63" y="88" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="63" y="104.5" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="63" y="121" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="79.5" y="22" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="79.5" y="38.5" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="79.5" y="55" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="79.5" y="71.5" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="79.5" y="88" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="79.5" y="104.5" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="79.5" y="121" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="96" y="22" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="96" y="38.5" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="96" y="55" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="96" y="71.5" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="96" y="88" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="96" y="104.5" width="13" height="13" rx="2.5" fill="color-mix(in oklab, var(--s2) 53%, var(--card))"/><rect x="96" y="121" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="112.5" y="22" width="13" height="13" rx="2.5" fill="color-mix(in oklab, var(--s2) 31%, var(--card))"/><text x="112.5" y="14" font-size="10" fill="var(--faint)" font-family="var(--font-num)">Oct</text><rect x="112.5" y="38.5" width="13" height="13" rx="2.5" fill="color-mix(in oklab, var(--s2) 43%, var(--card))"/><rect x="112.5" y="55" width="13" height="13" rx="2.5" fill="color-mix(in oklab, var(--s2) 41%, var(--card))"/><rect x="112.5" y="71.5" width="13" height="13" rx="2.5" fill="color-mix(in oklab, var(--s2) 65%, var(--card))"/><rect x="112.5" y="88" width="13" height="13" rx="2.5" fill="color-mix(in oklab, var(--s2) 100%, var(--card))"/><rect x="111" y="86.5" width="16" height="16" rx="4" fill="none" stroke="var(--text)" stroke-width="1.5"/><rect x="112.5" y="104.5" width="13" height="13" rx="2.5" fill="color-mix(in oklab, var(--s2) 45%, var(--card))"/><rect x="112.5" y="121" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="129" y="22" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="129" y="38.5" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="129" y="55" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="129" y="71.5" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="129" y="88" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="129" y="104.5" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="129" y="121" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="145.5" y="22" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="145.5" y="38.5" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="145.5" y="55" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="145.5" y="71.5" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="145.5" y="88" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="145.5" y="104.5" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="145.5" y="121" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="162" y="22" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="162" y="38.5" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="162" y="55" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="162" y="71.5" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="162" y="88" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="162" y="104.5" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="162" y="121" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="178.5" y="22" width="13" height="13" rx="2.5" fill="var(--grid)"/><text x="178.5" y="14" font-size="10" fill="var(--faint)" font-family="var(--font-num)">Nov</text><rect x="178.5" y="38.5" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="178.5" y="55" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="178.5" y="71.5" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="178.5" y="88" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="178.5" y="104.5" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="178.5" y="121" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="195" y="22" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="195" y="38.5" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="195" y="55" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="195" y="71.5" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="195" y="88" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="195" y="104.5" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="195" y="121" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="211.5" y="22" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="211.5" y="38.5" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="211.5" y="55" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="211.5" y="71.5" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="211.5" y="88" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="211.5" y="104.5" width="13" height="13" rx="2.5" fill="color-mix(in oklab, var(--s2) 41%, var(--card))"/><rect x="211.5" y="121" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="228" y="22" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="228" y="38.5" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="228" y="55" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="228" y="71.5" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="228" y="88" width="13" height="13" rx="2.5" fill="color-mix(in oklab, var(--s2) 24%, var(--card))"/><rect x="228" y="104.5" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="228" y="121" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="244.5" y="22" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="244.5" y="38.5" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="244.5" y="55" width="13" height="13" rx="2.5" fill="color-mix(in oklab, var(--s2) 58%, var(--card))"/><rect x="244.5" y="71.5" width="13" height="13" rx="2.5" fill="color-mix(in oklab, var(--s2) 32%, var(--card))"/><rect x="244.5" y="88" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="244.5" y="104.5" width="13" height="13" rx="2.5" fill="color-mix(in oklab, var(--s2) 50%, var(--card))"/><rect x="244.5" y="121" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="261" y="22" width="13" height="13" rx="2.5" fill="color-mix(in oklab, var(--s2) 25%, var(--card))"/><text x="261" y="14" font-size="10" fill="var(--faint)" font-family="var(--font-num)">Dec</text><rect x="261" y="38.5" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="261" y="55" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="261" y="71.5" width="13" height="13" rx="2.5" fill="color-mix(in oklab, var(--s2) 24%, var(--card))"/><rect x="261" y="88" width="13" height="13" rx="2.5" fill="color-mix(in oklab, var(--s2) 29%, var(--card))"/><rect x="261" y="104.5" width="13" height="13" rx="2.5" fill="color-mix(in oklab, var(--s2) 90%, var(--card))"/><rect x="261" y="121" width="13" height="13" rx="2.5" fill="var(--grid)"/><rect x="277.5" y="22" width="13" height="13" rx="2.5" fill="color-mix(in oklab, var(--s2) 57%, var(--card))"/><rect x="277.5" y="38.5" width="13" height="13" rx="2.5" fill="color-mix(in oklab, var(--s2) 45%, var(--card))"/><text x="318.5" y="32" font-size="10" fill="var(--faint)">quiet</text><rect x="320.5" y="40" width="11" height="11" rx="2" fill="var(--grid)"/><rect x="320.5" y="55" width="11" height="11" rx="2" fill="color-mix(in oklab, var(--s2) 48%, var(--card))"/><rect x="320.5" y="70" width="11" height="11" rx="2" fill="color-mix(in oklab, var(--s2) 73%, var(--card))"/><rect x="320.5" y="85" width="11" height="11" rx="2" fill="color-mix(in oklab, var(--s2) 100%, var(--card))"/><text x="318.5" y="109" font-size="10" fill="var(--faint)">busy</text></svg>
+      <p class="faint" style="font-size:12px;margin:10px 0 0">This panel is also the
+      cheapest intruder alarm you own: a busy square on a day nobody worked is worth a look.</p>
+    </div>
+  </div>
+
+  <div class="grid g2">
+    <div class="card">
+      <p class="cap">Days from proforma to invoice <span class="tag need">needs shipments</span></p>
+      <h3>One measurement so far: 21 days.</h3>
+      <svg viewBox="0 0 430 120" width="100%" role="img" aria-label="One shipment, 21 days from proforma to invoice"><line x1="24" y1="56" x2="406" y2="56" stroke="var(--line)" stroke-width="2"/><line x1="24" y1="50" x2="24" y2="62" stroke="var(--line)"/><text x="24" y="80" font-size="10.5" fill="var(--faint)" text-anchor="middle" font-family="var(--font-num)">0d</text><line x1="119.5" y1="50" x2="119.5" y2="62" stroke="var(--line)"/><text x="119.5" y="80" font-size="10.5" fill="var(--faint)" text-anchor="middle" font-family="var(--font-num)">15d</text><line x1="215" y1="50" x2="215" y2="62" stroke="var(--line)"/><text x="215" y="80" font-size="10.5" fill="var(--faint)" text-anchor="middle" font-family="var(--font-num)">30d</text><line x1="310.5" y1="50" x2="310.5" y2="62" stroke="var(--line)"/><text x="310.5" y="80" font-size="10.5" fill="var(--faint)" text-anchor="middle" font-family="var(--font-num)">45d</text><line x1="406" y1="50" x2="406" y2="62" stroke="var(--line)"/><text x="406" y="80" font-size="10.5" fill="var(--faint)" text-anchor="middle" font-family="var(--font-num)">60d</text><circle cx="157.7" cy="56" r="8" fill="var(--s1)" stroke="var(--card)" stroke-width="2"/><text x="157.7" y="34" font-size="10.5" fill="var(--muted)" text-anchor="middle">SFPI…048 → SF…70047</text><text x="157.7" y="104" font-size="12" font-weight="600" fill="var(--text)" text-anchor="middle" font-family="var(--font-num)">21 days</text></svg>
+      <p class="muted" style="font-size:13px">Shown as a single dot on a scale, which is what
+      one measurement is. Once there are ten, this becomes a dot strip with a median line and
+      the slowest document named — and the number stops being trivia and starts being a target.</p>
+    </div>
+    <div class="card">
+      <p class="cap">Container utilisation <span class="tag need">needs shipments</span></p>
+      <h3>Shape only — one shipment on file.</h3>
+      <svg viewBox="0 0 300 170" width="100%" role="img" aria-label="69 per cent of the container payload limit"><path d="M 58.0 136.0 A 92 92 0 1 1 242.0 136.0" fill="none" stroke="var(--grid)" stroke-width="15" stroke-linecap="round"/><path d="M 58.0 136.0 A 92 92 0 1 1 200.9 59.4" fill="none" stroke="var(--s4)" stroke-width="15" stroke-linecap="round"/><line x1="229.0" y1="136" x2="255.0" y2="136" stroke="var(--text)" stroke-width="2"/><text x="150" y="102" font-size="32" font-weight="600" fill="var(--text)" text-anchor="middle" font-family="var(--font-num)">69%</text><text x="150" y="124" font-size="11" fill="var(--muted)" text-anchor="middle">17,851 kg of a 26,000 kg payload</text><text x="58" y="154" font-size="10" fill="var(--faint)" text-anchor="middle">empty</text><text x="242" y="154" font-size="10" fill="var(--faint)" text-anchor="middle">payload limit</text></svg>
+      <p class="muted" style="font-size:13px;margin-top:6px">Gross weight against the payload
+      limit of the container type. On one shipment this is an anecdote; across twenty it tells
+      you how much freight you are paying for and not using. The limit is drawn as a line you
+      can see, so a bar that nearly touches it reads as "nearly full" without arithmetic.</p>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================ band 8 -->
+<div class="band">
+  <p class="band-no">Band 8 · The health of the data</p>
+  <h2>The panel nobody asks for and everybody needs</h2>
+  <p class="muted">Every fault below splits a bar, breaks a match, or puts a wrong line on a
+  printed document. All seven were found by writing this page, and all seven are fixable from
+  the Party screen in an afternoon.</p>
+
+  <div class="card">
+    <p class="cap">Faults in the data, worst first <span class="tag bad">needs you</span></p>
+    <table class=""><thead><tr><th>What is wrong</th><th>Where</th><th style="text-align:right">How many</th></tr></thead><tbody><tr><td><strong style="color:var(--danger)">The same company entered twice</strong></td><td><span class="muted">Mashkuur General Trading Co. — two party records, both Somalia, six price lines each</span></td><td class="n">2 rows, 1 company</td></tr><tr><td><strong style="color:var(--danger)">A country spelt wrong</strong></td><td><span class="muted">Balize — Belize. It will never match a country list, a tariff table or a freight quote</span></td><td class="n">1 party</td></tr><tr><td><strong style="color:var(--warn)">A country shouting</strong></td><td><span class="muted">SAUDI ARABIA against Saudi Arabia elsewhere — two bars on any chart</span></td><td class="n">1 party</td></tr><tr><td><strong style="color:var(--danger)">A price list with no price</strong></td><td><span class="muted">party_products.rate is zero — the line exists, the number does not</span></td><td class="n">22 of 108</td></tr><tr><td><strong style="color:var(--warn)">One product, several spellings</strong></td><td><span class="muted">45 names collapse to 42 once case and spacing are ignored</span></td><td class="n">3 names</td></tr><tr><td><strong style="color:var(--danger)">An HSN code of the wrong length</strong></td><td><span class="muted">200811000 — nine digits where customs wants eight</span></td><td class="n">1 line</td></tr><tr><td><strong style="color:var(--danger)">The largest buyer, unreachable</strong></td><td><span class="muted">Monteagle: no telephone, no e-mail, no tax number on file</span></td><td class="n">$209,683 of book</td></tr></tbody></table>
+  </div>
+
+  <div class="grid g2">
+    <div class="card">
+      <p class="cap">Party contact details, of 23 buyers <span class="tag live">live</span></p>
+      <h3>Seven buyers cannot be contacted at all.</h3>
+      <svg viewBox="0 0 440 154" width="100%" role="img" aria-label="Contact completeness: telephone 13, e-mail 9, tax number 6, all three 3, nothing 7, of 23"><text x="110" y="13" font-size="11.5" font-weight="500" fill="var(--text)" text-anchor="end">Telephone</text><rect x="120" y="1" width="218.0" height="12" rx="4" fill="var(--s2)"/><text x="346" y="13" font-size="11" fill="var(--muted)" font-family="var(--font-num)">13 of 23  ·  57%</text><text x="110" y="44" font-size="11.5" font-weight="500" fill="var(--text)" text-anchor="end">E-mail</text><rect x="120" y="32" width="150.9" height="12" rx="4" fill="var(--s2)"/><text x="278.9230769230769" y="44" font-size="11" fill="var(--muted)" font-family="var(--font-num)">9 of 23  ·  39%</text><text x="110" y="75" font-size="11.5" font-weight="500" fill="var(--text)" text-anchor="end">Tax number</text><rect x="120" y="63" width="100.6" height="12" rx="4" fill="var(--s2)"/><text x="228.61538461538464" y="75" font-size="11" fill="var(--muted)" font-family="var(--font-num)">6 of 23  ·  26%</text><text x="110" y="106" font-size="11.5" font-weight="500" fill="var(--text)" text-anchor="end">All three</text><rect x="120" y="94" width="50.3" height="12" rx="4" fill="var(--s4)"/><text x="178.30769230769232" y="106" font-size="11" fill="var(--muted)" font-family="var(--font-num)">3 of 23  ·  13%</text><text x="110" y="137" font-size="11.5" font-weight="500" fill="var(--text)" text-anchor="end">Nothing at all</text><rect x="120" y="125" width="117.4" height="12" rx="4" fill="var(--danger)"/><text x="245.38461538461536" y="137" font-size="11" fill="var(--muted)" font-family="var(--font-num)">7 of 23  ·  30%</text></svg>
+      <p class="muted" style="font-size:13px">This ties straight to the documents: since today
+      every proforma and invoice prints the buyer's telephone, e-mail and tax number, a buyer
+      with nothing on file gets a document with a line missing. Six of twenty-three have a tax
+      number — which is why most documents will print two of the three.</p>
+    </div>
     <div class="card">
       <p class="cap">Dormant buyers <span class="tag live">live</span></p>
-      <svg viewBox="0 0 300 160" width="100%" role="img" aria-label="4 of 23 parties have a proforma; 19 have none">
-        <rect x="0" y="16" width="300" height="34" rx="6" fill="var(--panel)"/>
-        <rect x="0" y="16" width="52" height="34" rx="6" fill="var(--s1)"/>
-        <text x="8"  y="38" font-size="13" font-weight="600" fill="#FFFFFF" class="num">4</text>
-        <text x="64" y="38" font-size="12.5" fill="var(--muted)">19 never quoted</text>
-        <text x="0" y="76" font-size="12.5" fill="var(--text)">Eighty-three per cent of the party</text>
-        <text x="0" y="94" font-size="12.5" fill="var(--text)">master has produced no business.</text>
-        <text x="0" y="124" font-size="11.5" fill="var(--muted)">Some are prospects. Some are dead.</text>
-        <text x="0" y="141" font-size="11.5" fill="var(--muted)">The console cannot tell which —</text>
-        <text x="0" y="158" font-size="11.5" fill="var(--muted)">but it can ask you, once, per party.</text>
-      </svg>
-    </div>
-
-    <div class="card">
-      <p class="cap">Consistency <span class="tag live">live</span></p>
-      <table style="margin-top:2px">
-        <tr><th>Found</th><th>Likely</th></tr>
-        <tr><td>Balize</td><td class="muted">Belize</td></tr>
-        <tr><td>SAUDI ARABIA</td><td class="muted">Saudi Arabia</td></tr>
-        <tr><td>42 product names</td><td class="muted">~12 real products</td></tr>
-      </table>
-      <p class="muted" style="font-size:11.5px;margin:12px 0 0">Every one of these quietly splits a
-      bar in two. A country misspelt once becomes a seventeenth country forever.</p>
+      <h3>Nineteen of twenty-three have never been quoted.</h3>
+      <svg viewBox="0 0 300 58" width="100%" role="img" aria-label="4 have ordered; 19 dormant"><rect x="0" y="0" width="51.5" height="30" rx="4" fill="var(--s4)"/><rect x="54.5" y="0" width="241.5" height="30" rx="4" fill="var(--grid)"/><text x="0" y="50" font-size="11.5" font-weight="500" fill="var(--text)">4 have ordered</text><text x="296" y="50" font-size="11.5" fill="var(--muted)" text-anchor="end">19 dormant</text></svg>
+      <h4>Price lists by party</h4>
+      <svg viewBox="0 0 300 58" width="100%" role="img" aria-label="86 lines carry a price; 22 are priced at zero"><rect x="0" y="0" width="235.7" height="30" rx="4" fill="var(--s2)"/><rect x="238.7" y="0" width="57.3" height="30" rx="4" fill="var(--danger)"/><text x="0" y="50" font-size="11.5" font-weight="500" fill="var(--text)">86 lines carry a price</text><text x="296" y="50" font-size="11.5" fill="var(--muted)" text-anchor="end">22 are priced at zero</text></svg>
+      <p class="muted" style="font-size:13px;margin-top:10px">A price list with a rate of zero
+      is worse than no price list: it will quietly put a zero on a quotation. Twenty-two of
+      your hundred and eight lines are in that state.</p>
     </div>
   </div>
 </div>
 
-<!-- ============================================ BAND 6 -->
+<!-- ============================================================ band 9 -->
 <div class="band">
-  <p class="band-no">Band 6 · Restraint</p>
-  <h2>What this section should refuse to show</h2>
-  <p>A short list, because an analytics screen fails by addition more often than by omission.</p>
-  <ul class="no-list">
-    <li><strong>No pie charts.</strong> Your three dollar buyers sit at 35%, 34% and 31% — as
-    wedges they are indistinguishable. As ranked bars the order is plain.</li>
-    <li><strong>No two-scale charts.</strong> Weight and value on one plot invents a relationship
-    that isn't there. Two panels, always.</li>
-    <li><strong>No mixed-currency totals</strong>, as above.</li>
-    <li><strong>No counting soft-deleted records.</strong> 52 of your rows are deleted-but-kept; an
-    analytics query that forgets <span class="num">deleted_at</span> reports a business twice its size.</li>
-    <li><strong>No “total users online”, no vanity counters.</strong> Two people use this console.</li>
-    <li><strong>No chart built on fewer than three points.</strong> Until then the number is the chart —
-    which is why six tiles open the page and the two thin panels above are honestly marked.</li>
-  </ul>
+  <p class="band-no">Band 9 · The screen</p>
+  <h2>Where each panel sits</h2>
+  <p class="muted">Filters in one row across the top — never a sidebar, which hides the thing
+  that changes every number below it. Tiles next. Then two charts side by side, then the table
+  and the fault list. Nothing scrolls sideways, and every panel keeps its place when a filter
+  empties it.</p>
+  <div class="card"><svg viewBox="0 0 1040 420" width="100%" role="img" aria-label="Where each panel sits on the screen"><rect x="0" y="0" width="1040" height="44" rx="7" fill="var(--card)" stroke="var(--line)"/><text x="12" y="21" font-size="11.5" font-weight="600" fill="var(--text)">Filter bar</text><text x="12" y="37" font-size="10.5" fill="var(--faint)">Date range · currency · buyer · country — one row, never a sidebar</text><rect x="0" y="58" width="167.33333333333334" height="72" rx="7" fill="var(--panel)" stroke="var(--line)"/><text x="12" y="79" font-size="11.5" font-weight="600" fill="var(--text)">Order book</text><text x="12" y="95" font-size="10.5" fill="var(--faint)">one number</text><rect x="179.33333333333334" y="58" width="167.33333333333334" height="72" rx="7" fill="var(--panel)" stroke="var(--line)"/><text x="191.33333333333334" y="79" font-size="11.5" font-weight="600" fill="var(--text)">Proformas</text><text x="191.33333333333334" y="95" font-size="10.5" fill="var(--faint)">one number</text><rect x="352.6666666666667" y="58" width="167.33333333333334" height="72" rx="7" fill="var(--panel)" stroke="var(--line)"/><text x="364.6666666666667" y="79" font-size="11.5" font-weight="600" fill="var(--text)">Invoiced</text><text x="364.6666666666667" y="95" font-size="10.5" fill="var(--faint)">one number</text><rect x="526" y="58" width="167.33333333333334" height="72" rx="7" fill="var(--panel)" stroke="var(--line)"/><text x="538" y="79" font-size="11.5" font-weight="600" fill="var(--text)">Buyers</text><text x="538" y="95" font-size="10.5" fill="var(--faint)">one number</text><rect x="699.3333333333334" y="58" width="167.33333333333334" height="72" rx="7" fill="var(--panel)" stroke="var(--line)"/><text x="711.3333333333334" y="79" font-size="11.5" font-weight="600" fill="var(--text)">Boxes</text><text x="711.3333333333334" y="95" font-size="10.5" fill="var(--faint)">one number</text><rect x="872.6666666666667" y="58" width="167.33333333333334" height="72" rx="7" fill="var(--panel)" stroke="var(--line)"/><text x="884.6666666666667" y="79" font-size="11.5" font-weight="600" fill="var(--text)">Faults</text><text x="884.6666666666667" y="95" font-size="10.5" fill="var(--faint)">one number</text><rect x="0" y="144" width="514" height="124" rx="7" fill="var(--card)" stroke="var(--line)"/><text x="12" y="165" font-size="11.5" font-weight="600" fill="var(--text)">Order book by month</text><text x="12" y="181" font-size="10.5" fill="var(--faint)">columns · one currency at a time</text><rect x="526" y="144" width="514" height="124" rx="7" fill="var(--card)" stroke="var(--line)"/><text x="538" y="165" font-size="11.5" font-weight="600" fill="var(--text)">Buyer concentration</text><text x="538" y="181" font-size="10.5" fill="var(--faint)">ranked bars · share written on each</text><rect x="0" y="282" width="638.8" height="138" rx="7" fill="var(--card)" stroke="var(--line)"/><text x="12" y="303" font-size="11.5" font-weight="600" fill="var(--text)">The order book, row by row</text><text x="12" y="319" font-size="10.5" fill="var(--faint)">sortable table · inline bars · currency badge</text><rect x="650.8" y="282" width="389.2" height="138" rx="7" fill="var(--card)" stroke="var(--line)"/><text x="662.8" y="303" font-size="11.5" font-weight="600" fill="var(--text)">Data health</text><text x="662.8" y="319" font-size="10.5" fill="var(--faint)">faults first, counts second</text></svg></div>
 </div>
 
-<!-- ============================================ BAND 7 -->
+<!-- ============================================================ band 10 -->
 <div class="band">
-  <p class="band-no">Band 7 · Build order</p>
+  <p class="band-no">Band 10 · Restraint</p>
+  <h2>What this section should refuse to show</h2>
+  <div class="grid g2">
+    <div class="card flat">
+      <ul class="no-list" style="margin:0">
+        <li><strong>No pie charts.</strong> Three buyers at 34.8, 34.0 and 31.1 per cent are
+        indistinguishable as wedges and obvious as bars.</li>
+        <li><strong>No two-scale chart.</strong> Value and weight never share an axis; they get
+        two charts, as in band 5.</li>
+        <li><strong>No mixed currency.</strong> Not in a total, not in an average, not in a
+        "converted at today's rate" figure that will be wrong tomorrow.</li>
+        <li><strong>No deleted rows.</strong> Fifty-two soft-deleted records sit in the
+        database. Every query on this page carries <span class="num">deleted_at is null</span>.</li>
+      </ul>
+    </div>
+    <div class="card flat">
+      <ul class="no-list" style="margin:0">
+        <li><strong>No chart on fewer than three points.</strong> Below three it is a number
+        with decoration, as the 21-day dot shows.</li>
+        <li><strong>No world map.</strong> Sixteen countries, twelve of them with one buyer.</li>
+        <li><strong>No forecast.</strong> Two months of history cannot support a projection,
+        and a dotted line into next quarter would be read as a promise.</li>
+        <li><strong>No chart without its table.</strong> Every panel here can be checked
+        against the rows it was drawn from.</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================ band 11 -->
+<div class="band">
+  <p class="band-no">Band 11 · Build order</p>
   <h2>What to build, in what order</h2>
-  <table>
-    <tr><th>Step</th><th>Panel</th><th>Needs</th><th style="text-align:right">Worth it because</th></tr>
-    <tr><td class="num">1</td><td>The six tiles</td><td class="muted">nothing — data is there</td><td style="text-align:right">answers “how are we doing” in one second</td></tr>
-    <tr><td class="num">2</td><td>Data health, all three</td><td class="muted">nothing</td><td style="text-align:right">fixes the inputs every later panel depends on</td></tr>
-    <tr><td class="num">3</td><td>Buyer concentration</td><td class="muted">nothing</td><td style="text-align:right">the single most important risk you carry</td></tr>
-    <tr><td class="num">4</td><td>Order book by month</td><td class="muted">a few more months</td><td style="text-align:right">becomes the page's spine</td></tr>
-    <tr><td class="num">5</td><td>Country &amp; product mix by weight</td><td class="muted">~10 shipments</td><td style="text-align:right">turns the party master into a sales map</td></tr>
-    <tr><td class="num">6</td><td>Days to invoice · container fill</td><td class="muted">~10 shipments</td><td style="text-align:right">finds money already being spent</td></tr>
-  </table>
-  <p class="muted" style="margin-top:14px">Steps 1–3 could be built now and would be honest on the
-  day they shipped. Steps 4–6 should wait: a chart that looks authoritative on four data points
-  teaches the reader to trust something that isn't there yet.</p>
+  <div class="card">
+    <table class=""><thead><tr><th style="text-align:right"></th><th>Panel</th><th>What it needs first</th><th>Verdict</th></tr></thead><tbody><tr><td><span class="num">1</span></td><td><strong>The six tiles and the order-book table</strong></td><td><span class="muted">Nothing — the figures exist</span></td><td><span class="tag live">Honest today</span></td></tr><tr><td><span class="num">2</span></td><td><strong>Data health: faults, completeness, dormant buyers</strong></td><td><span class="muted">Nothing</span></td><td><span class="tag live">Honest today</span></td></tr><tr><td><span class="num">3</span></td><td><strong>Buyer concentration and country ranking</strong></td><td><span class="muted">Nothing</span></td><td><span class="tag live">Honest today</span></td></tr><tr><td><span class="num">4</span></td><td><strong>Price bands per product</strong></td><td><span class="muted">Nothing — reads party price lists</span></td><td><span class="tag live">Honest today</span></td></tr><tr><td><span class="num">5</span></td><td><strong>Pipeline funnel and days-to-invoice</strong></td><td><span class="muted">About ten invoices</span></td><td><span class="tag need">Wait</span></td></tr><tr><td><span class="num">6</span></td><td><strong>Container utilisation and shipped-weight trend</strong></td><td><span class="muted">About ten shipments</span></td><td><span class="tag need">Wait</span></td></tr></tbody></table>
+    <p class="muted" style="font-size:13.5px;margin:16px 0 0">Steps 1 to 4 need no new data and
+    would be honest the day they shipped — that is sixteen of the eighteen panels on this page, every one of them already drawn above.
+    Steps 5 and 6 need about ten shipments. A chart that looks authoritative on four data points
+    teaches you to trust something that is not there yet, which is worse than no chart.</p>
+  </div>
 </div>
 
 <footer>
-  Concept only — nothing here is built yet. Live figures read from the Das Superfoods database on
-  15 December 2026: 23 parties, 14 open proformas, 1 invoice, 16 countries, 42 product names.
-  Series palette validated for lightness, chroma, colour-blind separation and contrast against
-  both the light and dark surfaces of the console's own token set.
+  Concept for the Analytics section · Das Superfoods export console · drawn 15 December 2026.
+  Every figure marked <span class="tag live">live</span> was read from the production database
+  on that date; nothing on this page is invented. Buyer names and order values appear here
+  because they are yours — this file is not published anywhere.
 </footer>
 
 </div>
