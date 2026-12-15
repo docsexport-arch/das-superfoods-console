@@ -133,8 +133,14 @@ describe("the arrangement the owner asked for (decisions/039)", () => {
   });
 
   it("space separates the sections: the table, the terms and the bank details each stand apart", () => {
-    expect(css).toMatch(/\.doc.house \.house-section \{ margin-top: 22px; \}/);
-    expect(css).toMatch(/\.doc.house \.house-lines \{ margin-top: 22px; \}/);
+    // The sections stand apart; how far apart is decisions/071's business,
+    // which closed the gap to fit a document on one sheet of paper.
+    expect(css).toMatch(/\.doc.house \.house-section \{ margin-top: (\d+)px; \}/);
+    expect(Number(css.match(/\.doc.house \.house-section \{ margin-top: (\d+)px; \}/)[1]))
+      .toBeGreaterThanOrEqual(10);
+    expect(css).toMatch(/\.doc.house \.house-lines \{ margin-top: (\d+)px; \}/);
+    expect(Number(css.match(/\.doc.house \.house-lines \{ margin-top: (\d+)px; \}/)[1]))
+      .toBeGreaterThanOrEqual(10);
     expect(html).toContain('<table class="house-lines">');
     expect(html).toMatch(/<div class="house-section"><p class="house-label">Terms &amp; conditions<\/p>/);
     expect(html).toMatch(/<div class="house-section" style="[^"]*"><div class="house-box"><p class="house-label">Bank details for transfer/);
@@ -212,7 +218,9 @@ describe("the letterhead band (decisions/040)", () => {
     const at = css.indexOf("#print-portal .doc.house .house-head {");
     const rule = css.slice(at, css.indexOf("}", at));
     expect(rule).toContain("background: var(--print-accent-fill);");
-    expect(rule).toContain("padding: 14px 16px;");
+    // 16px at the sides is placement and does not move (the owner,
+    // 2026-12-15); the depth is decisions/071's to spend.
+    expect(rule).toMatch(/padding: [\d.]+px 16px;/);
   });
 
   it("the dark rule sits flush under the band, with no white gap", () => {
@@ -244,7 +252,11 @@ describe("nothing the browser adds of its own gets printed (decisions/042)", () 
   });
 
   it("each document carries that border itself, so the page looks the same", () => {
-    expect(block).toMatch(/#print-portal \.doc \{ padding: 14mm 0; \}/);
+    // Each document still carries its own white border; decisions/071 made
+    // it 9mm rather than 14mm, so a six-line invoice fits one sheet.
+    expect(block).toMatch(/#print-portal \.doc \{ padding: (\d+)mm 0; \}/);
+    expect(Number(block.match(/#print-portal \.doc \{ padding: (\d+)mm 0; \}/)[1]))
+      .toBeGreaterThanOrEqual(8);
   });
 
   it("the side margins stay on the paper, so they hold on a second page", () => {

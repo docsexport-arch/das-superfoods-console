@@ -105,8 +105,12 @@ describe("what the documents are set in", () => {
   const page = read("index.html");
 
   it("the printed page is Roboto, then Arial, never a serif", () => {
-    expect(css).toContain('font: 12px/1.5 "Roboto", Arial, Helvetica, sans-serif;');
-    expect(css).not.toContain('font: 12px/1.5 Georgia');
+    // What matters is the stack and its order, not the size — decisions/071
+    // took the size to 11.5px to fit a document on one sheet, and will take
+    // it somewhere else again one day.
+    expect(css).toMatch(/font: [\d.]+px\/[\d.]+ "Roboto", Arial, Helvetica, sans-serif;/);
+    expect(css).not.toMatch(/font: [\d.]+px\/[\d.]+ Georgia/);
+    expect(css).not.toMatch(/font: [\d.]+px\/[\d.]+ (?:serif|"Times)/);
   });
 
   it("the Word file asks for the same face", () => {

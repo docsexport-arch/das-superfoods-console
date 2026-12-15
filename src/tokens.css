@@ -116,13 +116,31 @@ html, body {
      border instead, so the page looks the same as before. The side margins
      stay on @page, so they hold on a document that runs past one page. */
   @page { size: A4; margin: 0 14mm; }
-  #print-portal .doc { padding: 14mm 0; }
+  /* decisions/071: 9mm, not 14mm. Five millimetres at each end is five
+     millimetres a document does not spend on a second sheet of paper. The
+     SIDE margins are untouched, so nothing moves left or right. */
+  #print-portal .doc { padding: 9mm 0; }
+
+  /* decisions/071: nothing is ever cut in half by a page ending.
+     A bank block, a signature, a party block or a product row that will not
+     fit moves to the next page whole, and the line table repeats its column
+     headings there. This is the guard; the sizes below are what usually
+     makes it unnecessary. */
+  #print-portal .doc.house .house-section,
+  #print-portal .doc.house .house-box,
+  #print-portal .doc.house .house-two > div > div,
+  #print-portal .doc.house tr { break-inside: avoid; page-break-inside: avoid; }
+  #print-portal .doc.house thead { display: table-header-group; }
+  #print-portal .doc.house .house-label { break-after: avoid; page-break-after: avoid; }
 }
 
 #print-portal .doc {
   color: var(--print-ink);
   background: var(--print-paper);
-  font: 12px/1.5 "Roboto", Arial, Helvetica, sans-serif;
+  /* decisions/071: 11.5px/1.42, not 12px/1.5. Half a pixel of type and
+     eight-hundredths of leading, across sixty-odd lines, is two centimetres
+     of paper — and at this size the page still reads at arm's length. */
+  font: 11.5px/1.42 "Roboto", Arial, Helvetica, sans-serif;
   /* Without this a browser drops every background when it prints, and a
      heading row designed with a fill comes out blank (decisions/040). */
   -webkit-print-color-adjust: exact;
@@ -137,7 +155,7 @@ html, body {
 #print-portal .doc .muted { color: var(--print-muted); }
 /* A shipment prints three documents; each starts on its own page. */
 #print-portal .doc + .doc { break-before: page; page-break-before: always; }
-#print-portal .doc .rule { border-bottom: 2px solid var(--print-ink); margin: 10px 0 14px; }
+#print-portal .doc .rule { border-bottom: 2px solid var(--print-ink); margin: 7px 0 9px; }
 
 /* The proforma (decisions/038): sentence case throughout — nothing is put in
    capitals by style — the parties and the shipment in one boxed row, the
@@ -153,7 +171,8 @@ html, body {
 #print-portal .doc.house .house-head {
   display: flex; justify-content: space-between; align-items: flex-start; gap: 24px;
   background: var(--print-accent-fill);
-  padding: 14px 16px;
+  /* decisions/071: the band is shallower; its 16px sides are untouched. */
+  padding: 9px 16px;
 }
 #print-portal .doc.house .house-head + .rule { margin-top: 0; }
 #print-portal .doc.house .house-details { width: auto; margin: 6px 0 0 auto; }
@@ -161,11 +180,16 @@ html, body {
 /* Two open columns (buyer | consignee; ports | terms) and the space that
    separates one section from the next (decisions/039). */
 #print-portal .doc.house .house-two { display: grid; grid-template-columns: 1fr 1fr; column-gap: 40px; }
-#print-portal .doc.house .house-section { margin-top: 22px; }
-#print-portal .doc.house .house-lines { margin-top: 22px; }
-#print-portal .doc.house .house-box { border: 1px solid var(--print-rule); padding: 8px 10px; max-width: 62%; }
+/* decisions/071: 13px, not 22px. The sections still read as separate; they
+   simply do not need a finger's width between them on paper. */
+#print-portal .doc.house .house-section { margin-top: 13px; }
+#print-portal .doc.house .house-lines { margin-top: 13px; }
+#print-portal .doc.house .house-box { border: 1px solid var(--print-rule); padding: 6px 10px; max-width: 62%; }
 /* The export documents put nine columns on A4 (decisions/049): the line
    table is set a little smaller and tighter so the last one still fits. */
 #print-portal .doc.house .house-lines { font-size: 11px; }
+/* decisions/071: 3.5px above and below a cell, not 5px — over a header, six
+   product rows and three totals rows that is a centimetre. The 6px at the
+   sides is untouched, so no column changes width. */
 #print-portal .doc.house .house-lines th,
-#print-portal .doc.house .house-lines td { padding: 5px 6px; }
+#print-portal .doc.house .house-lines td { padding: 3.5px 6px; }
