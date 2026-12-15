@@ -234,7 +234,10 @@ export function buildProformaDocx(docx, m) {
       ...m.parties.map((p) => [
         heading(p.label),
         para(run(p.name, { bold: true })),
-        ...filled([p.address]).map((t) => para(run(t, { muted: true }))),
+        // db/044: the address, then the telephone, e-mail and tax number on
+        // one line under it — the same line the printed page and the
+        // workbook carry, so a buyer reads the same thing in every copy.
+        ...filled([p.address, ...(p.contact || [])]).map((t) => para(run(t, { muted: true }))),
       ]),
       HALF, px(20),
     ),
