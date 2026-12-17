@@ -89,7 +89,16 @@ describe("RPC contract — nothing the client sends is silently discarded", () =
   const bodyOf = (fn) => {
     const re = new RegExp(`create or replace function public\\.${fn}\\([\\s\\S]*?\\n\\$\\$;`, "gi");
     const all = allSql.match(re);
-    return all ? all[all.length - 1] : null;
+    if (!all) return null;
+    // A later migration may splice lines into a function rather than write it
+    // out again (db/046 does, so the live definition is patched instead of
+    // replaced wholesale). Such a file reads the function by name through
+    // pg_get_functiondef, and carries the new lines in full — so it is part of
+    // what the RPC reads, and counts here. A file that does not name the
+    // function this way is not consulted.
+    const patches = migrationFiles.map((f) => sqlCode(f.name))
+      .filter((s) => s.includes(`'public.${fn}(jsonb)'::regprocedure`));
+    return [all[all.length - 1], ...patches].join("\n");
   };
 
   for (const [fn, keys] of Object.entries(RPC_CONTRACT)) {

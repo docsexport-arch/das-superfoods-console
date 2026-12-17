@@ -10,6 +10,9 @@ export const PARTY_KEYS = [
   "consigneeOptions", "altBuyers", "country", "currency", "shipmentTerm", "paymentTerm", "docFormatId",
   "conditions", "portOfLoading", "destinationPort", "products",
   "buyerMobile", "buyerEmail", "buyerTaxId", "consigneeMobile", "consigneeEmail", "consigneeTaxId",
+  // From the export master file (db/046).
+  "partyCode", "secondPartyCode", "secondPartyName",
+  "notifyName", "notifyAddress", "notifyContact",
 ];
 // A named document shape (db/041). "remove" puts one away and asks nothing else.
 export const DOC_FORMAT_KEYS = ["id", "name", "format", "remove"];
@@ -18,6 +21,9 @@ export const ALT_BUYER_KEYS = ["name", "address"];
 export const PARTY_PRODUCT_KEYS = [
   "id", "name", "hsn", "rate", "mrp", "netWt", "grossWt", "packsPerBox", "weightPerPackG",
   "shelfLife", "shelfLifeUnit", "weightUnit", "secondaryName", "packWeightUnit",
+  // From the export master file (db/046).
+  "sapItemCode", "sapItemName", "boxSize", "packingType", "jarMaterial", "jarType",
+  "segment", "category", "subCategory",
 ];
 export const QUOTATION_KEYS = [
   "id", "partyId", "buyerName", "buyerAddress", "country", "shipmentTerm",

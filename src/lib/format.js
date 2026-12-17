@@ -224,6 +224,27 @@ export function packLabel(product) {
   return weight ? `${weight} × ${toNumber(product.packsPerBox)}` : "";
 }
 
+/* The export master file (db/046) describes how a line travels and where it
+   sits in the range. The console does not police the words — the master file
+   grows, and a console that refused a new category would simply be wrong —
+   but it offers back whatever is already in use, so the same thing is spelt
+   the same way the second time it is typed. */
+export const PACKING_TYPES = ["Box", "Tray"];
+
+export function masterSuggestions(parties) {
+  const seen = { segment: new Set(), category: new Set(), subCategory: new Set() };
+  for (const party of parties || []) {
+    for (const line of (party && party.products) || []) {
+      for (const key of Object.keys(seen)) {
+        const value = String((line && line[key]) || "").trim();
+        if (value) seen[key].add(value);
+      }
+    }
+  }
+  return Object.fromEntries(Object.entries(seen)
+    .map(([key, set]) => [key, [...set].sort((a, b) => a.localeCompare(b))]));
+}
+
 // A product's shelf life is a length and a unit, kept as typed — "2 years" is
 // not turned into 24 months. Nothing given reads as nothing, not "0 months".
 export const SHELF_LIFE_UNITS = ["months", "years"];

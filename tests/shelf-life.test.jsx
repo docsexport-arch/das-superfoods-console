@@ -105,7 +105,7 @@ describe("the product rows on the party form", () => {
   });
 
   it("a new product line starts with no shelf life, in months", () => {
-    expect(appSource).toMatch(/const add = \(\) => setProducts\(\[\.\.\.products, \{[^}]*shelfLife: "", shelfLifeUnit: "months" \}\]\);/);
+    expect(appSource).toMatch(/const add = \(\) => setProducts\(\[\.\.\.products, \{[\s\S]*?shelfLife: "", shelfLifeUnit: "months",/);
   });
 
   it("a draft party brings each line's shelf life back as it was left", () => {

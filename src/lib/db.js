@@ -89,6 +89,13 @@ export const partyFromRow = (r, products) => ({
   consigneeOptions: r.consignee_options || [],
   altBuyers: (Array.isArray(r.alt_buyers) ? r.alt_buyers : [])
     .map((b) => ({ name: (b && b.name) || "", address: (b && b.address) || "" })),
+  // The export master file's own fields (db/046): the SAP customer code, the
+  // second customer the goods are consigned to, and the notify party — the
+  // third name on an export, telephoned when the vessel arrives.
+  partyCode: r.party_code || "",
+  secondPartyCode: r.second_party_code || "", secondPartyName: r.second_party_name || "",
+  notifyName: r.notify_name || "", notifyAddress: r.notify_address || "",
+  notifyContact: r.notify_contact || "",
   country: r.country, currency: r.currency,
   shipmentTerm: r.shipment_term, paymentTerm: r.payment_term, conditions: r.conditions,
   portOfLoading: r.port_of_loading, destinationPort: r.destination_port,
@@ -109,6 +116,14 @@ export const partyFromRow = (r, products) => ({
     // one piece was typed in. weightPerPackG itself is always grams.
     secondaryName: p.secondary_name || "",
     packWeightUnit: ["g", "kg", "mt"].includes(p.pack_weight_unit) ? p.pack_weight_unit : "g",
+    // The export master file's own fields (db/046). The SAP code and name are
+    // what this line is called inside the company; segment, category and
+    // sub-category are where it sits in the range, and are what Analytics
+    // groups by. A line that predates the master carries empty strings.
+    sapItemCode: p.sap_item_code || "", sapItemName: p.sap_item_name || "",
+    boxSize: p.box_size || "", packingType: p.packing_type || "",
+    jarMaterial: p.jar_material || "", jarType: p.jar_type || "",
+    segment: p.segment || "", category: p.category || "", subCategory: p.sub_category || "",
   })),
 });
 

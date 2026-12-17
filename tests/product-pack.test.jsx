@@ -123,7 +123,10 @@ describe("the product rows on the party form", () => {
       const heads = labelsIn(rowsOf(draw(<PartyForm tab={tab} initial={partyOf(tab)} onSave={() => {}} onCancel={() => {}} />))[0]);
       expect(heads.slice(0, 5)).toEqual(["Product", "Weight", "Unit", "Pieces per box", "Secondary name"]);
       // Everything that was there before is still there, after them.
-      expect(heads.slice(5)).toEqual(["HSN", tab === "international" ? "Rate / box" : "MRP / box", "Net wt / box", "Gross wt / box", "Box wt unit", "Shelf life"]);
+      expect(heads.slice(5, 11)).toEqual(["HSN", tab === "international" ? "Rate / box" : "MRP / box", "Net wt / box", "Gross wt / box", "Box wt unit", "Shelf life"]);
+      // Then the export master file's own boxes (db/046), after all of them.
+      expect(heads.slice(11)).toEqual(["SAP item code", "SAP item name", "Box size", "Packing type",
+        "Segment", "Category", "Sub-category", "Material of jar", "Jar type"]);
       expect(heads).not.toContain("Packs / box");
     });
   }

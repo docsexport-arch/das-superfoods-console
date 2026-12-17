@@ -65,19 +65,19 @@ describe("reading a party's contact details", () => {
 describe("the boxes on the party form", () => {
   it("an international party has them under the buyer address and under the consignee address", () => {
     const seen = labels(form("international"));
+    // db/046 put the customer code in front of the buyer name; the six boxes
+    // these tests are about still sit under the two addresses.
     expect(seen.slice(0, 11)).toEqual([
-      "Buyer name", "Buyer address", "Buyer mobile contact no.", "Buyer mail id", "Buyer tax id",
+      "Customer code", "Buyer name", "Buyer address", "Buyer mobile contact no.", "Buyer mail id", "Buyer tax id",
       "Consignee", "Consignee address", "Consignee mobile contact no.", "Consignee mail id", "Consignee tax id",
-      "Country",
     ]);
   });
 
   it("a private-label / India party has them under the buyer address and under the shipping address", () => {
     const seen = labels(form("domestic"));
     expect(seen.slice(0, 11)).toEqual([
-      "Buyer name", "Buyer address", "Buyer mobile contact no.", "Buyer mail id", "Buyer tax id",
+      "Customer code", "Buyer name", "Buyer address", "Buyer mobile contact no.", "Buyer mail id", "Buyer tax id",
       "Ship to", "Shipping address", "Ship-to mobile contact no.", "Ship-to mail id", "Ship-to tax id",
-      "Country",
     ]);
     expect(seen.join("|")).not.toContain("Consignee");
   });

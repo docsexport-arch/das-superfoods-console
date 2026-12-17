@@ -1,7 +1,7 @@
 // Das Superfoods — Export console.
 // Screens only. Data access is in lib/db.js, arithmetic in lib/money.js,
 // formatting in lib/format.js, and every colour and font in tokens.css.
-import React, { useState, useEffect, useRef, useCallback, useContext, createContext } from "react";
+import React, { useState, useEffect, useMemo, useRef, useCallback, useContext, createContext } from "react";
 import { createPortal } from "react-dom";
 import {
   Lock, Plus, X, ChevronRight, Check, Trash2, Boxes, KeyRound, History,
@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { BOOT_TIMEOUT_MS } from "./config.js";
 import { sb, call, fetchStore, adminApi, emptyStore, accessOf, userFromRow, partyNames, withTimeout, humanise, logExport } from "./lib/db.js";
-import { todayIST, fmtDate, fmtWhen, waitingText, daysSince, fmtNum, fmtMoney, amountInWords, tempId, toNumber, unitsFromBoxes, WEIGHT_UNITS, weightUnitOf, kgFromWeight, weightFromKg, conditionsFromText, conditionsToText, shelfLifeText, SHELF_LIFE_UNITS, gramsFromWeight, weightFromGrams, packWeightText, packLabel, QUOTE_CURRENCIES, quoteCurrencyOf, docMoney, docAmountInWords } from "./lib/format.js";
+import { todayIST, fmtDate, fmtWhen, waitingText, daysSince, fmtNum, fmtMoney, amountInWords, tempId, toNumber, unitsFromBoxes, WEIGHT_UNITS, weightUnitOf, kgFromWeight, weightFromKg, conditionsFromText, conditionsToText, shelfLifeText, SHELF_LIFE_UNITS, PACKING_TYPES, masterSuggestions, gramsFromWeight, weightFromGrams, packWeightText, packLabel, QUOTE_CURRENCIES, quoteCurrencyOf, docMoney, docAmountInWords } from "./lib/format.js";
 import { quotationTotals, proformaTotals, shipmentTotals, freightIntoRate, chargeRows, chargesTotal } from "./lib/money.js";
 import { computeMigrationDrift, describeDrift } from "./lib/migrations.js";
 // The shape a buyer's documents take (db/040): the blocks that can be left
@@ -700,6 +700,12 @@ function Overview({ onNavigate }) {
 /* --------------------------------------------------------------- parties */
 function ProductRows({ products, setProducts, mode }) {
   const update = (id, field, val) => setProducts(products.map((p) => (p.id === id ? { ...p, [field]: val } : p)));
+  // Segment, category and sub-category already in use anywhere on file, offered
+  // back as you type (db/046). Drawn on its own — as the tests do — the lists
+  // are simply empty and every box is still typed freely.
+  const app = useApp();
+  const parties = (app && app.store && app.store.parties) || [];
+  const suggestions = useMemo(() => masterSuggestions(parties), [parties]);
   // Weights are typed here per box in the line's own unit (netWtIn / grossWtIn
   // with weightUnit: g, kg or MT); the party form turns them into the kilograms
   // that are stored when it saves. Changing the unit changes what the typed
@@ -708,7 +714,10 @@ function ProductRows({ products, setProducts, mode }) {
   // name stays the same; the pack is described beside it: the weight of one
   // piece and its unit (packWtIn / packWeightUnit), pieces per box, and a
   // secondary name that says it in the desk's own words (decisions/023).
-  const add = () => setProducts([...products, { id: tempId(), name: "", secondaryName: "", packWtIn: "", packWeightUnit: "g", hsn: "", rate: 0, mrp: 0, netWtIn: 0, grossWtIn: 0, weightUnit: "g", packsPerBox: 1, weightPerPackG: 0, shelfLife: "", shelfLifeUnit: "months" }]);
+  const add = () => setProducts([...products, { id: tempId(), name: "", secondaryName: "", packWtIn: "", packWeightUnit: "g", hsn: "", rate: 0, mrp: 0, netWtIn: 0, grossWtIn: 0, weightUnit: "g", packsPerBox: 1, weightPerPackG: 0, shelfLife: "", shelfLifeUnit: "months",
+    // From the export master file (db/046).
+    sapItemCode: "", sapItemName: "", boxSize: "", packingType: "Box", jarMaterial: "", jarType: "",
+    segment: "", category: "", subCategory: "" }]);
   const priceLabel = mode === "international" ? "Rate / box" : "MRP / box";
   // One card per product, its boxes laid out over three lines so each has room
   // (decisions/024). The order is the desk's own: the product, then its pack —
@@ -782,10 +791,56 @@ function ProductRows({ products, setProducts, mode }) {
                   </select>
                 </span>
               </div>
+
+              {/* line 4 — what the master file calls this line, and how it
+                  travels (db/046). The SAP code and name are the company's own
+                  names for it; the box and the packing describe the carton. */}
+              <Field label="SAP item code" className="md:col-span-3">
+                <input aria-label="SAP item code" className={input} value={p.sapItemCode || ""} onChange={(e) => update(p.id, "sapItemCode", e.target.value)} />
+              </Field>
+              <Field label="SAP item name" className="md:col-span-5">
+                <input aria-label="SAP item name" className={input} value={p.sapItemName || ""} onChange={(e) => update(p.id, "sapItemName", e.target.value)} />
+              </Field>
+              <Field label="Box size" hint="Outer carton" className="md:col-span-2">
+                <input aria-label="Box size" className={input} value={p.boxSize || ""} onChange={(e) => update(p.id, "boxSize", e.target.value)} />
+              </Field>
+              <Field label="Packing type" className="md:col-span-2">
+                <select aria-label="Packing type" className={input} value={p.packingType || ""} onChange={(e) => update(p.id, "packingType", e.target.value)}>
+                  <option value="">—</option>
+                  {PACKING_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+                </select>
+              </Field>
+
+              {/* line 5 — where this line sits in the range. Analytics groups
+                  by these three, so they belong on the line, not guessed from
+                  the product's name. */}
+              <Field label="Segment" className="md:col-span-4">
+                <input aria-label="Segment" list="master-segments" className={input} value={p.segment || ""} onChange={(e) => update(p.id, "segment", e.target.value)} />
+              </Field>
+              <Field label="Category" className="md:col-span-4">
+                <input aria-label="Category" list="master-categories" className={input} value={p.category || ""} onChange={(e) => update(p.id, "category", e.target.value)} />
+              </Field>
+              <Field label="Sub-category" className="md:col-span-4">
+                <input aria-label="Sub-category" list="master-sub-categories" className={input} value={p.subCategory || ""} onChange={(e) => update(p.id, "subCategory", e.target.value)} />
+              </Field>
+
+              {/* line 6 — the jar itself. Empty on every line until the master
+                  file carries it. */}
+              <Field label="Material of jar" className="md:col-span-6">
+                <input aria-label="Material of jar" className={input} value={p.jarMaterial || ""} onChange={(e) => update(p.id, "jarMaterial", e.target.value)} />
+              </Field>
+              <Field label="Jar type" className="md:col-span-6">
+                <input aria-label="Jar type" className={input} value={p.jarType || ""} onChange={(e) => update(p.id, "jarType", e.target.value)} />
+              </Field>
             </div>
           </div>
         ))}
       </div>
+      {/* The values already in use, offered as you type. A new one is still
+          typed freely — the master file grows, and the console must not fight it. */}
+      <datalist id="master-segments">{suggestions.segment.map((v) => <option key={v} value={v} />)}</datalist>
+      <datalist id="master-categories">{suggestions.category.map((v) => <option key={v} value={v} />)}</datalist>
+      <datalist id="master-sub-categories">{suggestions.subCategory.map((v) => <option key={v} value={v} />)}</datalist>
       <button type="button" onClick={add}
         className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-[var(--line)] py-3 text-sm text-[var(--accent)] hover:border-[var(--accent)]">
         <Plus className="h-4 w-4" /> Add product line
@@ -1057,6 +1112,10 @@ function PartyForm({ tab, initial, draft, onSave, onSaveDraft, onCancel, closabl
     shipmentTerm: "", paymentTerm: "", conditions: "", portOfLoading: "", destinationPort: "",
     consigneeOptions: [], altBuyers: [],
     buyerMobile: "", buyerEmail: "", buyerTaxId: "", consigneeMobile: "", consigneeEmail: "", consigneeTaxId: "",
+    // From the export master file (db/046): the SAP customer code, the second
+    // customer the goods are consigned to, and the notify party.
+    partyCode: "", secondPartyCode: "", secondPartyName: "",
+    notifyName: "", notifyAddress: "", notifyContact: "",
     // Which named shape this buyer's documents are drawn in (db/041). Empty
     // is the usual documents, which is what every party on file had before.
     docFormatId: "",
@@ -1106,12 +1165,25 @@ function PartyForm({ tab, initial, draft, onSave, onSaveDraft, onCancel, closabl
         {closable && <button onClick={onCancel} aria-label="Close"><X className="h-4 w-4 text-[var(--muted)]" /></button>}
       </div>
       <div className="mb-5 grid gap-4 md:grid-cols-3">
-        <Field label="Buyer name"><input className={input} value={f.buyerName} onChange={(e) => set("buyerName", e.target.value)} /></Field>
-        <Field label="Buyer address" className="md:col-span-2"><input className={input} value={f.buyerAddress} onChange={(e) => set("buyerAddress", e.target.value)} /></Field>
+        {/* db/046: the code this buyer is known by in the export master file
+            and in SAP. Two parties cannot hold the same one. */}
+        <Field label="Customer code" hint="As in the export master file">
+          <input className={input} value={f.partyCode || ""} onChange={(e) => set("partyCode", e.target.value)} />
+        </Field>
+        <Field label="Buyer name" className="md:col-span-2"><input className={input} value={f.buyerName} onChange={(e) => set("buyerName", e.target.value)} /></Field>
+        <Field label="Buyer address" className="md:col-span-3"><input className={input} value={f.buyerAddress} onChange={(e) => set("buyerAddress", e.target.value)} /></Field>
         {contactBoxes("Buyer", ["buyerMobile", "buyerEmail", "buyerTaxId"])}
         <Field label={names.name}><input className={input} value={f.consigneeName} onChange={(e) => set("consigneeName", e.target.value)} /></Field>
         <Field label={names.address} className="md:col-span-2"><input className={input} value={f.consigneeAddress} onChange={(e) => set("consigneeAddress", e.target.value)} /></Field>
         {contactBoxes(names.who, ["consigneeMobile", "consigneeEmail", "consigneeTaxId"])}
+        {/* db/046: when the goods go to a second customer, that customer has a
+            code and a name of its own in the master file. */}
+        <Field label={`Second customer code`} hint={`The ${names.inHint}'s own code`}>
+          <input className={input} value={f.secondPartyCode || ""} onChange={(e) => set("secondPartyCode", e.target.value)} />
+        </Field>
+        <Field label="Second customer name" className="md:col-span-2">
+          <input className={input} value={f.secondPartyName || ""} onChange={(e) => set("secondPartyName", e.target.value)} />
+        </Field>
         <Field label="Country"><input className={input} value={f.country} onChange={(e) => set("country", e.target.value)} /></Field>
         <Field label="Currency">
           <select className={input} value={f.currency} onChange={(e) => set("currency", e.target.value)}>
@@ -1120,6 +1192,19 @@ function PartyForm({ tab, initial, draft, onSave, onSaveDraft, onCancel, closabl
         </Field>
         <Field label="Shipment term"><input className={input} placeholder="FOB / CIF / CNF" value={f.shipmentTerm} onChange={(e) => set("shipmentTerm", e.target.value)} /></Field>
         <Field label="Payment term" className="md:col-span-2"><input className={input} value={f.paymentTerm} onChange={(e) => set("paymentTerm", e.target.value)} /></Field>
+      </div>
+      {/* db/046: the third name on an export — the one the shipping line
+          telephones when the vessel arrives. Most parties have none. */}
+      <div className="mb-5">
+        <PanelHead title="Notify party"
+          note="The name the shipping line notifies on arrival. Leave it empty when the buyer or the consignee is notified." />
+        <div className="grid gap-4 md:grid-cols-3">
+          <Field label="Notify name"><input className={input} value={f.notifyName || ""} onChange={(e) => set("notifyName", e.target.value)} /></Field>
+          <Field label="Notify address" className="md:col-span-2"><input className={input} value={f.notifyAddress || ""} onChange={(e) => set("notifyAddress", e.target.value)} /></Field>
+          <Field label="Notify contact details" className="md:col-span-3" hint="Telephone, mail id or tax number, as the master file keeps it">
+            <input className={input} value={f.notifyContact || ""} onChange={(e) => set("notifyContact", e.target.value)} />
+          </Field>
+        </div>
       </div>
       <div className="mb-5">
         <PanelHead title="Conditions" note="Printed on every proforma raised for this party, each on its own line." />
