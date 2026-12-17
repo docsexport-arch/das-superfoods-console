@@ -224,6 +224,95 @@ export function packLabel(product) {
   return weight ? `${weight} × ${toNumber(product.packsPerBox)}` : "";
 }
 
+/* Names as a document should print them, not as a spreadsheet shouted them.
+   "MONTEAGLE INTERNATIONAL (UK) LTD" is a name; "Monteagle International (UK)
+   Ltd" is that same name written properly, and it is what goes on a buyer's
+   invoice. The rule is first letter up, rest down — with three exceptions
+   that a plain title-case would get wrong and that matter on a legal
+   document:
+
+     · a form of company, which has its own spelling — LLC, Pvt. Ltd., FZCO
+     · an initialism, which stays in capitals — UK, USA, C.T.S., QS, HP
+     · a small joining word inside a name, which stays down — and, of, the
+
+   Anything already written in mixed case is left exactly as it is: the desk
+   typed it that way on purpose, and this is not here to argue. Only a value
+   that is entirely upper case, or entirely lower case, is rewritten.         */
+
+// Kept exactly as written, whatever case the source used.
+const KEPT_UPPER = new Map([
+  ["llc", "LLC"], ["l.l.c.", "L.L.C."], ["llp", "LLP"], ["plc", "PLC"],
+  ["inc", "Inc"], ["inc.", "Inc."], ["ltd", "Ltd"], ["ltd.", "Ltd."],
+  ["pvt", "Pvt"], ["pvt.", "Pvt."], ["pte", "Pte"], ["pte.", "Pte."],
+  ["co", "Co"], ["co.", "Co."], ["corp", "Corp"], ["corp.", "Corp."],
+  ["fzco", "FZCO"], ["fzc", "FZC"], ["fze", "FZE"], ["wll", "WLL"],
+  ["sa", "SA"], ["s.a", "S.A"], ["s.a.", "S.A."], ["srl", "SRL"], ["sarl", "SARL"],
+  ["gmbh", "GmbH"], ["bv", "BV"], ["nv", "NV"], ["ag", "AG"], ["as", "AS"],
+  ["pty", "Pty"], ["sdn", "Sdn"], ["bhd", "Bhd"], ["jsc", "JSC"], ["dmcc", "DMCC"],
+  ["uk", "UK"], ["usa", "USA"], ["uae", "UAE"], ["ksa", "KSA"], ["eu", "EU"],
+  ["qs", "QS"], ["hp", "HP"], ["ck", "CK"], ["pb", "PB"], ["mrp", "MRP"],
+  ["hsn", "HSN"], ["sap", "SAP"], ["gst", "GST"], ["vat", "VAT"], ["pan", "PAN"],
+  ["cfs", "CFS"], ["fob", "FOB"], ["cif", "CIF"], ["cnf", "CNF"], ["exw", "EXW"],
+  ["mt", "MT"], ["oj", "OJ"], ["jr", "Jr"], ["no", "No"], ["no.", "No."],
+]);
+const LETTERS = /[a-zÀ-ÿ]/i;
+const VOWELS = /[aeiouÀ-ÿ]/i;
+
+/* One word, cased. Only a word SHOUTED in the source is touched; a word the
+   desk already wrote in its own way is handed back untouched, because this is
+   here to stop shouting, not to overrule anybody. */
+function casedWord(word) {
+  const bare = word.toLowerCase();
+  const kept = KEPT_UPPER.get(bare);
+  if (kept) return kept;
+  // Already has a lower-case letter in it — somebody chose that spelling.
+  if (word !== word.toUpperCase()) return word;
+  // A run of initials: C.T.S., S.A.
+  if (/^(?:[a-z]\.){2,}$/i.test(word)) return word.toUpperCase();
+  // The bare letters, with any brackets or punctuation set aside, so (UK)
+  // is recognised as UK and comes back as (UK).
+  const open = (/^[^\p{L}\p{N}]*/u.exec(word) || [""])[0];
+  const close = (/[^\p{L}\p{N}]*$/u.exec(word) || [""])[0];
+  const core = word.slice(open.length, word.length - close.length);
+  if (core === "") return word;
+  const held = KEPT_UPPER.get(core.toLowerCase());
+  if (held) return open + held + close;
+  // 2ND, 3RD: the number keeps its digits, the ending goes down.
+  if (/^\d+(st|nd|rd|th)$/i.test(core)) return open + core.toLowerCase() + close;
+  // A short shout with no vowel in it is an initialism — JVC, DRD, MTN, QS.
+  if (core.length <= 3 && !VOWELS.test(core) && LETTERS.test(core)) return word;
+  // A word carrying digits is a code or a size. Only a single run of three or
+  // more letters in it is cased — MUMBAI-400705 becomes Mumbai-400705, while
+  // 19-C, 1A, 227g and SFPI2627EXP048 are all left exactly as they are.
+  if (/\d/.test(core)) {
+    const runs = core.match(/[a-zÀ-ÿ]+/gi) || [];
+    if (runs.length !== 1 || runs[0].length < 3) return word;
+    return open + core.replace(runs[0], runs[0][0].toUpperCase() + runs[0].slice(1).toLowerCase()) + close;
+  }
+  // Ordinary word: first letter of each run up, the rest down, so O'BRIEN and
+  // ALL-NATURAL come back as O'Brien and All-Natural.
+  return open + core.replace(/[a-zÀ-ÿ]+/gi,
+    (run) => run[0].toUpperCase() + run.slice(1).toLowerCase()) + close;
+}
+
+export function properCase(value) {
+  const text = String(value == null ? "" : value).trim().replace(/[ \t]+/g, " ");
+  if (text === "") return "";
+  const out = text.replace(/\S+/g, casedWord);
+  // Sentence case: the value opens with a capital — but only where its first
+  // word is a word. "10th Avenue" opens with a number, and raising the first
+  // LETTER there would write "10Th".
+  const at = out.search(/[\p{L}\p{N}]/u);
+  if (at < 0 || !/\p{L}/u.test(out[at])) return out;
+  return out.slice(0, at) + out[at].toUpperCase() + out.slice(at + 1);
+}
+
+// An address reads as one phrase per line and per comma, and the same rule
+// serves it: only the shouted parts change, and a postcode is left alone.
+export const properAddress = (value) => String(value == null ? "" : value)
+  .split("\n").map((line) => line.split(",").map((part) => properCase(part)).filter(Boolean).join(", "))
+  .join("\n").trim();
+
 /* The export master file (db/046) describes how a line travels and where it
    sits in the range. The console does not police the words — the master file
    grows, and a console that refused a new category would simply be wrong —

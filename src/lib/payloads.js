@@ -11,7 +11,7 @@ export const PARTY_KEYS = [
   "conditions", "portOfLoading", "destinationPort", "products",
   "buyerMobile", "buyerEmail", "buyerTaxId", "consigneeMobile", "consigneeEmail", "consigneeTaxId",
   // From the export master file (db/046).
-  "partyCode", "secondPartyCode", "secondPartyName",
+  "partyCode", "consigneeCode",
   "notifyName", "notifyAddress", "notifyContact",
 ];
 // A named document shape (db/041). "remove" puts one away and asks nothing else.

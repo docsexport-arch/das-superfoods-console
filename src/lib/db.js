@@ -89,11 +89,11 @@ export const partyFromRow = (r, products) => ({
   consigneeOptions: r.consignee_options || [],
   altBuyers: (Array.isArray(r.alt_buyers) ? r.alt_buyers : [])
     .map((b) => ({ name: (b && b.name) || "", address: (b && b.address) || "" })),
-  // The export master file's own fields (db/046): the SAP customer code, the
-  // second customer the goods are consigned to, and the notify party — the
-  // third name on an export, telephoned when the vessel arrives.
-  partyCode: r.party_code || "",
-  secondPartyCode: r.second_party_code || "", secondPartyName: r.second_party_name || "",
+  // The export master file's own fields (db/046, db/047): the SAP customer
+  // code, the consignee's own code — the master file's "second customer" is
+  // the consignee, not a fourth name — and the notify party, the third name on
+  // an export, telephoned when the vessel arrives.
+  partyCode: r.party_code || "", consigneeCode: r.consignee_code || "",
   notifyName: r.notify_name || "", notifyAddress: r.notify_address || "",
   notifyContact: r.notify_contact || "",
   country: r.country, currency: r.currency,
@@ -139,6 +139,11 @@ export function partyNames(party) {
     { name: party.buyerName, address: party.buyerAddress, role: "buyer" },
     ...(party.altBuyers || []).map((b) => ({ name: b.name, address: b.address, role: "other name" })),
     { name: party.consigneeName, address: party.consigneeAddress, role: "consignee" },
+    // db/047: a party orders under more than one name, and the notify party is
+    // one of them — Crosschannel's goods are notified to Richking, and an
+    // order may be raised in that name. It was the only name the console kept
+    // and never offered, so it joins the rest.
+    { name: party.notifyName, address: party.notifyAddress, role: "notify party" },
   ];
   const out = [];
   listed.forEach((entry, i) => {

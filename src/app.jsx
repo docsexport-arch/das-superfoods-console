@@ -1114,7 +1114,7 @@ function PartyForm({ tab, initial, draft, onSave, onSaveDraft, onCancel, closabl
     buyerMobile: "", buyerEmail: "", buyerTaxId: "", consigneeMobile: "", consigneeEmail: "", consigneeTaxId: "",
     // From the export master file (db/046): the SAP customer code, the second
     // customer the goods are consigned to, and the notify party.
-    partyCode: "", secondPartyCode: "", secondPartyName: "",
+    partyCode: "", consigneeCode: "",
     notifyName: "", notifyAddress: "", notifyContact: "",
     // Which named shape this buyer's documents are drawn in (db/041). Empty
     // is the usual documents, which is what every party on file had before.
@@ -1176,13 +1176,10 @@ function PartyForm({ tab, initial, draft, onSave, onSaveDraft, onCancel, closabl
         <Field label={names.name}><input className={input} value={f.consigneeName} onChange={(e) => set("consigneeName", e.target.value)} /></Field>
         <Field label={names.address} className="md:col-span-2"><input className={input} value={f.consigneeAddress} onChange={(e) => set("consigneeAddress", e.target.value)} /></Field>
         {contactBoxes(names.who, ["consigneeMobile", "consigneeEmail", "consigneeTaxId"])}
-        {/* db/046: when the goods go to a second customer, that customer has a
-            code and a name of its own in the master file. */}
-        <Field label={`Second customer code`} hint={`The ${names.inHint}'s own code`}>
-          <input className={input} value={f.secondPartyCode || ""} onChange={(e) => set("secondPartyCode", e.target.value)} />
-        </Field>
-        <Field label="Second customer name" className="md:col-span-2">
-          <input className={input} value={f.secondPartyName || ""} onChange={(e) => set("secondPartyName", e.target.value)} />
+        {/* db/047: the master file's "second customer" IS this name, so it is
+            asked for once and only the code is kept beside it. */}
+        <Field label={`${names.who} code`} hint="Its own code in the export master file">
+          <input className={input} value={f.consigneeCode || ""} onChange={(e) => set("consigneeCode", e.target.value)} />
         </Field>
         <Field label="Country"><input className={input} value={f.country} onChange={(e) => set("country", e.target.value)} /></Field>
         <Field label="Currency">

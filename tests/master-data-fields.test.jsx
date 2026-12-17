@@ -12,17 +12,24 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { renderToString } from "react-dom/server";
 import { AppCtx, PartyForm } from "../src/app.jsx";
-import { emptyStore, partyFromRow } from "../src/lib/db.js";
+import { emptyStore, partyFromRow, partyNames } from "../src/lib/db.js";
 import { PARTY_KEYS, PARTY_PRODUCT_KEYS, RPC_CONTRACT, pick } from "../src/lib/payloads.js";
 import { EXPECTED_MIGRATION } from "../src/lib/migrations.js";
-import { PACKING_TYPES, masterSuggestions } from "../src/lib/format.js";
+import { PACKING_TYPES, masterSuggestions, properCase, properAddress } from "../src/lib/format.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const text = (...p) => readFileSync(join(ROOT, ...p), "utf8").replace(/\r\n/g, "\n");
 const sql = text("db", "046_master_data_fields.sql");
+// db/047 undid a wrong reading of the master file: its "second customer" is
+// not a fourth name, it IS the consignee. Both files are read together,
+// because the fields the console carries today are what the two leave behind.
+const sql47 = text("db", "047_consignee_code_and_notify_is_a_name.sql");
+const bothSql = sql + "\n" + sql47;
 
-const PARTY_FIELDS = ["partyCode", "secondPartyCode", "secondPartyName", "notifyName", "notifyAddress", "notifyContact"];
-const PARTY_COLUMNS = ["party_code", "second_party_code", "second_party_name", "notify_name", "notify_address", "notify_contact"];
+const PARTY_FIELDS = ["partyCode", "consigneeCode", "notifyName", "notifyAddress", "notifyContact"];
+const PARTY_COLUMNS = ["party_code", "consignee_code", "notify_name", "notify_address", "notify_contact"];
+// What db/046 itself added, before db/047 renamed one column and dropped one.
+const DB046_PARTY_COLUMNS = ["party_code", "second_party_code", "second_party_name", "notify_name", "notify_address", "notify_contact"];
 const LINE_FIELDS = ["sapItemCode", "sapItemName", "boxSize", "packingType", "jarMaterial", "jarType", "segment", "category", "subCategory"];
 const LINE_COLUMNS = ["sap_item_code", "sap_item_name", "box_size", "packing_type", "jar_material", "jar_type", "segment", "category", "sub_category"];
 
@@ -33,7 +40,7 @@ const partyRow = (over = {}) => ({
   consignee_name: "Sample Receiver", consignee_address: "2 Sample Dock",
   consignee_options: [], alt_buyers: [], country: "Philippines", currency: "USD",
   shipment_term: "FOB", payment_term: "", conditions: "",
-  party_code: "XX000001", second_party_code: "XX000002", second_party_name: "Sample Second Customer",
+  party_code: "XX000001", consignee_code: "XX000002",
   notify_name: "Sample Notify Co", notify_address: "3 Sample Quay", notify_contact: "Tel: sample",
   ...over,
 });
@@ -56,12 +63,12 @@ const form = (tab, props = {}, parties = []) => draw(<PartyForm tab={tab} onSave
 
 describe("db/046 adds the master file's columns", () => {
   it("six on the party and nine on each product line, every one defaulting to blank", () => {
-    for (const c of [...PARTY_COLUMNS, ...LINE_COLUMNS]) {
+    for (const c of [...DB046_PARTY_COLUMNS, ...LINE_COLUMNS]) {
       expect(sql, `${c} must be added`).toContain(`add column if not exists ${c}`);
     }
     // Blank by default is what keeps every party already on file unchanged.
     const adds = [...sql.matchAll(/add column if not exists (\w+)\s+text not null default ''/g)].map((m) => m[1]);
-    expect(adds.sort()).toEqual([...PARTY_COLUMNS, ...LINE_COLUMNS].sort());
+    expect(adds.sort()).toEqual([...DB046_PARTY_COLUMNS, ...LINE_COLUMNS].sort());
   });
 
   it("two parties cannot claim the same customer code, but any number may have none", () => {
@@ -72,13 +79,15 @@ describe("db/046 adds the master file's columns", () => {
   it("save_party writes each new field exactly once, and leaves it alone when the key is absent", () => {
     for (const field of [...PARTY_FIELDS, ...LINE_FIELDS]) {
       const guard = new RegExp(`case when (p|e) \\? '${field}' then`, "g");
-      expect(sql.match(guard) || [], `${field} must be guarded so an older console cannot wipe it`).toHaveLength(1);
+      const where = field === "consigneeCode" ? sql47 : sql;
+      expect(where.match(guard) || [], `${field} must be guarded so an older console cannot wipe it`).toHaveLength(1);
     }
   });
 
   it("the file ends by claiming its own number, and the console expects it", () => {
     expect(sql).toContain("values (46, '046_master_data_fields')");
-    expect(EXPECTED_MIGRATION).toBe(46);
+    expect(sql47).toContain("values (47, '047_consignee_code_and_notify_is_a_name')");
+    expect(EXPECTED_MIGRATION).toBe(47);
   });
 });
 
@@ -86,7 +95,7 @@ describe("reading a party and its lines back", () => {
   it("every master field comes back under its own name", () => {
     const p = partyFromRow(partyRow(), [lineRow()]);
     expect(PARTY_FIELDS.map((k) => p[k])).toEqual([
-      "XX000001", "XX000002", "Sample Second Customer", "Sample Notify Co", "3 Sample Quay", "Tel: sample",
+      "XX000001", "XX000002", "Sample Notify Co", "3 Sample Quay", "Tel: sample",
     ]);
     expect(LINE_FIELDS.map((k) => p.products[0][k])).toEqual([
       "SM-0001", "Sample Classic Creamy 227gm", "", "Box", "", "", "Nut Butter", "Peanut Butter", "Classic PB",
@@ -115,21 +124,21 @@ describe("reading a party and its lines back", () => {
 });
 
 describe("the boxes on the party form", () => {
-  it("the customer code opens the form, and the second customer sits under the consignee", () => {
+  it("the customer code opens the form, and the consignee's own code sits with the consignee", () => {
     const seen = labels(form("international"));
-    expect(seen.slice(0, 13)).toEqual([
+    expect(seen.slice(0, 12)).toEqual([
       "Customer code", "Buyer name", "Buyer address",
       "Buyer mobile contact no.", "Buyer mail id", "Buyer tax id",
       "Consignee", "Consignee address",
       "Consignee mobile contact no.", "Consignee mail id", "Consignee tax id",
-      "Second customer code", "Second customer name",
+      "Consignee code",
     ]);
   });
 
   it("a private-label / India party gets the same boxes, named the way that desk names them", () => {
     const seen = labels(form("domestic"));
     expect(seen.slice(0, 3)).toEqual(["Customer code", "Buyer name", "Buyer address"]);
-    expect(seen).toContain("Second customer code");
+    expect(seen).toContain("Ship-to code");
     expect(seen.join("|")).not.toContain("Consignee");
   });
 
@@ -188,5 +197,113 @@ describe("the words the master file uses are offered back, never policed", () =>
 
   it("packing type is the short list the master file uses", () => {
     expect(PACKING_TYPES).toEqual(["Box", "Tray"]);
+  });
+});
+
+describe("db/047 — the second customer IS the consignee", () => {
+  it("the master file's second-customer columns are gone, and the code moved to the consignee", () => {
+    expect(sql47).toContain("rename column second_party_code to consignee_code");
+    expect(sql47).toContain("drop column if exists second_party_name");
+    // The rename is only safe because nothing was ever typed into them. The
+    // file proves that itself before it touches anything.
+    expect(sql47).toMatch(/raise exception[\s\S]*second/i);
+  });
+
+  it("save_party knows the new key and no longer knows the old ones", () => {
+    const body = { ...pick(partyFromRow(partyRow(), [lineRow()]), PARTY_KEYS) };
+    expect(body.consigneeCode).toBe("XX000002");
+    expect(Object.keys(body)).not.toContain("secondPartyCode");
+    expect(Object.keys(body)).not.toContain("secondPartyName");
+    expect(RPC_CONTRACT.save_party).toContain("consigneeCode");
+    expect(RPC_CONTRACT.save_party).not.toContain("secondPartyCode");
+  });
+
+  it("the form asks for the consignee's code once, not for a second customer", () => {
+    for (const tab of ["international", "domestic"]) {
+      const seen = labels(form(tab)).join("|");
+      expect(seen, tab).not.toContain("Second customer");
+    }
+  });
+});
+
+describe("the notify party is a name a document can be raised in", () => {
+  // The desk's own words: "i have a party, purchase goods from us, not sure
+  // from which name they have purchase … so i have take section as buyer,
+  // consignee and notify party, from this any party i can take as a buyer and
+  // consignne in the documents."
+  const named = (over) => partyNames(partyFromRow(partyRow(over), [lineRow()]));
+
+  it("all three names are offered, each saying which it is", () => {
+    expect(named({}).map((n) => [n.name, n.role])).toEqual([
+      ["Sample Buyer", "buyer"],
+      ["Sample Receiver", "consignee"],
+      ["Sample Notify Co", "notify party"],
+    ]);
+  });
+
+  it("a party with no notify party offers the other two and no blank row", () => {
+    const out = named({ notify_name: "", notify_address: "" });
+    expect(out.map((n) => n.name)).toEqual(["Sample Buyer", "Sample Receiver"]);
+    expect(out.every((n) => n.name !== "")).toBe(true);
+  });
+
+  it("the notify party carries its own address, so a document printed in that name is right", () => {
+    expect(named({}).find((n) => n.role === "notify party").address).toBe("3 Sample Quay");
+  });
+});
+
+describe("names as a document should print them", () => {
+  it("a shouted name comes back in legal case, with the form of company intact", () => {
+    expect(properCase("MONTEAGLE INTERNATIONAL (UK) LTD")).toBe("Monteagle International (UK) Ltd");
+    expect(properCase("PARELI BUSINESS HOUSE PVT. LTD.")).toBe("Pareli Business House Pvt. Ltd.");
+    expect(properCase("SPAR ENCORE (PTY) LTD")).toBe("Spar Encore (Pty) Ltd");
+    expect(properCase("RENDIC HERMANOS SA")).toBe("Rendic Hermanos SA");
+    expect(properCase("ROMCO SRL")).toBe("Romco SRL");
+    expect(properCase("QATAR DRD TRADING WLL")).toBe("Qatar DRD Trading WLL");
+    expect(properCase("JVC GLOBAL TRADING LLC FZC")).toBe("JVC Global Trading LLC FZC");
+  });
+
+  it("an initialism keeps its capitals; a word does not", () => {
+    // No vowel and no more than three letters: that is a set of initials, not
+    // a word. It is why DRD stays DRD while SPAR becomes Spar.
+    expect(properCase("DRD TRADING FZCO")).toBe("DRD Trading FZCO");
+    expect(properCase("QS PEANUT BUTTER CREAMY")).toBe("QS Peanut Butter Creamy");
+    expect(properCase("CK PEANUT BUTTER CRUNCHY")).toBe("CK Peanut Butter Crunchy");
+    expect(properCase("DISTRIBUTION ÉPICERIE C.T.S. INC.")).toBe("Distribution Épicerie C.T.S. Inc.");
+    expect(properCase("EST NAQAA AL THAMAR")).toBe("Est Naqaa Al Thamar");
+  });
+
+  it("a name already written in mixed case is left exactly as it was typed", () => {
+    for (const name of [
+      "Youngnam Co Ltd", "Mashkuur General Trading Co.", "Food Mill Ltd",
+      "Pintola Peanut Butter Chocolate Creamy", "Interport Global Logistics Pvt Ltd",
+      "HP OJ PB", "Rolled oats", "Nut Butter",
+    ]) expect(properCase(name), name).toBe(name);
+  });
+
+  it("a code or a pack size is never bent", () => {
+    for (const code of ["SFPI2627EXP048", "20081100", "QS-0212", "MX-0213", "1A", "19-C"]) {
+      expect(properCase(code), code).toBe(code);
+    }
+    expect(properCase("QS PEANUT BUTTER CREAMY 227g x 12 Jar")).toBe("QS Peanut Butter Creamy 227g x 12 Jar");
+  });
+
+  it("sentence case for ordinary text, and nothing is capitalised mid-number", () => {
+    expect(properCase("all-natural peanut butter creamy")).toBe("All-natural peanut butter creamy");
+    // "10th Avenue" opens with a number; raising the first LETTER gives "10Th".
+    expect(properCase("10th avenue")).toBe("10th avenue");
+    expect(properCase("  spaced   out  ")).toBe("Spaced out");
+    expect(properCase("")).toBe("");
+    expect(properCase(null)).toBe("");
+    expect(properCase(undefined)).toBe("");
+  });
+
+  it("an address is read a line and a comma at a time, and its numbers survive", () => {
+    expect(properAddress("55 KINGSHILL AVENUE, WORCESTER PARK, LONDON, KT4 8DE, UNITED KINGDOM."))
+      .toBe("55 Kingshill Avenue, Worcester Park, London, KT4 8DE, United Kingdom.");
+    expect(properAddress("OFFICE NO: 103, PLOT NO: 1A, SECTOR: 19-C, VASHI, NAVI MUMBAI-400705, MAHARASHTRA, INDIA"))
+      .toBe("Office No: 103, Plot No: 1A, Sector: 19-C, Vashi, Navi Mumbai-400705, Maharashtra, India");
+    expect(properAddress("LINE ONE\nLINE TWO")).toBe("Line One\nLine Two");
+    expect(properAddress("")).toBe("");
   });
 });
