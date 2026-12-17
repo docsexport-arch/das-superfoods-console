@@ -287,6 +287,10 @@ function casedWord(word) {
   if (/\d/.test(core)) {
     const runs = core.match(/[a-zÀ-ÿ]+/gi) || [];
     if (runs.length !== 1 || runs[0].length < 3) return word;
+    // A run of letters touching a digit is part of the code, not a word:
+    // VAT20231239 is a tax number, while MUMBAI-400705 is a place and a pin.
+    const i = core.indexOf(runs[0]);
+    if (/\d/.test(core[i - 1] || "") || /\d/.test(core[i + runs[0].length] || "")) return word;
     return open + core.replace(runs[0], runs[0][0].toUpperCase() + runs[0].slice(1).toLowerCase()) + close;
   }
   // Ordinary word: first letter of each run up, the rest down, so O'BRIEN and
