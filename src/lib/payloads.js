@@ -22,7 +22,8 @@ export const PARTY_PRODUCT_KEYS = [
   "id", "name", "hsn", "rate", "mrp", "netWt", "grossWt", "packsPerBox", "weightPerPackG",
   "shelfLife", "shelfLifeUnit", "weightUnit", "secondaryName", "packWeightUnit",
   // From the export master file (db/046).
-  "sapItemCode", "sapItemName", "boxSize", "packingType", "jarMaterial", "jarType",
+  "sapItemCode", "sapItemName", "boxSize", "boxLength", "boxBreadth", "boxHeight",
+  "packingType", "jarMaterial", "jarType",
   "segment", "category", "subCategory",
 ];
 export const QUOTATION_KEYS = [

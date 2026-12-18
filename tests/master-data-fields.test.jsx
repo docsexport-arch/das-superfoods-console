@@ -25,6 +25,7 @@ const sql = text("db", "046_master_data_fields.sql");
 // because the fields the console carries today are what the two leave behind.
 const sql47 = text("db", "047_consignee_code_and_notify_is_a_name.sql");
 const sql48 = text("db", "048_one_list_of_other_names.sql");
+const sql49 = text("db", "049_box_size_in_three.sql");
 const bothSql = sql + "\n" + sql47;
 
 const PARTY_FIELDS = ["partyCode", "consigneeCode", "notifyName", "notifyAddress", "notifyContact"];
@@ -89,7 +90,8 @@ describe("db/046 adds the master file's columns", () => {
     expect(sql).toContain("values (46, '046_master_data_fields')");
     expect(sql47).toContain("values (47, '047_consignee_code_and_notify_is_a_name')");
     expect(sql48).toContain("values (48, '048_one_list_of_other_names')");
-    expect(EXPECTED_MIGRATION).toBe(48);
+    expect(sql49).toContain("values (49, '049_box_size_in_three')");
+    expect(EXPECTED_MIGRATION).toBe(49);
   });
 });
 
@@ -175,7 +177,7 @@ describe("the boxes on the party form", () => {
   it("a product line carries the SAP code, the packing and the three range levels", () => {
     const party = partyFromRow(partyRow(), [lineRow()]);
     const seen = labels(form("international", { initial: party }));
-    for (const l of ["SAP code", "SAP item name", "Box size", "Packing type",
+    for (const l of ["SAP code", "SAP item name", "Packing type",
                      "Segment", "Category", "Sub-category", "Material of jar", "Jar type"]) {
       expect(seen, l).toContain(l);
     }

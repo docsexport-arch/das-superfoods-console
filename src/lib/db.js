@@ -150,6 +150,9 @@ export const partyFromRow = (r, products) => ({
     // groups by. A line that predates the master carries empty strings.
     sapItemCode: p.sap_item_code || "", sapItemName: p.sap_item_name || "",
     boxSize: p.box_size || "", packingType: p.packing_type || "",
+    // db/049: a carton has three sides. boxSize above is the readable form of
+    // these three, written by save_party — never typed.
+    boxLength: Number(p.box_length) || 0, boxBreadth: Number(p.box_breadth) || 0, boxHeight: Number(p.box_height) || 0,
     jarMaterial: p.jar_material || "", jarType: p.jar_type || "",
     segment: p.segment || "", category: p.category || "", subCategory: p.sub_category || "",
   })),

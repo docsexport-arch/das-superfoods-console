@@ -716,7 +716,7 @@ function ProductRows({ products, setProducts, mode }) {
   // secondary name that says it in the desk's own words (decisions/023).
   const add = () => setProducts([...products, { id: tempId(), name: "", secondaryName: "", packWtIn: "", packWeightUnit: "g", hsn: "", rate: 0, mrp: 0, netWtIn: 0, grossWtIn: 0, weightUnit: "g", packsPerBox: 1, weightPerPackG: 0, shelfLife: "", shelfLifeUnit: "months",
     // From the export master file (db/046).
-    sapItemCode: "", sapItemName: "", boxSize: "", packingType: "Box", jarMaterial: "", jarType: "",
+    sapItemCode: "", sapItemName: "", boxSize: "", boxLength: "", boxBreadth: "", boxHeight: "", packingType: "Box", jarMaterial: "", jarType: "",
     segment: "", category: "", subCategory: "" }]);
   const priceLabel = mode === "international" ? "Rate / box" : "MRP / box";
   // One card per product, its boxes laid out over three lines so each has room
@@ -780,10 +780,7 @@ function ProductRows({ products, setProducts, mode }) {
               <Field label="Pieces per box" className="md:col-span-3">
                 <input type="number" min="0" aria-label="Pieces per box" className={input} value={p.packsPerBox} onChange={(e) => update(p.id, "packsPerBox", e.target.value)} />
               </Field>
-              <Field label="Box size" hint="Outer carton" className="md:col-span-2">
-                <input aria-label="Box size" className={input} value={p.boxSize || ""} onChange={(e) => update(p.id, "boxSize", e.target.value)} />
-              </Field>
-              <Field label="Packing type" className="md:col-span-3">
+              <Field label="Packing type" className="md:col-span-5">
                 <select aria-label="Packing type" className={input} value={p.packingType || ""} onChange={(e) => update(p.id, "packingType", e.target.value)}>
                   <option value="">—</option>
                   {/* A packing type already on the line stays on offer even
@@ -794,6 +791,27 @@ function ProductRows({ products, setProducts, mode }) {
                     .map((t) => <option key={t} value={t}>{t}</option>)}
                 </select>
               </Field>
+              {/* db/049: the carton is three sides, not a word. The readable
+                  "31 x 24 x 12" is written from these by save_party, so there
+                  is still one place the measurement is entered. */}
+              <fieldset className="md:col-span-12">
+                <legend className={label + " flex items-center gap-1.5"}>
+                  <span>Box size</span>
+                  <PageNote text="The outer carton, in centimetres: length, breadth and height. Leave them at nothing until the carton is known." name="What this box is for" small />
+                </legend>
+                <div className="grid gap-3 md:grid-cols-3">
+                  {[["L", "boxLength", "Box length in centimetres"],
+                    ["B", "boxBreadth", "Box breadth in centimetres"],
+                    ["H", "boxHeight", "Box height in centimetres"]].map(([side, key, spoken]) => (
+                    <label key={key} className="block">
+                      <span className="mb-1 block text-xs text-[var(--muted)]">{side}</span>
+                      <input type="number" step="any" min="0" aria-label={spoken} className={input}
+                        value={p[key] === 0 || p[key] == null ? "" : p[key]}
+                        onChange={(e) => update(p.id, key, e.target.value)} />
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
             </Band>
 
             {/* Typed per box in this line's own unit; stored in kilograms with

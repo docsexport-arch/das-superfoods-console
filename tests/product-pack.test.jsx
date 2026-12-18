@@ -126,11 +126,14 @@ describe("the product rows on the party form", () => {
       expect(heads.slice(0, 6)).toEqual(["SAP code", "SAP item name", "Primary product name",
         "Secondary name", "HSN", tab === "international" ? "Rate / box" : "MRP / box"]);
       // Then the pack, then what the box weighs and how long it keeps.
-      expect(heads.slice(6, 11)).toEqual(["Weight", "Unit", "Pieces per box", "Box size", "Packing type"]);
-      expect(heads.slice(11, 15)).toEqual(["Net wt / box", "Gross wt / box", "Box wt unit", "Shelf life"]);
+      expect(heads.slice(6, 10)).toEqual(["Weight", "Unit", "Pieces per box", "Packing type"]);
+      expect(heads.slice(10, 14)).toEqual(["Net wt / box", "Gross wt / box", "Box wt unit", "Shelf life"]);
       // Then where it sits in the range, and the jar — its type before what it
       // is made of.
-      expect(heads.slice(15)).toEqual(["Segment", "Category", "Sub-category", "Jar type", "Material of jar"]);
+      expect(heads.slice(14)).toEqual(["Segment", "Category", "Sub-category", "Jar type", "Material of jar"]);
+      // db/049: the carton is no longer one box with a label — it is three
+      // under a legend, which "the carton, in three" below pins.
+      expect(heads).not.toContain("Box size");
       expect(heads).not.toContain("Packs / box");
       expect(heads).not.toContain("SAP item code");
       expect(heads).not.toContain("Product");
@@ -247,5 +250,59 @@ describe("a packing type the list does not know", () => {
     for (const t of ["Box", "Tray"]) {
       expect(picker.slice(0, picker.indexOf("</select>")).match(new RegExp(`value="${t}"`, "g"))).toHaveLength(1);
     }
+  });
+});
+
+// db/049: a carton has three sides, so the form asks for three. Class
+// prevented: a measurement typed as free text that no sum can use, and — once
+// there are three boxes — one of them silently not being saved.
+describe("the carton, in three", () => {
+  const cartonOf = (card) => ({
+    legend: /<legend[^>]*><span>([^<]*)<\/span>/.exec(card.slice(card.indexOf("<legend"))) || [],
+    l: (/aria-label="Box length in centimetres"[^>]*value="([^"]*)"/.exec(card) || [])[1],
+    b: (/aria-label="Box breadth in centimetres"[^>]*value="([^"]*)"/.exec(card) || [])[1],
+    h: (/aria-label="Box height in centimetres"[^>]*value="([^"]*)"/.exec(card) || [])[1],
+  });
+
+  it("asks for L, B and H under one name, and shows what is on file", () => {
+    const party = partyOf("international");
+    const sized = { ...party, products: party.products.map((p, i) => (i === 0 ? { ...p, boxLength: 31, boxBreadth: 24, boxHeight: 12.5 } : p)) };
+    const card = rowsOf(draw(<PartyForm tab="international" initial={sized} onSave={() => {}} onCancel={() => {}} />))[0];
+    const carton = cartonOf(card);
+    expect(carton.legend[1]).toBe("Box size");
+    expect([carton.l, carton.b, carton.h]).toEqual(["31", "24", "12.5"]);
+    // The three sit under one name, so they are a group and not three
+    // unrelated boxes: L alone means nothing.
+    for (const side of [">L<", ">B<", ">H<"]) expect(card, side).toContain(side);
+    // The readable form is written by save_party, never typed here.
+    expect(card).not.toContain('aria-label="Box size"');
+  });
+
+  it("a carton not yet known shows empty boxes, not three zeros", () => {
+    const card = rowsOf(draw(<PartyForm tab="international" initial={partyOf("international")} onSave={() => {}} onCancel={() => {}} />))[0];
+    const carton = cartonOf(card);
+    expect([carton.l, carton.b, carton.h]).toEqual(["", "", ""]);
+  });
+
+  it("all three travel to the database, and the readable form is derived there", () => {
+    for (const k of ["boxLength", "boxBreadth", "boxHeight", "boxSize"]) expect(PARTY_PRODUCT_KEYS).toContain(k);
+    const sql = readFileSync(join(ROOT, "db", "049_box_size_in_three.sql"), "utf8").replace(/\r\n/g, "\n");
+    // Written from the numbers on both the update and the insert.
+    // Once where it is defined, then on the update and on the insert.
+    expect([...sql.matchAll(/public\._box_size\(/g)]).toHaveLength(3);
+    expect(sql).toContain("add column if not exists box_length");
+    expect(sql).toContain("add column if not exists box_breadth");
+    expect(sql).toContain("add column if not exists box_height");
+    // Nothing is dropped: the text column stays, as the readable form.
+    expect(sql).not.toMatch(/drop column[^\n]*box_size/);
+  });
+
+  it("reads the three back off a row, and a row from before 049 as nothing", () => {
+    const line = (extra) => partyFromRow({ id: "p1", type: "international", buyer_name: "B", buyer_address: "",
+      consignee_name: "", consignee_address: "", consignee_options: [], alt_buyers: [], country: "", currency: "USD",
+      shipment_term: "", payment_term: "", conditions: "" },
+      [{ id: "l1", name: "X", hsn: "", rate: 0, mrp: 0, net_wt: 0, gross_wt: 0, packs_per_box: 1, weight_per_pack_g: 0, ...extra }]).products[0];
+    expect(line({ box_length: "31", box_breadth: 24, box_height: 12.5 })).toMatchObject({ boxLength: 31, boxBreadth: 24, boxHeight: 12.5 });
+    expect(line({})).toMatchObject({ boxLength: 0, boxBreadth: 0, boxHeight: 0 });
   });
 });
