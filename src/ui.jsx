@@ -44,6 +44,34 @@ export function PanelHead({ title, note, children, className = "mb-3" }) {
   );
 }
 
+/* One part of a long form. A party has thirty-odd boxes on it, and thirty
+   boxes in one grid read as thirty boxes — the eye has nowhere to rest and no
+   way to tell where the buyer ends and the consignee begins. A section gives
+   each group of boxes a heading and a rule above it, so the form reads as the
+   handful of things it actually is: who buys, who receives, who else is on the
+   paper, on what terms.
+
+   The first section carries no rule, because there is nothing above it to
+   divide it from. */
+export function Section({ title, note, children, first = false, action }) {
+  return (
+    <section className={first ? "mb-5" : "mb-5 mt-6 border-t border-[var(--line)] pt-6"}>
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <span className="flex items-center gap-2">
+          {/* A heading has to outrank the labels under it, and a box's label is
+              already text-sm font-medium — so a section's name is larger and
+              heavier, or the eye reads thirty-one labels instead of six
+              groups. */}
+          <h3 className="text-base font-semibold tracking-tight">{title}</h3>
+          {note && <PageNote text={note} name="What this is for" small />}
+        </span>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+}
+
 export function Chip({ children, tone = "neutral" }) {
   const tones = {
     neutral: "border-[var(--line)] text-[var(--muted)]",

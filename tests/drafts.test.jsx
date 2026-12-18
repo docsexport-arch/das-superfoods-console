@@ -166,7 +166,7 @@ describe("proforma drafts on screen", () => {
     expect(html).toMatch(/value="PO-91"/);
     expect(html).toMatch(/value="2026-10-04"/);
     expect(html).toMatch(/value="250"/);
-    expect(picker(html, "Buyer on this proforma")).toMatch(/<option[^>]*selected=""[^>]*>Rawabi Foods FZCO \(other name\)/);
+    expect(picker(html, "Buyer on this proforma")).toMatch(/<option[^>]*selected=""[^>]*>Rawabi Foods FZCO \(notify party\)/);
     expect(picker(html, "Consignee on this proforma")).toMatch(/<option[^>]*selected=""[^>]*>Al Rawabi General Trading LLC \(buyer\)/);
   });
 

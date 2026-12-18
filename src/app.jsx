@@ -10,7 +10,7 @@ import {
   LayoutDashboard, Users as UsersIcon, FileText, ReceiptText, Ship, ChartColumn, Building2,
 } from "lucide-react";
 import { BOOT_TIMEOUT_MS } from "./config.js";
-import { sb, call, fetchStore, adminApi, emptyStore, accessOf, userFromRow, partyNames, withTimeout, humanise, logExport } from "./lib/db.js";
+import { sb, call, fetchStore, adminApi, emptyStore, accessOf, userFromRow, partyNames, otherNames, withTimeout, humanise, logExport } from "./lib/db.js";
 import { todayIST, fmtDate, fmtWhen, waitingText, daysSince, fmtNum, fmtMoney, amountInWords, tempId, toNumber, unitsFromBoxes, WEIGHT_UNITS, weightUnitOf, kgFromWeight, weightFromKg, conditionsFromText, conditionsToText, shelfLifeText, SHELF_LIFE_UNITS, PACKING_TYPES, masterSuggestions, gramsFromWeight, weightFromGrams, packWeightText, packLabel, QUOTE_CURRENCIES, quoteCurrencyOf, docMoney, docAmountInWords } from "./lib/format.js";
 import { quotationTotals, proformaTotals, shipmentTotals, freightIntoRate, chargeRows, chargesTotal } from "./lib/money.js";
 import { computeMigrationDrift, describeDrift } from "./lib/migrations.js";
@@ -40,7 +40,7 @@ import {
 } from "./lib/payloads.js";
 import {
   card, panel, input, btn, btnGhost, th, td, tdNum, label, errText,
-  Field, Chip, PageHead, PageNote, PanelHead, ErrorPanel, ExcelButton, Dialog, ToolMenu, ListTools,
+  Field, Chip, PageHead, PageNote, PanelHead, Section, ErrorPanel, ExcelButton, Dialog, ToolMenu, ListTools,
 } from "./ui.jsx";
 
 const THEME_KEY = "das-superfoods-erp/theme";
@@ -189,7 +189,7 @@ function CommandPalette({ open, onClose, onNavigate, sections }) {
 
   const results = [];
   sections.forEach((s) => { if (match(s.label)) results.push({ kind: "Section", label: s.label, go: s.key }); });
-  store.parties.forEach((p) => { if (match(p.buyerName) || match(p.country) || (p.altBuyers || []).some((b) => match(b.name))) results.push({ kind: "Party", label: p.buyerName, meta: p.country, go: "parties" }); });
+  store.parties.forEach((p) => { if (match(p.buyerName) || match(p.country) || (p.notifyParties || []).some((b) => match(b.name))) results.push({ kind: "Party", label: p.buyerName, meta: p.country, go: "parties" }); });
   store.quotations.forEach((x) => { if (match(x.docNo) || match(x.buyerName)) results.push({ kind: "Quotation", label: x.docNo, meta: x.buyerName, go: "quotations" }); });
   store.pis.forEach((x) => { if (match(x.docNo) || match(x.buyerName)) results.push({ kind: "Proforma", label: x.docNo, meta: x.buyerName, go: "proforma" }); });
   store.finalInvoices.forEach((x) => { if (match(x.docNo) || match(x.buyerName)) results.push({ kind: "Shipment", label: x.docNo, meta: x.buyerName, go: "shipments" }); });
@@ -1110,7 +1110,7 @@ function PartyForm({ tab, initial, draft, onSave, onSaveDraft, onCancel, closabl
     type: tab, buyerName: "", buyerAddress: "", consigneeName: "", consigneeAddress: "",
     country: tab === "domestic" ? "India" : "", currency: tab === "domestic" ? "INR" : "USD",
     shipmentTerm: "", paymentTerm: "", conditions: "", portOfLoading: "", destinationPort: "",
-    consigneeOptions: [], altBuyers: [],
+    consigneeOptions: [], altBuyers: [], notifyParties: [],
     buyerMobile: "", buyerEmail: "", buyerTaxId: "", consigneeMobile: "", consigneeEmail: "", consigneeTaxId: "",
     // From the export master file (db/046): the SAP customer code, the second
     // customer the goods are consigned to, and the notify party.
@@ -1120,7 +1120,17 @@ function PartyForm({ tab, initial, draft, onSave, onSaveDraft, onCancel, closabl
     // is the usual documents, which is what every party on file had before.
     docFormatId: "",
   };
-  const [f, setF] = useState(() => initial || (left && left.f && typeof left.f === "object" ? { ...blank, ...left.f, type: tab } : blank));
+  // db/048: whatever the form is started from — a party read back, a draft
+  // saved before the two lists became one, or nothing — it opens with a single
+  // list of other names. A draft written by the older form carries altBuyers
+  // and the notify boxes and no list at all; rebuilding it here is what keeps
+  // those names from disappearing when the draft is continued.
+  const [f, setF] = useState(() => {
+    const start = initial || (left && left.f && typeof left.f === "object" ? { ...blank, ...left.f, type: tab } : blank);
+    return { ...start, notifyParties: otherNames(
+      { name: start.notifyName, address: start.notifyAddress, contact: start.notifyContact },
+      start.notifyParties && start.notifyParties.length ? start.notifyParties : (start.altBuyers || [])) };
+  });
   const [products, setProducts] = useState(() => (left && Array.isArray(left.products)
     ? left.products
     : (initial ? initial.products : [])).map(productFormRow));
@@ -1136,8 +1146,8 @@ function PartyForm({ tab, initial, draft, onSave, onSaveDraft, onCancel, closabl
   // it is called what the desk calls it: the consignee on an export party, the
   // ship-to on a private-label one (decisions/017).
   const names = tab === "international"
-    ? { name: "Consignee", address: "Consignee address", others: "Other buyer or consignee", inHint: "the consignee", who: "Consignee" }
-    : { name: "Ship to", address: "Shipping address", others: "Other buyer and ship-to names", inHint: "the ship-to name", who: "Ship-to" };
+    ? { name: "Consignee name", address: "Consignee address", others: "Notify party", inHint: "the consignee", who: "Consignee" }
+    : { name: "Ship-to name", address: "Shipping address", others: "Other buyer and ship-to names", inHint: "the ship-to name", who: "Ship-to" };
   // Mobile, mail id and tax id — one set under the buyer's address, one under
   // the consignee's / ship-to's (db/021, decisions/025). Kept as typed: a
   // number may carry a country code, a tax id is whatever that country issues.
@@ -1148,8 +1158,12 @@ function PartyForm({ tab, initial, draft, onSave, onSaveDraft, onCancel, closabl
       <input className={input} inputMode={mode} value={f[key] || ""} onChange={(e) => set(key, e.target.value)} />
     </Field>
   ));
-  const altBuyers = f.altBuyers || [];
-  const setAlt = (i, k, v) => set("altBuyers", altBuyers.map((b, j) => (j === i ? { ...b, [k]: v } : b)));
+  // db/048: one list of other names, not two. The notify party and what this
+  // form used to call "other buyer or consignee" are the same thing — another
+  // name this party orders or receives under — so they are asked for once,
+  // each with a contact detail of its own.
+  const others = f.notifyParties || [];
+  const setOther = (i, k, v) => set("notifyParties", others.map((b, j) => (j === i ? { ...b, [k]: v } : b)));
 
   return (
     <div className={card + " mb-6 p-6"}>
@@ -1164,47 +1178,65 @@ function PartyForm({ tab, initial, draft, onSave, onSaveDraft, onCancel, closabl
         </div>
         {closable && <button onClick={onCancel} aria-label="Close"><X className="h-4 w-4 text-[var(--muted)]" /></button>}
       </div>
-      <div className="mb-5 grid gap-4 md:grid-cols-3">
-        {/* db/046: the code this buyer is known by in the export master file
-            and in SAP. Two parties cannot hold the same one. */}
-        <Field label="Customer code" hint="As in the export master file">
-          <input className={input} value={f.partyCode || ""} onChange={(e) => set("partyCode", e.target.value)} />
-        </Field>
-        <Field label="Buyer name" className="md:col-span-2"><input className={input} value={f.buyerName} onChange={(e) => set("buyerName", e.target.value)} /></Field>
-        <Field label="Buyer address" className="md:col-span-3"><input className={input} value={f.buyerAddress} onChange={(e) => set("buyerAddress", e.target.value)} /></Field>
-        {contactBoxes("Buyer", ["buyerMobile", "buyerEmail", "buyerTaxId"])}
-        <Field label={names.name}><input className={input} value={f.consigneeName} onChange={(e) => set("consigneeName", e.target.value)} /></Field>
-        <Field label={names.address} className="md:col-span-2"><input className={input} value={f.consigneeAddress} onChange={(e) => set("consigneeAddress", e.target.value)} /></Field>
-        {contactBoxes(names.who, ["consigneeMobile", "consigneeEmail", "consigneeTaxId"])}
-        {/* db/047: the master file's "second customer" IS this name, so it is
-            asked for once and only the code is kept beside it. */}
-        <Field label={`${names.who} code`} hint="Its own code in the export master file">
-          <input className={input} value={f.consigneeCode || ""} onChange={(e) => set("consigneeCode", e.target.value)} />
-        </Field>
-        <Field label="Country"><input className={input} value={f.country} onChange={(e) => set("country", e.target.value)} /></Field>
-        <Field label="Currency">
-          <select className={input} value={f.currency} onChange={(e) => set("currency", e.target.value)}>
-            <option value="USD">USD</option><option value="INR">INR</option>
-          </select>
-        </Field>
-        <Field label="Shipment term"><input className={input} placeholder="FOB / CIF / CNF" value={f.shipmentTerm} onChange={(e) => set("shipmentTerm", e.target.value)} /></Field>
-        <Field label="Payment term" className="md:col-span-2"><input className={input} value={f.paymentTerm} onChange={(e) => set("paymentTerm", e.target.value)} /></Field>
-      </div>
-      {/* db/046: the third name on an export — the one the shipping line
-          telephones when the vessel arrives. Most parties have none. */}
-      <div className="mb-5">
-        <PanelHead title="Notify party"
-          note="The name the shipping line notifies on arrival. Leave it empty when the buyer or the consignee is notified." />
+      {/* Who buys. db/046: the code this buyer is known by in the export
+          master file and in SAP. Two parties cannot hold the same one. */}
+      <Section first title="Buyer" note="The party that places the order. The proforma is addressed to this name unless another is picked when it is raised.">
         <div className="grid gap-4 md:grid-cols-3">
-          <Field label="Notify name"><input className={input} value={f.notifyName || ""} onChange={(e) => set("notifyName", e.target.value)} /></Field>
-          <Field label="Notify address" className="md:col-span-2"><input className={input} value={f.notifyAddress || ""} onChange={(e) => set("notifyAddress", e.target.value)} /></Field>
-          <Field label="Notify contact details" className="md:col-span-3" hint="Telephone, mail id or tax number, as the master file keeps it">
-            <input className={input} value={f.notifyContact || ""} onChange={(e) => set("notifyContact", e.target.value)} />
+          <Field label="Buyer code" hint="As in the export master file">
+            <input className={input} value={f.partyCode || ""} onChange={(e) => set("partyCode", e.target.value)} />
           </Field>
+          <Field label="Buyer name" className="md:col-span-2"><input className={input} value={f.buyerName} onChange={(e) => set("buyerName", e.target.value)} /></Field>
+          <Field label="Buyer address" className="md:col-span-3"><input className={input} value={f.buyerAddress} onChange={(e) => set("buyerAddress", e.target.value)} /></Field>
+          {contactBoxes("Buyer", ["buyerMobile", "buyerEmail", "buyerTaxId"])}
         </div>
-      </div>
-      <div className="mb-5">
-        <PanelHead title="Conditions" note="Printed on every proforma raised for this party, each on its own line." />
+      </Section>
+      {/* Who receives. db/047: the master file's "second customer" IS this
+          name, so it is asked for once, and its code opens the group the way
+          the buyer's code opens the buyer's. */}
+      <Section title={names.who} note={`Where the goods go. Often the buyer under the same name, sometimes a warehouse or an agent — ${names.inHint} is the name the bill of lading carries.`}>
+        <div className="grid gap-4 md:grid-cols-3">
+          <Field label={`${names.who} code`} hint="Its own code in the export master file">
+            <input className={input} value={f.consigneeCode || ""} onChange={(e) => set("consigneeCode", e.target.value)} />
+          </Field>
+          <Field label={names.name} className="md:col-span-2"><input className={input} value={f.consigneeName} onChange={(e) => set("consigneeName", e.target.value)} /></Field>
+          <Field label={names.address} className="md:col-span-3"><input className={input} value={f.consigneeAddress} onChange={(e) => set("consigneeAddress", e.target.value)} /></Field>
+          {contactBoxes(names.who, ["consigneeMobile", "consigneeEmail", "consigneeTaxId"])}
+        </div>
+      </Section>
+      {/* db/048: one list, not two. The notify party IS the other name this
+          party orders or receives under, so it is asked for once and every
+          name on the list can be picked as the buyer or as the consignee. */}
+      <Section title={names.others}
+        note={`Any other name this party orders or receives under — the name a shipping line notifies, an agent, a group company. Every name here, along with the buyer and ${names.inHint}, can be picked as the buyer or as the consignee when a quotation or proforma is raised.`}>
+        {others.map((b, i) => (
+          <div key={i} className="mb-2 grid items-end gap-3 md:grid-cols-[1.2fr_2fr_1.3fr_auto]">
+            <Field label={`Name ${i + 1}`}><input className={input} value={b.name || ""} onChange={(e) => setOther(i, "name", e.target.value)} /></Field>
+            <Field label={`Address ${i + 1}`}><input className={input} value={b.address || ""} onChange={(e) => setOther(i, "address", e.target.value)} /></Field>
+            <Field label={`Contact ${i + 1}`} hint="Telephone, mail id or tax number, as the master file keeps it">
+              <input className={input} value={b.contact || ""} onChange={(e) => setOther(i, "contact", e.target.value)} />
+            </Field>
+            <button type="button" className="mb-2.5" aria-label={`Remove name ${i + 1}`} onClick={() => set("notifyParties", others.filter((_, j) => j !== i))}>
+              <Trash2 className="h-4 w-4 text-[var(--muted)] hover:text-[var(--status-danger)]" />
+            </button>
+          </div>
+        ))}
+        <button type="button" className={btnGhost + " flex items-center gap-1.5"} onClick={() => set("notifyParties", [...others, { name: "", address: "", contact: "" }])}>
+          <Plus className="h-4 w-4" /> Add another name
+        </button>
+      </Section>
+      <Section title="Terms" note="What this party trades on. Each of these starts every quotation and proforma raised for them, and can still be changed on the document itself.">
+        <div className="grid gap-4 md:grid-cols-3">
+          <Field label="Country"><input className={input} value={f.country} onChange={(e) => set("country", e.target.value)} /></Field>
+          <Field label="Currency">
+            <select className={input} value={f.currency} onChange={(e) => set("currency", e.target.value)}>
+              <option value="USD">USD</option><option value="INR">INR</option>
+            </select>
+          </Field>
+          <Field label="Shipment term"><input className={input} placeholder="FOB / CIF / CNF" value={f.shipmentTerm} onChange={(e) => set("shipmentTerm", e.target.value)} /></Field>
+          <Field label="Payment term" className="md:col-span-3"><input className={input} value={f.paymentTerm} onChange={(e) => set("paymentTerm", e.target.value)} /></Field>
+        </div>
+      </Section>
+      <Section title="Conditions" note="Printed on every proforma raised for this party, each on its own line.">
         {conditions.map((c, i) => (
           <div key={i} className="mb-2 grid items-end gap-3 md:grid-cols-[1fr_auto]">
             <Field label={`Condition ${i + 1}`}>
@@ -1220,29 +1252,16 @@ function PartyForm({ tab, initial, draft, onSave, onSaveDraft, onCancel, closabl
         <button type="button" className={btnGhost + " flex items-center gap-1.5"} onClick={() => setConditions([...conditions, ""])}>
           <Plus className="h-4 w-4" /> Add another condition
         </button>
+      </Section>
+      {/* db/041: picked by name, never typed here. It draws its own heading
+          inside its own panel, so it needs the rule but not a Section. */}
+      <div className="mb-5 mt-6 border-t border-[var(--line)] pt-6">
+        <DocShapePicker value={f.docFormatId} onChange={(v) => set("docFormatId", v)}
+          note="Which shape this buyer's invoices, export invoices and packing lists are drawn in. Every invoice you raise for them starts here; an invoice already raised keeps the shape it went out in." />
       </div>
-      <div className="mb-5">
-        <PanelHead title={names.others}
-          note={`Every name on this party — the buyer, ${names.inHint} and any added here — can be picked as the buyer or as the consignee when a quotation or proforma is raised.`} />
-        {altBuyers.map((b, i) => (
-          <div key={i} className="mb-2 grid items-end gap-3 md:grid-cols-[1fr_2fr_auto]">
-            <Field label={`Other name ${i + 1}`}><input className={input} value={b.name} onChange={(e) => setAlt(i, "name", e.target.value)} /></Field>
-            <Field label={`Address ${i + 1}`}><input className={input} value={b.address} onChange={(e) => setAlt(i, "address", e.target.value)} /></Field>
-            <button type="button" className="mb-2.5" aria-label={`Remove other name ${i + 1}`} onClick={() => set("altBuyers", altBuyers.filter((_, j) => j !== i))}>
-              <Trash2 className="h-4 w-4 text-[var(--muted)] hover:text-[var(--status-danger)]" />
-            </button>
-          </div>
-        ))}
-        <button type="button" className={btnGhost + " flex items-center gap-1.5"} onClick={() => set("altBuyers", [...altBuyers, { name: "", address: "" }])}>
-          <Plus className="h-4 w-4" /> Add another name
-        </button>
-      </div>
-      {/* db/041: picked by name, never typed here. */}
-      <DocShapePicker value={f.docFormatId} onChange={(v) => set("docFormatId", v)}
-        note="Which shape this buyer's invoices, export invoices and packing lists are drawn in. Every invoice you raise for them starts here; an invoice already raised keeps the shape it went out in." />
-
-      <p className="mb-2 text-sm font-medium">Products</p>
-      <ProductRows products={products} setProducts={setProducts} mode={tab} />
+      <Section title="Products" note="The price list for this party. A rate of zero is a line waiting to be priced, not a free one.">
+        <ProductRows products={products} setProducts={setProducts} mode={tab} />
+      </Section>
       <div className="mt-5 flex justify-end gap-3">
         <button onClick={onCancel} className={btnGhost}>{cancelLabel}</button>
         {/* A draft is the form as it stands — half-filled is fine. Nothing is checked until the party is created. */}
@@ -1254,7 +1273,22 @@ function PartyForm({ tab, initial, draft, onSave, onSaveDraft, onCancel, closabl
         )}
         <button
           onClick={() => {
-            const consigneeOptions = Array.from(new Set([...(f.consigneeOptions || []), f.consigneeName].filter(Boolean)));
+            // db/048: the form keeps one list of other names; the database
+            // keeps the first of them in the notify columns and the rest in
+            // alt_buyers. Splitting it here, rather than in the RPC, is what
+            // lets the form ask for it once.
+            const named = others.map((b) => ({
+              name: String(b.name || "").trim(),
+              address: String(b.address || "").trim(),
+              contact: String(b.contact || "").trim(),
+            })).filter((b) => b.name !== "");
+            const [notify = { name: "", address: "", contact: "" }, ...rest] = named;
+            // Every name this party answers to is offered as the consignee on
+            // a document, so the list travels with the party and from there to
+            // the proforma and the invoice.
+            const consigneeOptions = Array.from(new Set([
+              ...(f.consigneeOptions || []), f.consigneeName, ...named.map((b) => b.name),
+            ].filter(Boolean)));
             // Typed per box in the line's own unit; stored in kilograms per box, with the unit beside it.
             const lines = products.map(({ netWtIn, grossWtIn, packWtIn, ...p }) => ({
               ...p, weightUnit: weightUnitOf(p.weightUnit),
@@ -1264,7 +1298,8 @@ function PartyForm({ tab, initial, draft, onSave, onSaveDraft, onCancel, closabl
               secondaryName: String(p.secondaryName || "").trim(),
             }));
             const party = { ...f, conditions: conditionsToText(conditions), products: lines, consigneeOptions,
-              docFormatId: f.docFormatId || "" };
+              notifyName: notify.name, notifyAddress: notify.address, notifyContact: notify.contact,
+              altBuyers: rest, docFormatId: f.docFormatId || "" };
             onSave(isEdit ? party : { id: tempId(), ...party });
           }}
           className={btn}
@@ -1412,7 +1447,7 @@ function PartiesPage({ initialView = "create" }) {
   const priceList = store.parties.flatMap((p) => (p.products.length ? p.products : [null]).map((prod) => ({ p, prod })));
   const excelColumns = [
     { label: "Buyer", value: (r) => r.p.buyerName, width: 32 },
-    { label: "Other names", value: (r) => (r.p.altBuyers || []).map((b) => (b.address ? `${b.name} — ${b.address}` : b.name)).join("; "), width: 40 },
+    { label: "Other names", value: (r) => (r.p.notifyParties || []).map((b) => [b.name, b.address, b.contact].filter(Boolean).join(" — ")).join("; "), width: 40 },
     { label: "Type", value: (r) => r.p.type },
     { label: "Buyer mobile", value: (r) => r.p.buyerMobile, width: 18 },
     { label: "Buyer mail id", value: (r) => r.p.buyerEmail, width: 28 },
@@ -1521,8 +1556,8 @@ function PartiesPage({ initialView = "create" }) {
                         <tr key={p.id} className="border-t border-[var(--line)]">
                           <td className={td + " font-medium"}>
                             {p.buyerName}
-                            {(p.altBuyers || []).length > 0 && (
-                              <span className="block text-xs font-normal text-[var(--muted)]">Other names: {p.altBuyers.map((b) => b.name).join(" · ")}</span>
+                            {(p.notifyParties || []).length > 0 && (
+                              <span className="block text-xs font-normal text-[var(--muted)]">Other names: {p.notifyParties.map((b) => b.name).join(" · ")}</span>
                             )}
                           </td>
                           <td className={td + " text-[var(--muted)]"}>{p.country}</td>
@@ -2270,7 +2305,7 @@ function ProformaForm({ type, draft, editing, onSave, onSaveDraft, onCancel }) {
     id: MANUAL, buyerName: tidy(manual.buyerName), buyerAddress: tidy(manual.buyerAddress),
     consigneeName: tidy(manual.consigneeName), consigneeAddress: tidy(manual.consigneeAddress),
     shipmentTerm: tidy(manual.shipmentTerm), paymentTerm: tidy(paymentTerm), currency: manual.currency,
-    conditions: conditionsToText(terms), products: [], consigneeOptions: [], altBuyers: [],
+    conditions: conditionsToText(terms), products: [], consigneeOptions: [], altBuyers: [], notifyParties: [],
   } : store.parties.find((p) => p.id === partyId);
   // Typed by hand (db/013) — the database refuses a blank or repeated number.
   const [docNo, setDocNo] = useState(saved.docNo || "");

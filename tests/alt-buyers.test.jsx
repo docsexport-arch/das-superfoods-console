@@ -1,6 +1,11 @@
-// Names on a party (db/011, decisions/007 and 008). Class prevented: a name
-// stored but never offered, offered but never sent, offered for one role only,
-// or silently wiped by a save that did not carry it.
+// Names on a party (db/011, decisions/007 and 008, db/048). Class prevented: a
+// name stored but never offered, offered but never sent, offered for one role
+// only, or silently wiped by a save that did not carry it.
+//
+// db/048 made the two lists one: the notify party and what the form called
+// "other buyer or consignee" were the same thing, so a party now keeps a
+// single list of other names, each with a contact detail of its own, and every
+// name on it can be the buyer or the consignee on a document.
 import React from "react";
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
@@ -43,10 +48,33 @@ const picker = (html, labelText) => {
 };
 
 describe("reading the other names stored on a party", () => {
-  it("maps the stored list to name + address", () => {
+  it("maps the stored list to name + address + contact", () => {
     expect(party.altBuyers).toEqual([
-      { name: "Rawabi Foods FZCO", address: "Dubai Silicon Oasis" },
-      { name: "Rawabi Retail LLC", address: "" },
+      { name: "Rawabi Foods FZCO", address: "Dubai Silicon Oasis", contact: "" },
+      { name: "Rawabi Retail LLC", address: "", contact: "" },
+    ]);
+  });
+
+  it("reads the notify column and the stored list as one list, notify first", () => {
+    const both = partyFromRow({ ...row, notify_name: "Rawabi Shipping Agency",
+      notify_address: "Port Rashid", notify_contact: "Tel: 04 555 0000" }, []);
+    expect(both.notifyParties).toEqual([
+      { name: "Rawabi Shipping Agency", address: "Port Rashid", contact: "Tel: 04 555 0000" },
+      { name: "Rawabi Foods FZCO", address: "Dubai Silicon Oasis", contact: "" },
+      { name: "Rawabi Retail LLC", address: "", contact: "" },
+    ]);
+    // With no notify party on file the list is just what was stored.
+    expect(party.notifyParties.map((b) => b.name)).toEqual(["Rawabi Foods FZCO", "Rawabi Retail LLC"]);
+  });
+
+  it("a name held in both places is listed once and keeps what either copy had", () => {
+    // Monteagle kept CONNECT LOGISTICS in one and Connect Logistics in the
+    // other: one name, two spellings, and only one of them had an address.
+    const twice = partyFromRow({ ...row, notify_name: "Connect Logistics", notify_address: "",
+      notify_contact: "Tel: 031 000 0000",
+      alt_buyers: [{ name: "CONNECT LOGISTICS", address: "265 Sydney Road, Durban" }] }, []);
+    expect(twice.notifyParties).toEqual([
+      { name: "Connect Logistics", address: "265 Sydney Road, Durban", contact: "Tel: 031 000 0000" },
     ]);
   });
 
@@ -55,20 +83,28 @@ describe("reading the other names stored on a party", () => {
     expect(partyFromRow(before011, []).altBuyers).toEqual([]);
     expect(partyFromRow({ ...row, alt_buyers: null }, []).altBuyers).toEqual([]);
     expect(partyFromRow({ ...row, alt_buyers: "x" }, []).altBuyers).toEqual([]);
-    expect(partyFromRow({ ...row, alt_buyers: [null, {}] }, []).altBuyers).toEqual([{ name: "", address: "" }, { name: "", address: "" }]);
+    expect(partyFromRow({ ...row, alt_buyers: [null, {}] }, []).altBuyers)
+      .toEqual([{ name: "", address: "", contact: "" }, { name: "", address: "", contact: "" }]);
+    // A row with no name is not a name: it never reaches the one list.
+    expect(partyFromRow({ ...row, alt_buyers: [null, {}] }, []).notifyParties).toEqual([]);
+    for (const junk of [undefined, null, "x"]) {
+      expect(partyFromRow({ ...row, alt_buyers: junk }, []).notifyParties).toEqual([]);
+    }
   });
 });
 
 describe("one list of names for both roles", () => {
-  it("lists the buyer first, then the other names, then the consignee", () => {
+  // db/048: the order a document reads in — who buys, who receives, who else
+  // is named.
+  it("lists the buyer, then the consignee, then the other names", () => {
     expect(partyNames(party).map((c) => [c.name, c.role])).toEqual([
       ["Al Rawabi General Trading LLC", "buyer"],
-      ["Rawabi Foods FZCO", "other name"],
-      ["Rawabi Retail LLC", "other name"],
       ["Al Rawabi FZE", "consignee"],
+      ["Rawabi Foods FZCO", "notify party"],
+      ["Rawabi Retail LLC", "notify party"],
     ]);
-    expect(partyNames(party)[1].address).toBe("Dubai Silicon Oasis");
-    expect(partyNames(party)[3]).toMatchObject({ address: "Jebel Ali", isConsignee: true, label: "Al Rawabi FZE (consignee)" });
+    expect(partyNames(party)[2].address).toBe("Dubai Silicon Oasis");
+    expect(partyNames(party)[1]).toMatchObject({ address: "Jebel Ali", isConsignee: true, label: "Al Rawabi FZE (consignee)" });
     expect(partyNames(party).filter((c) => c.isConsignee)).toHaveLength(1);
   });
 
@@ -84,7 +120,8 @@ describe("one list of names for both roles", () => {
   });
 
   it("skips blank rows and a blank consignee; no party means no names", () => {
-    expect(partyNames({ ...party, altBuyers: [{ name: "  ", address: "x" }] }).map((c) => c.role)).toEqual(["buyer", "consignee"]);
+    expect(partyNames({ ...party, notifyParties: [], altBuyers: [{ name: "  ", address: "x" }] })
+      .map((c) => c.role)).toEqual(["buyer", "consignee"]);
     expect(partyNames(noConsignee).some((c) => c.isConsignee)).toBe(false);
     expect(partyNames(null)).toEqual([]);
     expect(partyNames(undefined)).toEqual([]);
@@ -96,6 +133,10 @@ describe("saving the other names", () => {
     expect(PARTY_KEYS).toContain("altBuyers");
     expect(pick(party, PARTY_KEYS).altBuyers).toEqual(party.altBuyers);
     for (const b of party.altBuyers) expect(Object.keys(b).sort()).toEqual([...ALT_BUYER_KEYS].sort());
+    // db/048 carries the contact detail each name now holds.
+    expect(ALT_BUYER_KEYS).toContain("contact");
+    const sql48 = readFileSync(join(ROOT, "db", "048_one_list_of_other_names.sql"), "utf8");
+    expect(sql48).toContain("'contact', btrim(coalesce(t.e ->> 'contact', ''))");
   });
 
   it("a save that does not carry the key leaves the stored names alone", () => {
@@ -109,12 +150,13 @@ describe("saving the other names", () => {
 describe("the screens", () => {
   it("party form — the section is there on a new party, and prefilled on an edit", () => {
     const fresh = draw(<PartyForm tab="international" onSave={() => {}} onCancel={() => {}} />);
-    expect(fresh).toContain("Other buyer or consignee");
+    expect(fresh).toContain("Notify party");
     expect(fresh).toContain("Add another name");
-    expect(fresh).not.toContain("Other name 1");
+    expect(fresh).not.toContain("Name 1");
 
     const edit = draw(<PartyForm tab="international" initial={party} onSave={() => {}} onCancel={() => {}} />);
-    for (const s of ["Other name 1", "Address 1", "Rawabi Foods FZCO", "Dubai Silicon Oasis", "Other name 2", "Rawabi Retail LLC"]) {
+    for (const s of ["Name 1", "Address 1", "Contact 1", "Rawabi Foods FZCO", "Dubai Silicon Oasis",
+                     "Name 2", "Rawabi Retail LLC"]) {
       expect(edit).toContain(s);
     }
   });
@@ -127,7 +169,7 @@ describe("the screens", () => {
 
   it("proforma — every name on the party is offered as the buyer AND as the consignee", () => {
     const html = draw(<ProformaForm type="international" onSave={() => {}} onCancel={() => {}} />);
-    const everyName = ["Al Rawabi General Trading LLC (buyer)", "Rawabi Foods FZCO (other name)", "Rawabi Retail LLC (other name)", "Al Rawabi FZE (consignee)"];
+    const everyName = ["Al Rawabi General Trading LLC (buyer)", "Rawabi Foods FZCO (notify party)", "Rawabi Retail LLC (notify party)", "Al Rawabi FZE (consignee)"];
     const asBuyer = picker(html, "Buyer on this proforma");
     const asConsignee = picker(html, "Consignee on this proforma");
     for (const name of everyName) {
@@ -160,7 +202,7 @@ describe("the screens", () => {
     });
     const asConsignee = picker(draw(<QuotationForm initial={q("Al Rawabi FZE", "Jebel Ali")} onCancel={() => {}} onSubmit={async () => ""} />), "Buyer on this quotation");
     expect(asConsignee).toMatch(/<option[^>]*selected=""[^>]*>Al Rawabi FZE \(consignee\)/);
-    expect(asConsignee).toContain("Rawabi Foods FZCO (other name)");
+    expect(asConsignee).toContain("Rawabi Foods FZCO (notify party)");
     expect(asConsignee).not.toContain("Typed by hand");
 
     const byHand = picker(draw(<QuotationForm initial={q("Someone Else")} onCancel={() => {}} onSubmit={async () => ""} />), "Buyer on this quotation");

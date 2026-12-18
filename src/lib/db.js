@@ -79,6 +79,25 @@ export async function readAll(table, { order, liveOnly = false } = {}) {
 /* The database speaks snake_case; the screens speak camelCase. Writes go the
    other way as plain camelCase JSON, read key by key inside each RPC.        */
 
+/* The other names a party orders or receives under, read as one list from the
+   two columns that used to hold them separately (db/048). A name given twice
+   is kept once, under the first spelling, and gathers whichever address and
+   contact detail either copy had — so merging the two lists can only ever add
+   information to a name, never take it away. A row with no name is not a row. */
+export function otherNames(first, rest) {
+  const out = [];
+  for (const b of [first, ...rest]) {
+    const name = String((b && b.name) || "").trim();
+    if (name === "") continue;
+    const address = String((b && b.address) || "").trim();
+    const contact = String((b && b.contact) || "").trim();
+    const same = out.find((x) => x.name.toLowerCase() === name.toLowerCase());
+    if (same) { same.address = same.address || address; same.contact = same.contact || contact; continue; }
+    out.push({ name, address, contact });
+  }
+  return out;
+}
+
 export const partyFromRow = (r, products) => ({
   id: r.id, type: r.type,
   buyerName: r.buyer_name, buyerAddress: r.buyer_address,
@@ -88,7 +107,16 @@ export const partyFromRow = (r, products) => ({
   consigneeMobile: r.consignee_mobile || "", consigneeEmail: r.consignee_email || "", consigneeTaxId: r.consignee_tax_id || "",
   consigneeOptions: r.consignee_options || [],
   altBuyers: (Array.isArray(r.alt_buyers) ? r.alt_buyers : [])
-    .map((b) => ({ name: (b && b.name) || "", address: (b && b.address) || "" })),
+    .map((b) => ({ name: (b && b.name) || "", address: (b && b.address) || "", contact: (b && b.contact) || "" })),
+  // db/048: the notify party and what the form used to call "other buyer or
+  // consignee" are one thing — another name this party orders or receives
+  // under — so they are read as one list, the notify party first. Monteagle
+  // held CONNECT LOGISTICS in one and Connect Logistics in the other; a name
+  // kept in both places appears once here, spelt the way the notify party
+  // spelt it, and keeps whichever address and contact was filled in.
+  notifyParties: otherNames(
+    { name: r.notify_name, address: r.notify_address, contact: r.notify_contact },
+    Array.isArray(r.alt_buyers) ? r.alt_buyers : []),
   // The export master file's own fields (db/046, db/047): the SAP customer
   // code, the consignee's own code — the master file's "second customer" is
   // the consignee, not a fourth name — and the notify party, the third name on
@@ -135,15 +163,19 @@ export const partyFromRow = (r, products) => ({
 export function partyNames(party) {
   if (!party) return [];
   const clean = (v) => String(v || "").trim();
+  // A party orders under more than one name: Crosschannel's orders arrive as
+  // South East Asia Retail and its goods are notified to Richking, all three
+  // the same customer. Every name is offered, in the order the paper reads —
+  // who buys, who receives, who else is named (db/047, db/048).
   const listed = [
     { name: party.buyerName, address: party.buyerAddress, role: "buyer" },
-    ...(party.altBuyers || []).map((b) => ({ name: b.name, address: b.address, role: "other name" })),
     { name: party.consigneeName, address: party.consigneeAddress, role: "consignee" },
-    // db/047: a party orders under more than one name, and the notify party is
-    // one of them — Crosschannel's goods are notified to Richking, and an
-    // order may be raised in that name. It was the only name the console kept
-    // and never offered, so it joins the rest.
-    { name: party.notifyName, address: party.notifyAddress, role: "notify party" },
+    // Read from whichever shape the party arrived in: the one list, or the
+    // notify columns and altBuyers a party saved before db/048 still has.
+    ...otherNames(
+      { name: party.notifyName, address: party.notifyAddress, contact: party.notifyContact },
+      (party.notifyParties || []).length ? party.notifyParties : (party.altBuyers || []),
+    ).map((b) => ({ name: b.name, address: b.address, role: "notify party" })),
   ];
   const out = [];
   listed.forEach((entry, i) => {

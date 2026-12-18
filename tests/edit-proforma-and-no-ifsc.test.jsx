@@ -77,13 +77,15 @@ describe("editing a proforma — on screen", () => {
 
   it("keeps the buyer and consignee the proforma was raised with", () => {
     const html = editForm(open);
-    expect(picker(html, "Buyer on this proforma")).toMatch(/<option[^>]*selected=""[^>]*>Crosschannel Foods LLC \(other name\)/);
+    expect(picker(html, "Buyer on this proforma")).toMatch(/<option[^>]*selected=""[^>]*>Crosschannel Foods LLC \(notify party\)/);
     expect(picker(html, "Consignee on this proforma")).toMatch(/<option[^>]*selected=""[^>]*>Crosschannel Imports Inc\. \(buyer\)/);
   });
 
   it("a name the party no longer lists stays on offer — an edit never swaps the buyer unasked", () => {
-    // The party master was changed after the proforma was raised: the other name is gone.
-    const changed = { ...party, altBuyers: [] };
+    // The party master was changed after the proforma was raised: that name is gone.
+    // db/048: the other names are one list, so taking a name off the party
+    // means emptying that list, notify columns and all.
+    const changed = { ...party, notifyParties: [], altBuyers: [], notifyName: "" };
     const html = editForm(open, [changed]);
     expect(picker(html, "Buyer on this proforma")).toMatch(/<option[^>]*selected=""[^>]*>Crosschannel Foods LLC \(on this proforma\)/);
   });

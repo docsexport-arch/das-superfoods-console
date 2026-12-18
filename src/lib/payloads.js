@@ -17,7 +17,7 @@ export const PARTY_KEYS = [
 // A named document shape (db/041). "remove" puts one away and asks nothing else.
 export const DOC_FORMAT_KEYS = ["id", "name", "format", "remove"];
 // One entry of altBuyers — another name the same party orders under.
-export const ALT_BUYER_KEYS = ["name", "address"];
+export const ALT_BUYER_KEYS = ["name", "address", "contact"];
 export const PARTY_PRODUCT_KEYS = [
   "id", "name", "hsn", "rate", "mrp", "netWt", "grossWt", "packsPerBox", "weightPerPackG",
   "shelfLife", "shelfLifeUnit", "weightUnit", "secondaryName", "packWeightUnit",

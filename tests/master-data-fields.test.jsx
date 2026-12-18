@@ -24,6 +24,7 @@ const sql = text("db", "046_master_data_fields.sql");
 // not a fourth name, it IS the consignee. Both files are read together,
 // because the fields the console carries today are what the two leave behind.
 const sql47 = text("db", "047_consignee_code_and_notify_is_a_name.sql");
+const sql48 = text("db", "048_one_list_of_other_names.sql");
 const bothSql = sql + "\n" + sql47;
 
 const PARTY_FIELDS = ["partyCode", "consigneeCode", "notifyName", "notifyAddress", "notifyContact"];
@@ -87,7 +88,8 @@ describe("db/046 adds the master file's columns", () => {
   it("the file ends by claiming its own number, and the console expects it", () => {
     expect(sql).toContain("values (46, '046_master_data_fields')");
     expect(sql47).toContain("values (47, '047_consignee_code_and_notify_is_a_name')");
-    expect(EXPECTED_MIGRATION).toBe(47);
+    expect(sql48).toContain("values (48, '048_one_list_of_other_names')");
+    expect(EXPECTED_MIGRATION).toBe(48);
   });
 });
 
@@ -127,29 +129,47 @@ describe("the boxes on the party form", () => {
   it("the customer code opens the form, and the consignee's own code sits with the consignee", () => {
     const seen = labels(form("international"));
     expect(seen.slice(0, 12)).toEqual([
-      "Customer code", "Buyer name", "Buyer address",
+      "Buyer code", "Buyer name", "Buyer address",
       "Buyer mobile contact no.", "Buyer mail id", "Buyer tax id",
-      "Consignee", "Consignee address",
+      "Consignee code", "Consignee name", "Consignee address",
       "Consignee mobile contact no.", "Consignee mail id", "Consignee tax id",
-      "Consignee code",
     ]);
   });
 
   it("a private-label / India party gets the same boxes, named the way that desk names them", () => {
     const seen = labels(form("domestic"));
-    expect(seen.slice(0, 3)).toEqual(["Customer code", "Buyer name", "Buyer address"]);
+    expect(seen.slice(0, 3)).toEqual(["Buyer code", "Buyer name", "Buyer address"]);
     expect(seen).toContain("Ship-to code");
     expect(seen.join("|")).not.toContain("Consignee");
   });
 
-  it("the notify party has a panel of its own, on both kinds of party", () => {
+  // db/048: the notify party and the other names a party orders under were two
+  // panels asking for the same thing. They are one list now — the notify party
+  // is simply the first name on it — so the panel is named for what the desk
+  // calls that list, and each row carries a contact detail of its own.
+  it("the other names are one list, named for what each desk calls it", () => {
+    expect(form("international")).toContain("Notify party");
+    expect(form("domestic")).toContain("Other buyer and ship-to names");
     for (const tab of ["international", "domestic"]) {
-      const html = form(tab);
-      expect(html).toContain("Notify party");
-      for (const l of ["Notify name", "Notify address", "Notify contact details"]) {
-        expect(labels(html), `${l} on a ${tab} party`).toContain(l);
-      }
+      expect(form(tab), tab).not.toContain("Other buyer or consignee");
+      expect(labels(form(tab)), tab).not.toContain("Notify name");
     }
+  });
+
+  it("a notify party on file opens the list, with its address and contact beside it", () => {
+    const html = form("international", { initial: partyFromRow(partyRow(), []) });
+    expect(labels(html).slice(12, 15)).toEqual(["Name 1", "Address 1", "Contact 1"]);
+    expect(html).toContain(`value="Sample Notify Co"`);
+    expect(html).toContain(`value="3 Sample Quay"`);
+    expect(html).toContain(`value="Tel: sample"`);
+  });
+
+  it("a name kept in both columns is offered once, under the notify spelling", () => {
+    const party = partyFromRow({ ...partyRow(), notify_name: "Connect Logistics",
+      alt_buyers: [{ name: "CONNECT LOGISTICS", address: "265 Sydney Road, Durban" }] }, []);
+    expect(party.notifyParties.map((b) => b.name)).toEqual(["Connect Logistics"]);
+    // The address the shouted copy carried is not lost with the spelling.
+    expect(party.notifyParties[0].address).toBe("3 Sample Quay");
   });
 
   it("a product line carries the SAP code, the packing and the three range levels", () => {

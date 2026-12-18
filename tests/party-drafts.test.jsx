@@ -82,7 +82,7 @@ describe("continuing a party draft", () => {
   it("brings back every box as it was left", () => {
     expect(field(html, "Buyer name")).toContain('value="MRK Foods Pvt Ltd"');
     expect(field(html, "Buyer address")).toContain('value="Bhandup, Mumbai"');
-    expect(field(html, "Ship to")).toContain('value="MRK Warehouse"');
+    expect(field(html, "Ship-to name")).toContain('value="MRK Warehouse"');
     expect(field(html, "Shipping address")).toContain('value="Bhiwandi"');
     expect(field(html, "Payment term")).toContain('value="50% advance"');
     expect(field(html, "Currency")).toMatch(/<option[^>]*value="INR"[^>]*selected=""/);
