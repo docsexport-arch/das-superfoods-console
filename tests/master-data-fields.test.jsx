@@ -175,7 +175,7 @@ describe("the boxes on the party form", () => {
   it("a product line carries the SAP code, the packing and the three range levels", () => {
     const party = partyFromRow(partyRow(), [lineRow()]);
     const seen = labels(form("international", { initial: party }));
-    for (const l of ["SAP item code", "SAP item name", "Box size", "Packing type",
+    for (const l of ["SAP code", "SAP item name", "Box size", "Packing type",
                      "Segment", "Category", "Sub-category", "Material of jar", "Jar type"]) {
       expect(seen, l).toContain(l);
     }

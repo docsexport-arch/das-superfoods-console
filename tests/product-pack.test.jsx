@@ -44,7 +44,7 @@ const rowsOf = (html) => html.split('role="group" aria-label="Product ').slice(1
 // beside the round "!" when the box has one (decisions/065).
 const labelsIn = (card) => [...card.matchAll(/<span class="[^"]*\bmb-2\b[^"]*">(?:<span>)?([^<]*)<\/span>/g)].map((m) => m[1]);
 const packOf = (row) => ({
-  name: (/aria-label="Product name"[^>]*value="([^"]*)"/.exec(row) || [])[1],
+  name: (/aria-label="Primary product name"[^>]*value="([^"]*)"/.exec(row) || [])[1],
   weight: (/aria-label="Weight of one piece"[^>]*value="([^"]*)"/.exec(row) || [])[1],
   unit: (/aria-label="Unit for the weight of one piece"[\s\S]*?<option value="(g|kg|mt)" selected="">/.exec(row) || [])[1],
   pieces: (/aria-label="Pieces per box"[^>]*value="([^"]*)"/.exec(row) || [])[1],
@@ -119,15 +119,27 @@ describe("telling two packs of one product apart", () => {
 
 describe("the product rows on the party form", () => {
   for (const tab of ["international", "domestic"]) {
-    it(`a ${tab === "domestic" ? "private-label / India" : "international"} party lists Product, Weight, Unit, Pieces per box, Secondary name — in that order`, () => {
+    it(`a ${tab === "domestic" ? "private-label / India" : "international"} party reads its product line in bands, the SAP code first`, () => {
       const heads = labelsIn(rowsOf(draw(<PartyForm tab={tab} initial={partyOf(tab)} onSave={() => {}} onCancel={() => {}} />))[0]);
-      expect(heads.slice(0, 5)).toEqual(["Product", "Weight", "Unit", "Pieces per box", "Secondary name"]);
-      // Everything that was there before is still there, after them.
-      expect(heads.slice(5, 11)).toEqual(["HSN", tab === "international" ? "Rate / box" : "MRP / box", "Net wt / box", "Gross wt / box", "Box wt unit", "Shelf life"]);
-      // Then the export master file's own boxes (db/046), after all of them.
-      expect(heads.slice(11)).toEqual(["SAP item code", "SAP item name", "Box size", "Packing type",
-        "Segment", "Category", "Sub-category", "Material of jar", "Jar type"]);
+      // The card opens with the code the desk reconciles against, then the
+      // names a document prints.
+      expect(heads.slice(0, 6)).toEqual(["SAP code", "SAP item name", "Primary product name",
+        "Secondary name", "HSN", tab === "international" ? "Rate / box" : "MRP / box"]);
+      // Then the pack, then what the box weighs and how long it keeps.
+      expect(heads.slice(6, 11)).toEqual(["Weight", "Unit", "Pieces per box", "Box size", "Packing type"]);
+      expect(heads.slice(11, 15)).toEqual(["Net wt / box", "Gross wt / box", "Box wt unit", "Shelf life"]);
+      // Then where it sits in the range, and the jar — its type before what it
+      // is made of.
+      expect(heads.slice(15)).toEqual(["Segment", "Category", "Sub-category", "Jar type", "Material of jar"]);
       expect(heads).not.toContain("Packs / box");
+      expect(heads).not.toContain("SAP item code");
+      expect(heads).not.toContain("Product");
+      // Every band is named, so no box stands on its own.
+      for (const band of ["What this line is called", "How it is packed",
+                          "What the box weighs, and how long it keeps",
+                          "Where it sits in the range", "The jar"]) {
+        expect(rowsOf(draw(<PartyForm tab={tab} initial={partyOf(tab)} onSave={() => {}} onCancel={() => {}} />))[0], band).toContain(band);
+      }
     });
   }
 
@@ -218,5 +230,22 @@ describe("raising a proforma for a party with two packs of one product", () => {
 
   it("a line carries its pack along, so the proforma knows which one it is", () => {
     expect(appSource).toMatch(/secondaryName: p\.secondaryName \|\| "", packWeightUnit: weightUnitOf\(p\.packWeightUnit\),/);
+  });
+});
+
+// A value the master file carries but this list has not heard of. Class
+// prevented: opening a party and saving it quietly blanking a packing type,
+// because a <select> cannot show what is not among its options.
+describe("a packing type the list does not know", () => {
+  it("stays on offer, and selected, instead of falling back to —", () => {
+    const party = partyOf("international");
+    const odd = { ...party, products: party.products.map((p, i) => (i === 0 ? { ...p, packingType: "Pouch" } : p)) };
+    const card = rowsOf(draw(<PartyForm tab="international" initial={odd} onSave={() => {}} onCancel={() => {}} />))[0];
+    const picker = card.slice(card.indexOf('aria-label="Packing type"'));
+    expect(picker.slice(0, picker.indexOf("</select>"))).toMatch(/<option value="Pouch" selected="">Pouch<\/option>/);
+    // The ones we do know are still there, and listed once each.
+    for (const t of ["Box", "Tray"]) {
+      expect(picker.slice(0, picker.indexOf("</select>")).match(new RegExp(`value="${t}"`, "g"))).toHaveLength(1);
+    }
   });
 });

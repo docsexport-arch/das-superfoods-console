@@ -61,7 +61,9 @@ export function Section({ title, note, children, first = false, action }) {
           {/* A heading has to outrank the labels under it, and a box's label is
               already text-sm font-medium — so a section's name is larger and
               heavier, or the eye reads thirty-one labels instead of six
-              groups. */}
+              groups. The terracotta rule beside it is the house accent: the
+              eye finds where a group starts before it reads a word. */}
+          <span aria-hidden="true" className="h-4 w-[3px] rounded-full bg-[var(--accent)]" />
           <h3 className="text-base font-semibold tracking-tight">{title}</h3>
           {note && <PageNote text={note} name="What this is for" small />}
         </span>
@@ -69,6 +71,20 @@ export function Section({ title, note, children, first = false, action }) {
       </div>
       {children}
     </section>
+  );
+}
+
+/* A band of boxes inside a card: a quiet name, and a hairline above it to
+   part it from the band before. A product line carries twenty-two boxes, and
+   twenty-two boxes in one grid is the same wall a party was before Section
+   broke it up — so the line is read in bands too: what it is called, how it is
+   packed, what the box weighs, where it sits in the range, what the jar is. */
+export function Band({ title, children, first = false }) {
+  return (
+    <div className={first ? "" : "mt-5 border-t border-[var(--line)] pt-4"}>
+      <p className="mb-3 text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--faint)]">{title}</p>
+      <div className="grid gap-x-4 gap-y-4 md:grid-cols-12">{children}</div>
+    </div>
   );
 }
 

@@ -40,7 +40,7 @@ import {
 } from "./lib/payloads.js";
 import {
   card, panel, input, btn, btnGhost, th, td, tdNum, label, errText,
-  Field, Chip, PageHead, PageNote, PanelHead, Section, ErrorPanel, ExcelButton, Dialog, ToolMenu, ListTools,
+  Field, Band, Chip, PageHead, PageNote, PanelHead, Section, ErrorPanel, ExcelButton, Dialog, ToolMenu, ListTools,
 } from "./ui.jsx";
 
 const THEME_KEY = "das-superfoods-erp/theme";
@@ -729,19 +729,46 @@ function ProductRows({ products, setProducts, mode }) {
       )}
       <div className="space-y-3">
         {products.map((p, i) => (
-          <div key={p.id} role="group" aria-label={`Product ${i + 1}`} className={panel + " p-4"}>
+          <div key={p.id} role="group" aria-label={`Product ${i + 1}`} className={panel + " border-l-2 border-l-[var(--accent)] p-4 pl-5"}>
             <div className="mb-3 flex items-center justify-between">
-              <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--muted)]">Product {i + 1}</p>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--accent)]">Product {i + 1}</p>
               <button type="button" aria-label={`Remove product ${i + 1}`} onClick={() => setProducts(products.filter((x) => x.id !== p.id))}
                 className="flex items-center gap-1.5 text-xs text-[var(--muted)] hover:text-[var(--status-danger)]">
                 <Trash2 className="h-4 w-4" /> Remove
               </button>
             </div>
-            <div className="grid gap-x-4 gap-y-4 md:grid-cols-12">
-              {/* line 1 — the product and its pack */}
-              <Field label="Product" className="md:col-span-5">
-                <input aria-label="Product name" className={input} value={p.name} onChange={(e) => update(p.id, "name", e.target.value)} />
+            {/* The line is read in bands (db/046, db/048): what the company
+                calls it, how it is packed, what the box weighs, where it sits
+                in the range, and what the jar is. The SAP code opens the card
+                because that is the code the desk reconciles against, and the
+                primary name is the name a document prints. */}
+            <Band first title="What this line is called">
+              <Field label="SAP code" className="md:col-span-3">
+                <input aria-label="SAP code" className={input} value={p.sapItemCode || ""} onChange={(e) => update(p.id, "sapItemCode", e.target.value)} />
               </Field>
+              <Field label="SAP item name" className="md:col-span-5">
+                <input aria-label="SAP item name" className={input} value={p.sapItemName || ""} onChange={(e) => update(p.id, "sapItemName", e.target.value)} />
+              </Field>
+              <Field label="Primary product name" className="md:col-span-4">
+                <input aria-label="Primary product name" className={input} value={p.name} onChange={(e) => update(p.id, "name", e.target.value)} />
+              </Field>
+              <Field label="Secondary name" className="md:col-span-6">
+                <input aria-label="Secondary name" className={input} value={p.secondaryName || ""} onChange={(e) => update(p.id, "secondaryName", e.target.value)} />
+              </Field>
+              <Field label="HSN" className="md:col-span-3">
+                <input aria-label="HSN" className={input} value={p.hsn} onChange={(e) => update(p.id, "hsn", e.target.value)} />
+              </Field>
+              <Field label={priceLabel} className="md:col-span-3">
+                {mode === "international"
+                  ? <input type="number" step="0.01" aria-label="Rate per box" className={input} value={p.rate} onChange={(e) => update(p.id, "rate", e.target.value)} />
+                  : <input type="number" step="0.01" aria-label="MRP per box" className={input} value={p.mrp} onChange={(e) => update(p.id, "mrp", e.target.value)} />}
+              </Field>
+            </Band>
+
+            {/* The pack: one piece, how many to a box, and the carton it
+                travels in. The same product is listed again, under the same
+                name, when it is sold in a different pack (decisions/023). */}
+            <Band title="How it is packed">
               <Field label="Weight" hint="Of one piece" className="md:col-span-2">
                 <input type="number" step="any" min="0" aria-label="Weight of one piece" className={input} value={p.packWtIn ?? ""} onChange={(e) => update(p.id, "packWtIn", e.target.value)} />
               </Field>
@@ -753,21 +780,27 @@ function ProductRows({ products, setProducts, mode }) {
               <Field label="Pieces per box" className="md:col-span-3">
                 <input type="number" min="0" aria-label="Pieces per box" className={input} value={p.packsPerBox} onChange={(e) => update(p.id, "packsPerBox", e.target.value)} />
               </Field>
+              <Field label="Box size" hint="Outer carton" className="md:col-span-2">
+                <input aria-label="Box size" className={input} value={p.boxSize || ""} onChange={(e) => update(p.id, "boxSize", e.target.value)} />
+              </Field>
+              <Field label="Packing type" className="md:col-span-3">
+                <select aria-label="Packing type" className={input} value={p.packingType || ""} onChange={(e) => update(p.id, "packingType", e.target.value)}>
+                  <option value="">—</option>
+                  {/* A packing type already on the line stays on offer even
+                      when it is not one of ours. The master file grows, and a
+                      value this list has not heard of must not be blanked by
+                      the act of opening the party and saving it. */}
+                  {Array.from(new Set([...PACKING_TYPES, p.packingType].filter(Boolean)))
+                    .map((t) => <option key={t} value={t}>{t}</option>)}
+                </select>
+              </Field>
+            </Band>
 
-              {/* line 2 — its second name, code and price */}
-              <Field label="Secondary name" className="md:col-span-5">
-                <input aria-label="Secondary name" className={input} value={p.secondaryName || ""} onChange={(e) => update(p.id, "secondaryName", e.target.value)} />
-              </Field>
-              <Field label="HSN" className="md:col-span-3">
-                <input aria-label="HSN" className={input} value={p.hsn} onChange={(e) => update(p.id, "hsn", e.target.value)} />
-              </Field>
-              <Field label={priceLabel} className="md:col-span-4">
-                {mode === "international"
-                  ? <input type="number" step="0.01" aria-label="Rate per box" className={input} value={p.rate} onChange={(e) => update(p.id, "rate", e.target.value)} />
-                  : <input type="number" step="0.01" aria-label="MRP per box" className={input} value={p.mrp} onChange={(e) => update(p.id, "mrp", e.target.value)} />}
-              </Field>
-
-              {/* line 3 — the box, and how long it keeps */}
+            {/* Typed per box in this line's own unit; stored in kilograms with
+                the unit beside it. Changing the unit changes what the typed
+                number means — it does not convert it, exactly as with shelf
+                life. */}
+            <Band title="What the box weighs, and how long it keeps">
               <Field label="Net wt / box" className="md:col-span-3">
                 <input type="number" step="any" min="0" aria-label="Net weight per box" className={input} value={p.netWtIn} onChange={(e) => update(p.id, "netWtIn", e.target.value)} />
               </Field>
@@ -779,7 +812,6 @@ function ProductRows({ products, setProducts, mode }) {
                   {WEIGHT_UNITS.map((u) => <option key={u.key} value={u.key}>{u.label}</option>)}
                 </select>
               </Field>
-              {/* Each product has its own shelf life: a length, and whether that is months or years. */}
               <div className="md:col-span-4">
                 <span className={label}>Shelf life</span>
                 <span className="flex gap-2">
@@ -791,29 +823,11 @@ function ProductRows({ products, setProducts, mode }) {
                   </select>
                 </span>
               </div>
+            </Band>
 
-              {/* line 4 — what the master file calls this line, and how it
-                  travels (db/046). The SAP code and name are the company's own
-                  names for it; the box and the packing describe the carton. */}
-              <Field label="SAP item code" className="md:col-span-3">
-                <input aria-label="SAP item code" className={input} value={p.sapItemCode || ""} onChange={(e) => update(p.id, "sapItemCode", e.target.value)} />
-              </Field>
-              <Field label="SAP item name" className="md:col-span-5">
-                <input aria-label="SAP item name" className={input} value={p.sapItemName || ""} onChange={(e) => update(p.id, "sapItemName", e.target.value)} />
-              </Field>
-              <Field label="Box size" hint="Outer carton" className="md:col-span-2">
-                <input aria-label="Box size" className={input} value={p.boxSize || ""} onChange={(e) => update(p.id, "boxSize", e.target.value)} />
-              </Field>
-              <Field label="Packing type" className="md:col-span-2">
-                <select aria-label="Packing type" className={input} value={p.packingType || ""} onChange={(e) => update(p.id, "packingType", e.target.value)}>
-                  <option value="">—</option>
-                  {PACKING_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
-                </select>
-              </Field>
-
-              {/* line 5 — where this line sits in the range. Analytics groups
-                  by these three, so they belong on the line, not guessed from
-                  the product's name. */}
+            {/* Analytics groups by these three, so they belong on the line and
+                are never guessed from the product's name. */}
+            <Band title="Where it sits in the range">
               <Field label="Segment" className="md:col-span-4">
                 <input aria-label="Segment" list="master-segments" className={input} value={p.segment || ""} onChange={(e) => update(p.id, "segment", e.target.value)} />
               </Field>
@@ -823,16 +837,18 @@ function ProductRows({ products, setProducts, mode }) {
               <Field label="Sub-category" className="md:col-span-4">
                 <input aria-label="Sub-category" list="master-sub-categories" className={input} value={p.subCategory || ""} onChange={(e) => update(p.id, "subCategory", e.target.value)} />
               </Field>
+            </Band>
 
-              {/* line 6 — the jar itself. Empty on every line until the master
-                  file carries it. */}
-              <Field label="Material of jar" className="md:col-span-6">
-                <input aria-label="Material of jar" className={input} value={p.jarMaterial || ""} onChange={(e) => update(p.id, "jarMaterial", e.target.value)} />
-              </Field>
+            {/* The jar: what kind it is, then what it is made of. Empty on
+                every line until the master file carries it. */}
+            <Band title="The jar">
               <Field label="Jar type" className="md:col-span-6">
                 <input aria-label="Jar type" className={input} value={p.jarType || ""} onChange={(e) => update(p.id, "jarType", e.target.value)} />
               </Field>
-            </div>
+              <Field label="Material of jar" className="md:col-span-6">
+                <input aria-label="Material of jar" className={input} value={p.jarMaterial || ""} onChange={(e) => update(p.id, "jarMaterial", e.target.value)} />
+              </Field>
+            </Band>
           </div>
         ))}
       </div>
