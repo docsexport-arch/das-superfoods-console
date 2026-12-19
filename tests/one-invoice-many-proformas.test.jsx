@@ -21,6 +21,7 @@ import { AppCtx, ShipmentForm, ExportDocument } from "../src/app.jsx";
 import { emptyStore, shipmentFromRow } from "../src/lib/db.js";
 import { marksLines, containersOf, shipmentHeader, shipmentDocModel, shipmentCompany } from "../src/lib/shipment-docs.js";
 import { SHIPMENT_KEYS, CONTAINER_KEYS, RPC_CONTRACT } from "../src/lib/payloads.js";
+import { splitLine, unsplitLine, splitAcross, boxesShort } from "../src/lib/shipment-lines.js";
 import { EXPECTED_MIGRATION } from "../src/lib/migrations.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -355,26 +356,7 @@ describe("raising the invoice", () => {
   });
 
   it("offers to split a product between two containers", () => {
-    // One PO, one proforma, 2,000 boxes — and the buyer wants half in each
-    // container. The line splits; the two halves add up to the 2,000 that
-    // were ordered, so the invoice totals exactly as it did before.
     expect(form([piOne])).toContain('aria-label="Split Peanut Butter Creamy 340g across containers"');
-    expect(appSource).toContain("const half = Math.floor(total / 2);");
-    expect(appSource).toContain("x.id === id ? { ...x, boxQty: total - half } : x");
-    // The piece keeps the product, the rate and the pack, and takes its own
-    // boxes, batch, dates and container.
-    expect(appSource).toContain('{ ...it, id: tempId(), splitOf: it.splitOf || it.id, boxQty: half,');
-    expect(appSource).toContain('batchNo: "", mfgDate: todayIST(), expDate: "", containerNo: "",');
-    // The rupee figures are not carried over: the database works them out
-    // from the box count on every save, so a stale one would be wrong.
-    expect(appSource).toContain("inrRate: undefined, inrAmount: undefined,");
-  });
-
-  it("only a piece can be taken away, never the proforma's own line", () => {
-    // Dropping the proforma's line would quietly invoice less than was
-    // ordered with nothing on the page to say so.
-    expect(appSource).toContain("const dropSplit = (id) => setItems(items.filter((x) => x.id !== id));");
-    expect(appSource).toContain("{it.splitOf && (");
     // Nothing is split yet, so there is nothing to undo.
     expect(form([piOne])).not.toContain("Undo the split of");
   });
@@ -382,19 +364,9 @@ describe("raising the invoice", () => {
   it("offers the half-and-half split only once there are two containers", () => {
     // The form opens with one container, so there is nothing to split across.
     expect(form([piOne])).not.toContain("Split every line across the");
-    expect(appSource).toContain('namedContainers.length > 1 && !items.some((it) => it.splitOf)');
-    // The odd box goes in the first container, so the boxes still add up.
-    expect(appSource).toContain("boxQty: k === 0 ? total - each * (namedContainers.length - 1) : each,");
   });
 
-  it("says so when the boxes no longer add up to what was ordered", () => {
-    // A short shipment is legitimate, so this warns rather than blocks.
-    expect(appSource).toContain("The boxes on this invoice no longer match what was ordered.");
-    expect(appSource).toContain(".filter((r) => r.going !== r.boxes);");
-    // Ordered is counted across every proforma the invoice covers, so a
-    // product on both of them is reconciled against the sum.
-    expect(appSource).toContain("chosenPis.forEach((q) => (q.items || []).forEach((pl) => {");
-    // Nothing has been touched, so the lines add up and the console is quiet.
+  it("is quiet while the lines still add up to what was ordered", () => {
     expect(form([piOne])).not.toContain("no longer match what was ordered");
   });
 
@@ -402,5 +374,138 @@ describe("raising the invoice", () => {
     expect(appSource).toContain("piId: pi.id, piIds, docNo, docDate, items,");
     expect(appSource).toContain("containers: filledContainers,");
     expect(appSource).toContain("containerNo: firstContainer.no, vehicleNo: firstContainer.vehicleNo,");
+  });
+});
+
+/* The arithmetic of splitting a line between containers (db/050). It lives
+   in its own module so it can be exercised directly: this is the part that
+   can go quietly wrong, and a wrong box count reaches the buyer. */
+describe("splitting a line, and putting it back", () => {
+  const T = "2026-12-19";
+  const boxes = (ls) => ls.map((l) => l.boxQty);
+  const base = [
+    { id: "a", name: "Creamy", boxQty: 2000, rate: 17.77, hsn: "20081100", batchNo: "B-1",
+      mfgDate: "2026-09-16", expDate: "2028-09-15", containerNo: "C1", inrRate: 1479.35, inrAmount: 2958700 },
+    { id: "b", name: "Crunchy", boxQty: 1000, rate: 19.96, hsn: "20081100", batchNo: "B-2",
+      mfgDate: "2026-09-16", expDate: "2028-09-15", containerNo: "C1" },
+  ];
+
+  it("halves the line and drops the piece right under it", () => {
+    const out = splitLine(base, "a", T);
+    expect(out).toHaveLength(3);
+    expect(boxes(out)).toEqual([1000, 1000, 1000]);
+    expect(out[1].splitOf).toBe("a");
+    expect(out[2].id).toBe("b");
+    // The piece keeps the product, the rate, the HSN and the pack...
+    expect(out[1].name).toBe("Creamy");
+    expect(out[1].rate).toBe(17.77);
+    // ...and takes its own batch, dates and container, because those are
+    // what actually differ between one container and the next.
+    expect(out[1].batchNo).toBe("");
+    expect(out[1].containerNo).toBe("");
+    expect(out[1].mfgDate).toBe(T);
+  });
+
+  it("never invents or loses a box, odd number or not", () => {
+    for (const total of [2000, 1001, 7, 1, 0]) {
+      const out = splitLine([{ id: "a", name: "Creamy", boxQty: total }], "a", T);
+      expect(out[0].boxQty + out[1].boxQty).toBe(total);
+      // The odd box stays with the line above.
+      expect(out[0].boxQty).toBeGreaterThanOrEqual(out[1].boxQty);
+    }
+  });
+
+  it("drops the rupee figures, which the database works out again", () => {
+    const out = splitLine(base, "a", T);
+    expect(out[0].inrAmount).toBeUndefined();
+    expect(out[1].inrAmount).toBeUndefined();
+  });
+
+  it("UNDOING a split gives the boxes back, so the line reads as it did", () => {
+    // This is the whole point of undoing: 2,000 was split to 1,000 / 1,000,
+    // so putting it back must show 2,000 again — not the half it was left at.
+    const split = splitLine(base, "a", T);
+    const back = unsplitLine(split, split[1].id);
+    expect(back).toHaveLength(2);
+    expect(boxes(back)).toEqual([2000, 1000]);
+    expect(back[0].id).toBe("a");
+  });
+
+  it("gives back whatever the desk typed, not the half it started at", () => {
+    // 2,000 split, then typed as 1,500 / 500 — the real case. Undo must
+    // restore 2,000, not 1,500 and not 1,000.
+    let ls = splitLine(base, "a", T);
+    ls = ls.map((l) => (l.id === "a" ? { ...l, boxQty: 1500 }
+      : l.splitOf === "a" ? { ...l, boxQty: 500 } : l));
+    const back = unsplitLine(ls, ls[1].id);
+    expect(boxes(back)).toEqual([2000, 1000]);
+  });
+
+  it("puts a three-way split back one piece at a time", () => {
+    let ls = splitLine(base, "a", T);        // 1000 / 1000
+    ls = splitLine(ls, ls[1].id, T);         // 1000 / 500 / 500
+    expect(boxes(ls)).toEqual([1000, 500, 500, 1000]);
+    // Every piece points at the line it all came from.
+    expect(ls[1].splitOf).toBe("a");
+    expect(ls[2].splitOf).toBe("a");
+    ls = unsplitLine(ls, ls[2].id);
+    expect(boxes(ls)).toEqual([1500, 500, 1000]);
+    ls = unsplitLine(ls, ls[1].id);
+    expect(boxes(ls)).toEqual([2000, 1000]);
+  });
+
+  it("will not take away the proforma's own line", () => {
+    // Dropping it would invoice less than was ordered with nothing on the
+    // page to say so, so the list is returned untouched.
+    expect(unsplitLine(base, "a")).toBe(base);
+    expect(unsplitLine(base, "nobody")).toBe(base);
+  });
+
+  it("splits every line across the containers, in container order", () => {
+    const out = splitAcross(base, ["C1", "C2"], T);
+    expect(boxes(out)).toEqual([1000, 1000, 500, 500]);
+    expect(out.map((l) => l.containerNo)).toEqual(["C1", "C2", "C1", "C2"]);
+    expect(out.map((l) => l.name)).toEqual(["Creamy", "Creamy", "Crunchy", "Crunchy"]);
+    // The boxes still add up, product by product.
+    expect(out[0].boxQty + out[1].boxQty).toBe(2000);
+    expect(out[2].boxQty + out[3].boxQty).toBe(1000);
+  });
+
+  it("gives the remainder to the first container across three", () => {
+    const out = splitAcross([{ id: "a", name: "Creamy", boxQty: 100 }], ["C1", "C2", "C3"], T);
+    expect(boxes(out)).toEqual([34, 33, 33]);
+    expect(out.reduce((n, l) => n + l.boxQty, 0)).toBe(100);
+  });
+
+  it("does nothing with one container, because there is nothing to split across", () => {
+    expect(splitAcross(base, ["C1"], T)).toBe(base);
+    expect(splitAcross(base, [], T)).toBe(base);
+  });
+
+  it("an evenly split line can be put back like any other", () => {
+    const out = splitAcross(base, ["C1", "C2"], T);
+    expect(boxes(unsplitLine(out, out[1].id))).toEqual([2000, 500, 500]);
+  });
+
+  describe("what was ordered against what is going", () => {
+    const pis = [{ items: [{ name: "Creamy", boxQty: 2000 }, { name: "Crunchy", boxQty: 1000 }] }];
+
+    it("is silent while a split still adds up", () => {
+      expect(boxesShort(splitLine(base, "a", T), pis)).toEqual([]);
+    });
+
+    it("names the product and both figures when it does not", () => {
+      const ls = base.map((l) => (l.id === "a" ? { ...l, boxQty: 1800 } : l));
+      expect(boxesShort(ls, pis)).toEqual([{ key: "creamy", name: "Creamy", boxes: 2000, going: 1800 }]);
+    });
+
+    it("counts a product across every proforma the invoice covers", () => {
+      const both = [{ items: [{ name: "Creamy", boxQty: 2000 }] }, { items: [{ name: "Creamy", boxQty: 500 }] }];
+      expect(boxesShort(base, both)).toEqual([{ key: "creamy", name: "Creamy", boxes: 2500, going: 2000 }]);
+    });
+
+    it("sees a product written in another case as the same product", () => {
+      expect(boxesShort([{ name: "  CREAMY ", boxQty: 2000 }], [{ items: [{ name: "Creamy", boxQty: 2000 }] }])).toEqual([]);
+    });
   });
 });

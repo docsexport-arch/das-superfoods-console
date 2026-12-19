@@ -38,6 +38,7 @@ import { downloadQuotationWord, downloadProformaWord, downloadShipmentWord } fro
 import {
   pick, PARTY_KEYS, PARTY_PRODUCT_KEYS, QUOTATION_KEYS, PROFORMA_KEYS, SHIPMENT_KEYS, COMPANY_KEYS, DRAFT_KEYS, DOC_FORMAT_KEYS,
 } from "./lib/payloads.js";
+import { splitLine, unsplitLine, splitAcross, boxesShort } from "./lib/shipment-lines.js";
 import {
   card, panel, input, btn, btnGhost, th, td, tdNum, label, errText,
   Field, Band, Chip, PageHead, PageNote, PanelHead, Section, ErrorPanel, ExcelButton, Dialog, ToolMenu, ListTools,
@@ -3273,72 +3274,15 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
     }
     setContainers(containers.map((c, j) => (j === i ? { ...c, [k]: v } : c)));
   };
-  /* db/050 — one product, two containers.
-     A proforma line is an ORDER: 2,000 boxes of creamy. A shipment line is
-     what actually went into a box: 1,000 of them, of one batch, in one
-     container. They are not the same thing, and the desk's own invoice has
-     always shown the one product twice, with two batch numbers, when the
-     goods were stuffed into two boxes.
-
-     So a line can be split. The piece carries the same product, HSN, rate
-     and pack — only the boxes, the batch, the dates and the container are
-     its own. Splitting moves boxes between the two pieces and never invents
-     or loses any, so the invoice totals the same before and after; the desk
-     then types the real division, which is as often 1,500 / 500 as half and
-     half. The rupee figures are deliberately not copied: the database works
-     them out from the box count on every save. */
-  const splitLine = (id) => {
-    const at = items.findIndex((x) => x.id === id);
-    if (at < 0) return;
-    const it = items[at];
-    const total = toNumber(it.boxQty);
-    const half = Math.floor(total / 2);
-    setItems([
-      ...items.slice(0, at + 1).map((x) => (x.id === id ? { ...x, boxQty: total - half } : x)),
-      { ...it, id: tempId(), splitOf: it.splitOf || it.id, boxQty: half,
-        batchNo: "", mfgDate: todayIST(), expDate: "", containerNo: "",
-        inrRate: undefined, inrAmount: undefined },
-      ...items.slice(at + 1),
-    ]);
-  };
-  // Only a piece can be taken away. Dropping the proforma's own line would
-  // quietly invoice less than was ordered with nothing on the page to say so.
-  const dropSplit = (id) => setItems(items.filter((x) => x.id !== id));
-  // The commonest ask of all: half of everything in each container. Offered
-  // only while nothing has been split by hand, so it can never undo the
-  // desk's own division.
-  const splitEvenly = () => setItems(items.flatMap((it) => {
-    const total = toNumber(it.boxQty);
-    const each = Math.floor(total / namedContainers.length);
-    return namedContainers.map((c, k) => ({
-      ...it,
-      id: k === 0 ? it.id : tempId(),
-      splitOf: k === 0 ? undefined : it.id,
-      // The odd box goes in the first container, so the boxes still add up.
-      boxQty: k === 0 ? total - each * (namedContainers.length - 1) : each,
-      batchNo: k === 0 ? it.batchNo : "",
-      containerNo: c.no,
-      inrRate: undefined, inrAmount: undefined,
-    }));
-  }));
-
-  /* What was ordered against what is going. A product can legitimately ship
-     short — a part shipment is a real thing — so a difference is said out
-     loud rather than stopped, and said HERE, where it can still be fixed,
-     instead of being found on the printed invoice. */
-  const ordered = [];
-  chosenPis.forEach((q) => (q.items || []).forEach((pl) => {
-    const name = String(pl.name || "").trim();
-    if (name === "") return;
-    const row = ordered.find((x) => x.key === name.toLowerCase());
-    if (row) row.boxes += toNumber(pl.boxQty);
-    else ordered.push({ key: name.toLowerCase(), name, boxes: toNumber(pl.boxQty) });
-  }));
-  const shortLines = ordered
-    .map((r) => ({ ...r, going: items
-      .filter((it) => String(it.name || "").trim().toLowerCase() === r.key)
-      .reduce((n, it) => n + toNumber(it.boxQty), 0) }))
-    .filter((r) => r.going !== r.boxes);
+  /* db/050 — one product, two containers. A single PO can be stuffed into
+     two boxes, so one proforma line becomes two shipment lines. The
+     arithmetic lives in lib/shipment-lines.js, where it is tested: splitting
+     and unsplitting must never invent or lose a box, and undoing a split
+     must leave the line reading exactly as it did before. */
+  const splitAt = (id) => setItems(splitLine(items, id, todayIST()));
+  const dropSplit = (id) => setItems(unsplitLine(items, id));
+  const splitEvenly = () => setItems(splitAcross(items, namedContainers.map((c) => c.no), todayIST()));
+  const shortLines = boxesShort(items, chosenPis);
 
   const removeContainer = (i) => {
     const gone = containers[i].no;
@@ -3623,7 +3567,7 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
                 </td>
                 <td className="whitespace-nowrap px-2 py-1.5">
                   <button type="button" className={btnGhost} aria-label={`Split ${it.name} across containers`}
-                    onClick={() => splitLine(it.id)}>Split</button>
+                    onClick={() => splitAt(it.id)}>Split</button>
                   {it.splitOf && (
                     <button type="button" className="ml-1.5 align-middle" aria-label={`Undo the split of ${it.name}`}
                       onClick={() => dropSplit(it.id)}>
