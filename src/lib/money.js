@@ -132,6 +132,31 @@ export function chargesTotal(charges) {
   return round2(chargeRows(charges).reduce((sum, c) => sum + toNumber(c.amount), 0));
 }
 
+/* The proforma's charges, carried onto the invoice form (2026-12-19).
+   The owner raised a proforma for Romco SRL with freight of 4,950 and a
+   deduction of 1,316.25 for a short shipment, then found the invoice form
+   opening at zero — the figures had to be looked up and retyped.
+
+   A proforma keeps a free list of charges, each a label and an amount. The
+   invoice keeps a cruder pair: one freight box and one other-charge box with
+   a reason. So the list is folded into that pair: anything called freight is
+   freight, everything else is added together under its own labels. Negative
+   amounts are deductions and carry their sign.
+
+   Nothing is invented and nothing is lost — the two figures always add up to
+   the proforma's own charges total, which is asserted in the tests. */
+export function chargesForShipment(charges) {
+  const rows = chargeRows(charges);
+  const isFreight = (c) => /freight/i.test(String(c.label || ""));
+  const freight = round2(rows.filter(isFreight).reduce((s, c) => s + toNumber(c.amount), 0));
+  const rest = rows.filter((c) => !isFreight(c));
+  return {
+    freight,
+    otherAdj: round2(rest.reduce((s, c) => s + toNumber(c.amount), 0)),
+    otherReason: rest.map((c) => String(c.label || "").trim()).filter(Boolean).join(" · "),
+  };
+}
+
 export function proformaTotals({ items, type, taxRate, charges }) {
   const international = type === "international";
   let boxes = 0, total = 0, taxable = 0, units = 0;

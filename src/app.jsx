@@ -12,7 +12,7 @@ import {
 import { BOOT_TIMEOUT_MS } from "./config.js";
 import { sb, call, fetchStore, adminApi, emptyStore, accessOf, userFromRow, partyNames, otherNames, withTimeout, humanise, logExport } from "./lib/db.js";
 import { todayIST, fmtDate, fmtWhen, waitingText, daysSince, fmtNum, fmtMoney, amountInWords, tempId, toNumber, unitsFromBoxes, WEIGHT_UNITS, weightUnitOf, kgFromWeight, weightFromKg, conditionsFromText, conditionsToText, shelfLifeText, SHELF_LIFE_UNITS, PACKING_TYPES, masterSuggestions, gramsFromWeight, weightFromGrams, packWeightText, packLabel, QUOTE_CURRENCIES, quoteCurrencyOf, docMoney, docAmountInWords } from "./lib/format.js";
-import { quotationTotals, proformaTotals, shipmentTotals, freightIntoRate, chargeRows, chargesTotal } from "./lib/money.js";
+import { quotationTotals, proformaTotals, shipmentTotals, freightIntoRate, chargeRows, chargesTotal, chargesForShipment } from "./lib/money.js";
 import { computeMigrationDrift, describeDrift } from "./lib/migrations.js";
 // The shape a buyer's documents take (db/040): the blocks that can be left
 // off, the places a line of the desk's own can go, and the cleaner both the
@@ -3227,13 +3227,18 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
   // on all three documents. Left empty, the old automatic series gives one.
   const [docNo, setDocNo] = useState(saved.docNo || "");
   const [docDate, setDocDate] = useState(saved.docDate || todayIST());
-  const [freight, setFreight] = useState(saved.freight ?? 0);
+  /* A new invoice opens on the proforma's own charges (2026-12-19): the
+     freight and any deduction are already in their boxes, to be kept as they
+     are, changed, or folded into the rates with the tick below. Editing an
+     invoice shows what that invoice was saved with, not the proforma's. */
+  const fromPi = chargesForShipment(pi.charges);
+  const [freight, setFreight] = useState(saved.freight ?? fromPi.freight);
   // Freight folded into the rate (db/033, spec 5): on a proforma sold FOB and
   // shipped CIF/CFR, the freight is not charged beside the lines — it goes
   // inside the rates.
   const [freightInRate, setFreightInRate] = useState(Boolean(saved.freightInRate));
-  const [otherAdj, setOtherAdj] = useState(saved.otherAdj ?? 0);
-  const [otherReason, setOtherReason] = useState(saved.otherReason || "");
+  const [otherAdj, setOtherAdj] = useState(saved.otherAdj ?? fromPi.otherAdj);
+  const [otherReason, setOtherReason] = useState(saved.otherReason || (editing ? "" : fromPi.otherReason));
   const [taxConsignee, setTaxConsignee] = useState(saved.taxConsignee ?? "TO THE ORDER");
   const [commercialCurrency, setCommercialCurrency] = useState(saved.commercialCurrency || pi.currency);
   const [commercialConsignee, setCommercialConsignee] = useState(saved.commercialConsignee ?? pi.consigneeName);
@@ -3618,6 +3623,19 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
 
       <PanelHead title="Adjustments" className="mb-3 mt-6"
         note={`In ${pi.currency}, except IGST, which applies to the INR export invoice.`} />
+      {!editing && chargeRows(pi.charges).length > 0 && (
+        <p className="mb-3 text-xs text-[var(--muted)]">
+          Carried from {pi.docNo}:{" "}
+          {chargeRows(pi.charges).map((c, i) => (
+            <React.Fragment key={c.label + i}>
+              {i > 0 && " · "}
+              {c.label || "unnamed"}{" "}
+              <span className="font-num text-[var(--text)]">{fmtMoney(toNumber(c.amount), pi.currency)}</span>
+            </React.Fragment>
+          ))}
+          . Change them here, or tick the box below to spread the freight into the rates.
+        </p>
+      )}
       <div className="mb-6 grid gap-4 md:grid-cols-4">
         <Field label="IGST % (export invoice)" hint="5% unless this shipment is taxed differently">
           <input type="number" className={input} value={gstPercent} onChange={(e) => setGstPercent(e.target.value)} />
