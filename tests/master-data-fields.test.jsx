@@ -91,7 +91,7 @@ describe("db/046 adds the master file's columns", () => {
     expect(sql47).toContain("values (47, '047_consignee_code_and_notify_is_a_name')");
     expect(sql48).toContain("values (48, '048_one_list_of_other_names')");
     expect(sql49).toContain("values (49, '049_box_size_in_three')");
-    expect(EXPECTED_MIGRATION).toBe(50);
+    expect(EXPECTED_MIGRATION).toBe(52);
   });
 });
 
