@@ -17,7 +17,7 @@ import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { renderToString } from "react-dom/server";
-import { AppCtx, ShipmentForm } from "../src/app.jsx";
+import { AppCtx, ShipmentForm, ExportDocument } from "../src/app.jsx";
 import { emptyStore, shipmentFromRow } from "../src/lib/db.js";
 import { marksLines, containersOf, shipmentHeader, shipmentDocModel, shipmentCompany } from "../src/lib/shipment-docs.js";
 import { SHIPMENT_KEYS, CONTAINER_KEYS, RPC_CONTRACT } from "../src/lib/payloads.js";
@@ -193,28 +193,30 @@ describe("what the documents say", () => {
     taxInvoice: {}, commercialInvoice: {}, packingList: {}, ...over });
   const pagesOf = (s) => shipmentDocModel(s, piOne, shipmentCompany(s, {})).pages;
 
-  it("draws the lines in container order, each container's marks once above its own block", () => {
+  it("draws the lines in container order, each container's marks merged down its own block", () => {
     // The commercial invoice, the export invoice and the packing list all
     // draw from the same rows, so what holds on one holds on all three.
     for (const page of pagesOf(twoBoxes())) {
       const marks = page.lines.map((r) => r[0]);
       const names = page.lines.map((r) => (Array.isArray(r[3]) ? r[3][0] : r[3]));
-      // Container 1 first, named once; then a blank row; then container 2.
+      // Container 1 holds one line, container 2 holds two — so the second
+      // cell is merged down a pair of rows and the third draws no cell.
+      expect(page.marksSpan).toEqual([1, 2, 0]);
       expect(marks[0]).toEqual(["Container ABCU1234567", "Custom seal CS-1", "Vehicle GJ01AT3588", "Line seal LG01010454"]);
       expect(names[0]).toBe("Smooth 400g");
-      expect(page.lines[1].every((c) => c === "")).toBe(true);
-      expect(marks[2]).toEqual(["Container ZZZU7654321", "Custom seal CS-9"]);
-      expect(names[2]).toBe("Crunchy 400g");
-      // The second line of a block carries no marks — the block is named once.
-      expect(marks[3]).toEqual([]);
-      expect(names[3]).toBe("All Natural 400g");
-      expect(page.lines).toHaveLength(4);
+      expect(marks[1]).toEqual(["Container ZZZU7654321", "Custom seal CS-9"]);
+      expect(names[1]).toBe("Crunchy 400g");
+      expect(names[2]).toBe("All Natural 400g");
+      // No blank row between the blocks: the merge is what separates them,
+      // and a spare row costs a line of the single page these have to fit on.
+      expect(page.lines).toHaveLength(3);
     }
   });
 
-  it("the blank row is as wide as the table, so no column is left short", () => {
+  it("the spans cover every row exactly once, so no cell is drawn twice", () => {
     for (const page of pagesOf(twoBoxes())) {
-      expect(page.lines[1]).toHaveLength(page.columns.length);
+      expect(page.marksSpan).toHaveLength(page.lines.length);
+      expect(page.marksSpan.reduce((a, b) => a + b, 0)).toBe(page.lines.length);
     }
   });
 
@@ -223,9 +225,11 @@ describe("what the documents say", () => {
     s.items[2] = line({ id: "l3", name: "All Natural 400g", containerNo: "", piNo: "SFPI2627EXP057" });
     const page = pagesOf(s)[0];
     const names = page.lines.map((r) => (Array.isArray(r[3]) ? r[3][0] : r[3]));
-    expect(names).toEqual(["Smooth 400g", "", "Crunchy 400g", "", "All Natural 400g"]);
-    // It is not guessed into a container: its marks cell is empty.
-    expect(page.lines[4][0]).toEqual([]);
+    expect(names).toEqual(["Smooth 400g", "Crunchy 400g", "All Natural 400g"]);
+    // It is not guessed into a container: its own cell is empty, and it is
+    // not merged into the block above it.
+    expect(page.marksSpan).toEqual([1, 1, 1]);
+    expect(page.lines[2][0]).toEqual([]);
   });
 
   it("every line is drawn exactly once, whatever the order", () => {
@@ -247,12 +251,25 @@ describe("what the documents say", () => {
     const page = pagesOf(s)[0];
     const names = page.lines.map((r) => (Array.isArray(r[3]) ? r[3][0] : r[3]));
     const batches = page.lines.map((r) => (Array.isArray(r[1]) ? r[1][0] : r[1]));
-    expect(names).toEqual(["PEANUT BUTTER CREAMY", "PEANUT BUTTER CRUNCHY", "",
+    expect(names).toEqual(["PEANUT BUTTER CREAMY", "PEANUT BUTTER CRUNCHY",
       "PEANUT BUTTER CREAMY", "PEANUT BUTTER CRUNCHY"]);
     // Each half carries its own batch, under the container it went into.
-    expect(batches).toEqual(["62590224", "62590214", "", "62610224", "62610214"]);
+    expect(batches).toEqual(["62590224", "62590214", "62610224", "62610214"]);
+    // Two lines in each box, so each container's cell is merged over a pair.
+    expect(page.marksSpan).toEqual([2, 0, 2, 0]);
     expect(page.lines[0][0]).toEqual(["Container ABCU1234567", "Custom seal CS-1", "Vehicle GJ01AT3588", "Line seal LG01010454"]);
-    expect(page.lines[3][0]).toEqual(["Container ZZZU7654321", "Custom seal CS-9"]);
+    expect(page.lines[2][0]).toEqual(["Container ZZZU7654321", "Custom seal CS-9"]);
+  });
+
+  it("the printed page merges the cell and draws nothing on the rows it covers", () => {
+    const page = pagesOf(twoBoxes())[0];
+    const html = renderToString(<ExportDocument m={{ companyName: "X", companyAddress: "", companyIds: "",
+      companyNotes: [], signFor: "X", signatory: "" }} page={page} />).replace(/<!-- -->/g, "");
+    // The pair in container 2 is one cell, and the row it covers has none.
+    expect(html.toLowerCase()).toContain('rowspan="2"');
+    expect((html.match(/Container ZZZU7654321/g) || [])).toHaveLength(1);
+    // Three product rows, but only two cells in the marks column.
+    expect((html.match(/<tr>/g) || []).length).toBeGreaterThan(3);
   });
 
   it("two containers but nothing assigned is left alone, not guessed at", () => {
@@ -267,7 +284,7 @@ describe("what the documents say", () => {
       "Container 2: ZZZU7654321", "Custom seal CS-9"]);
   });
 
-  it("with one container the whole block stays in the first row, as it always did", () => {
+  it("with one container the marks are merged down the whole table", () => {
     const s = {
       date: "2026-11-20", piNo: piOne.docNo, piDate: piOne.date, exchangeRate: 83.25, incoterm: "FOB",
       containers: [{ no: "ABCU1234567", customsSeal: "CS-1", vehicleNo: "", lineSeal: "" }],
@@ -277,7 +294,8 @@ describe("what the documents say", () => {
     const page = shipmentDocModel(s, piOne, shipmentCompany(s, {})).pages[0];
     expect(page.lines).toHaveLength(2);
     expect(page.lines[0][0]).toEqual(["Container ABCU1234567", "Custom seal CS-1"]);
-    expect(page.lines[1][0]).toEqual([]);
+    // One container describes the whole table, so its cell reaches down it.
+    expect(page.marksSpan).toEqual([2, 0]);
   });
 });
 

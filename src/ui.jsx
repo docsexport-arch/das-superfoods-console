@@ -6,12 +6,16 @@ import { logExport } from "./lib/db.js";
 
 const press = "transition-transform duration-150 ease-emil active:scale-[0.97]";
 
-export const card = "rounded-xl border border-[var(--line)] bg-[var(--card)]";
+// 2026-12-19: a card is RAISED — it holds a thing you work on, and carries
+// the small shadow that says so. A panel is RECESSED — a table, a read-only
+// box, the ground a card stands on — and stays flat. Keeping the two apart
+// is most of what separates one section of a page from the next.
+export const card = "rounded-xl border border-[var(--line)] bg-[var(--card)] shadow-[var(--shadow-sm)]";
 export const panel = "rounded-xl border border-[var(--line)] bg-[var(--panel)]";
 export const input = "w-full rounded-lg border border-[var(--line)] bg-[var(--field)] px-3 py-2 text-sm text-[var(--text)] placeholder:text-[var(--faint)] focus:border-[var(--accent)] disabled:opacity-50";
-export const btn = `rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--accent-ink)] hover:opacity-90 disabled:opacity-40 ${press}`;
-export const btnGhost = `rounded-lg border border-[var(--line)] px-3 py-1.5 text-sm text-[var(--muted)] hover:text-[var(--text)] hover:border-[var(--muted)] disabled:opacity-40 ${press}`;
-export const th = "px-4 py-3 text-left text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--muted)]";
+export const btn = `rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--accent-ink)] shadow-[var(--shadow-sm)] hover:opacity-90 disabled:opacity-40 disabled:shadow-none ${press}`;
+export const btnGhost = `rounded-lg border border-[var(--line)] bg-[var(--card)] px-3 py-1.5 text-sm text-[var(--muted)] hover:text-[var(--text)] hover:border-[var(--accent-line)] hover:bg-[var(--accent-soft)] disabled:opacity-40 ${press}`;
+export const th = "bg-[var(--accent-soft)] px-4 py-3 text-left text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--muted)]";
 export const td = "px-4 py-3 text-sm";
 export const tdNum = "px-4 py-3 text-sm text-right font-num tabular-nums";
 export const label = "block text-sm font-medium text-[var(--text)] mb-2";
@@ -32,11 +36,18 @@ export function Field({ label: labelText, children, className = "", hint }) {
 /* A panel's heading, with what the panel is for behind the same mark
    (decisions/065). Anything passed as children sits at the right of the
    row — the "Use the party's term" sort of link. */
+/* 2026-12-19: a block heading used to be set at the same size and weight as
+   a field label, so a page of them read as one undivided wall. It now has a
+   voice of its own — a shade larger, a weight heavier, and the house
+   terracotta ticked beside it — which is what makes the sections of a page
+   read as sections. Section (below) is the same idea with a rule above it,
+   for a form long enough to need the stronger break. */
 export function PanelHead({ title, note, children, className = "mb-3" }) {
   return (
     <div className={"flex items-center justify-between gap-3 " + className}>
       <span className="flex items-center gap-2">
-        <p className="text-sm font-medium">{title}</p>
+        <span aria-hidden="true" className="h-3.5 w-[3px] shrink-0 rounded-full bg-[var(--accent)]" />
+        <p className="text-[15px] font-semibold tracking-tight">{title}</p>
         {note && <PageNote text={note} name="What this is for" small />}
       </span>
       {children}

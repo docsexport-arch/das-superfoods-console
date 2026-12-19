@@ -117,7 +117,11 @@ function kit(docx) {
     const pad = o.charWidth ? { v: px(4), h: px(6) } : { v: px(6), h: px(8) };
     const cell = (text, i, o2 = {}) => new TableCell({
       width: { size: o2.span ? widths.slice(i, i + o2.span).reduce((a, b) => a + b, 0) : widths[i], type: WidthType.DXA },
-      columnSpan: o2.span, borders: all(o2.head ? headRule : line),
+      columnSpan: o2.span,
+      // db/050: a container's marks cell is merged down the block of lines it
+      // covers, so the number and seals stand against all of them at once.
+      rowSpan: o2.rowSpan,
+      borders: all(o2.head ? headRule : line),
       margins: { top: pad.v, bottom: pad.v, left: pad.h, right: pad.h },
       shading: o2.head ? { type: ShadingType.CLEAR, fill, color: "auto" } : undefined,
       // A heading can run over several lines ("Price (USD)" / "(Case/Box)" / "FOB"): a paragraph each.
@@ -129,7 +133,13 @@ function kit(docx) {
       borders: { ...all(line), insideHorizontal: line, insideVertical: line },
       rows: [
         new TableRow({ tableHeader: true, cantSplit: true, children: columns.map((c, i) => cell(c.lines || c.label, i, { head: true, right: c.num })) }),
-        ...lines.map((cells) => new TableRow({ cantSplit: true, children: cells.map((text, i) => cell(text, i, { right: columns[i].num })) })),
+        ...lines.map((cells, r) => new TableRow({ cantSplit: true, children: cells.flatMap((text, i) => {
+          // Column 0 is the marks. A row inside a merged block draws no cell
+          // there at all — the one above it reaches down over this row.
+          const span = i === 0 && o.marksSpan ? o.marksSpan[r] : undefined;
+          if (span === 0) return [];
+          return [cell(text, i, { right: columns[i].num, rowSpan: span > 1 ? span : undefined })];
+        }) })),
         ...totals.map((row) => {
           let at = 0;
           return new TableRow({
@@ -248,7 +258,7 @@ export function buildProformaDocx(docx, m) {
       : m.shipment.columns[0].map(([name, value]) => para([run(`${name}: `, { muted: true }), run(value)]))),
     // Two tables with nothing between them would be joined into one by Word.
     spacer({ before: px(11), after: px(11) }),
-    priceTable(m.columns, m.lines, m.totals, { caps: false, fill: ACCENT_FILL, headRule: ACCENT_RULE }),
+    priceTable(m.columns, m.lines, m.totals, { caps: false, fill: ACCENT_FILL, headRule: ACCENT_RULE, marksSpan: m.marksSpan }),
     para(run(m.words, { italics: true }), { before: px(8) }),
     ...(m.conditions ? [
       heading(m.conditions.label, { before: px(22), keepNext: true }),

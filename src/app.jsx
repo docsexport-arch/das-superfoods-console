@@ -81,8 +81,8 @@ function SectionButton({ section, here, onGo }) {
     <button onClick={() => onGo(section.key)} aria-current={here ? "page" : undefined}
       className={`flex items-center gap-2.5 rounded-lg border-l-2 px-3.5 py-2.5 text-left text-sm transition-colors ${
         here
-          ? "border-[var(--accent)] bg-[var(--field)] font-medium text-[var(--text)]"
-          : "border-transparent text-[var(--muted)] hover:bg-[var(--field)] hover:text-[var(--text)]"
+          ? "border-[var(--accent)] bg-[var(--accent-soft)] font-medium text-[var(--text)]"
+          : "border-transparent text-[var(--muted)] hover:bg-[var(--accent-soft)] hover:text-[var(--text)]"
       }`}>
       {section.icon && <section.icon className="h-4 w-4 shrink-0" aria-hidden="true" />}
       {section.label}
@@ -3474,7 +3474,7 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
 
       {/* db/042: a shape that leaves the Marks column off does not ask for a
           container or a seal — the documents would not print them. */}
-      <p className="mb-3 text-sm font-medium">{hides(shapeFmt, "marks") ? "Numbers" : "Marks & numbers"}</p>
+      <PanelHead title={hides(shapeFmt, "marks") ? "Numbers" : "Marks & numbers"} />
       <div className="mb-6 grid gap-4 md:grid-cols-4">
         <Field label={`Exchange rate (₹ per ${pi.currency})`} hint={needsRate ? "Needed: the tax invoice is in INR" : "Not needed — this proforma is already in INR"}>
           <input type="number" step="0.01" className={input} value={exchangeRate} disabled={!needsRate}
@@ -3574,18 +3574,18 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
         )}
       </div>
 
-      <div className="mb-3 flex items-center justify-between gap-3">
-        <p className="text-sm font-medium">Stuffed quantity, batch &amp; dates</p>
+      <PanelHead title="Stuffed quantity, batch & dates"
+        note="What actually went into each container: the boxes, the batch and its dates. A line can be split so one product travels in two containers.">
         {namedContainers.length > 1 && !items.some((it) => it.splitOf) && (
           <button type="button" className={btnGhost}
             onClick={splitEvenly}>Split every line across the {namedContainers.length} containers</button>
         )}
-      </div>
+      </PanelHead>
       <div className={panel + " mb-3 overflow-x-auto"}>
         <table className="w-full">
           <thead>
             <tr>
-              <th className={th}>Product</th>
+              <th className={th + " min-w-44"}>Product</th>
               {chosenPis.length > 1 && <th className={th}>From</th>}
               {namedContainers.length > 1 && <th className={th}>Container</th>}
               <th className={th}>Boxes</th><th className={th + " text-right"}>Units</th>
@@ -3597,9 +3597,9 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
           <tbody>
             {items.map((it) => (
               <tr key={it.id} className="border-t border-[var(--line)]">
-                <td className={td}>
+                <td className={td + " min-w-44"}>
                   {it.name}
-                  {it.splitOf && <span className="text-[var(--muted)]"> · split</span>}
+                  {it.splitOf && <span className="whitespace-nowrap text-[var(--muted)]"> · split</span>}
                 </td>
                 {chosenPis.length > 1 && (
                   <td className={td + " whitespace-nowrap text-[var(--muted)]"}>{it.piNo || pi.docNo}</td>
@@ -3767,7 +3767,7 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
         </React.Fragment>
       )}
 
-      <p className="mb-3 text-sm font-medium">Consignee &amp; currency</p>
+      <PanelHead title="Consignee & currency" />
       <div className="mb-6 grid gap-4 md:grid-cols-3">
         <Field label="Export invoice consignee" hint="Kept as TO THE ORDER so the buyer stays off the shipping bill">
           <input className={input} value={taxConsignee} onChange={(e) => setTaxConsignee(e.target.value)} />
@@ -3832,10 +3832,12 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
 
 // A cell given as several texts prints as a line each — the marks and seals,
 // the batch with its dates, the description with its weights.
-function DocCell({ value, num }) {
+function DocCell({ value, num, rowSpan }) {
   const lines = Array.isArray(value) ? value : [value];
   return (
-    <td className={num ? "num" : undefined}>
+    // db/050: a marks cell merged down its container's block sits at the top
+    // of it, so the number reads level with the first line it covers.
+    <td className={num ? "num" : rowSpan > 1 ? "align-top" : undefined} rowSpan={rowSpan > 1 ? rowSpan : undefined}>
       {lines.map((line, i) => <p key={i} style={i === 0 ? undefined : { marginTop: 2 }}>{line}</p>)}
     </td>
   );
@@ -3904,7 +3906,13 @@ export function ExportDocument({ m, page }) {
         <tbody>
           {page.lines.map((cells, i) => (
             <tr key={i}>
-              {cells.map((cell, j) => <DocCell key={j} value={cell} num={page.columns[j].num} />)}
+              {cells.map((cell, j) => {
+                // db/050: column 0 is the marks. A row inside a merged block
+                // draws no cell there — the one above it reaches down.
+                const span = j === 0 && page.marksSpan ? page.marksSpan[i] : undefined;
+                if (span === 0) return null;
+                return <DocCell key={j} value={cell} num={page.columns[j].num} rowSpan={span} />;
+              })}
             </tr>
           ))}
           {page.totals.map((row, r) => (

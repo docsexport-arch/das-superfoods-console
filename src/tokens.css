@@ -17,9 +17,13 @@
 :root {
   --bg: #141312;
   --panel: #1B1A18;
-  --card: #1E1C1A;
-  --field: #262320;
-  --line: #333029;
+  /* 2026-12-19: a card is lifted three points off the page instead of two,
+     so a form reads as a thing standing on the desk rather than a rectangle
+     drawn on it. The rule is warmed by the same amount, or the lift would
+     only make the borders look grey. */
+  --card: #211F1C;
+  --field: #292521;
+  --line: #38342D;
   --text: #EFECE8;
   --muted: #A19A92;
   --faint: #6F6862;
@@ -27,6 +31,17 @@
   /* Terracotta. Settled — do not swap it. */
   --accent: #FF7A45;
   --accent-ink: #1A0E07;
+  /* 2026-12-19: the house colour at a tenth and at a third. A section's
+     rule, the section you are in, a chosen row — the brand showing in the
+     furniture without a single saturated panel. Carrying the hue rather
+     than borrowing grey is what makes a console look like one workplace. */
+  --accent-soft: rgb(255 122 69 / 0.13);
+  --accent-line: rgb(255 122 69 / 0.38);
+
+  /* Depth. Two steps only: a card rests on the page, a thing that floats
+     over it (a menu, a dialog) sits higher. More than two reads as fussy. */
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.32);
+  --shadow-md: 0 10px 28px -12px rgb(0 0 0 / 0.65);
 
   --status-ok: #5FCB8F;
   --status-warn: #E5B454;
@@ -39,17 +54,24 @@
 
 /* A true light theme — paper and ink, not an inversion. */
 :root[data-theme="light"] {
-  --bg: #FBFAF7;
-  --panel: #F3F0EA;
+  /* 2026-12-19: the page is a shade deeper so a white card lifts off it.
+     Paper on a desk, not paper on paper. */
+  --bg: #F6F3EE;
+  --panel: #F0ECE5;
   --card: #FFFFFF;
   --field: #FFFFFF;
-  --line: #E3DDD5;
+  --line: #E4DED5;
   --text: #1A1815;
   --muted: #6B645C;
   --faint: #9A938A;
 
   --accent: #E2562B;
   --accent-ink: #FFFFFF;
+  --accent-soft: rgb(226 86 43 / 0.09);
+  --accent-line: rgb(226 86 43 / 0.30);
+
+  --shadow-sm: 0 1px 2px rgb(26 24 21 / 0.05), 0 1px 1px rgb(26 24 21 / 0.04);
+  --shadow-md: 0 12px 30px -12px rgb(26 24 21 / 0.22);
 
   --status-ok: #1F8A4C;
   --status-warn: #A8700A;
@@ -86,6 +108,10 @@ html, body {
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+  /* 2026-12-19: the ring is doubled with the house colour at a tenth, so a
+     tabbed-to box is unmistakable on a pale card without a hard halo. */
+  box-shadow: 0 0 0 4px var(--accent-soft);
+  border-radius: 8px;
 }
 
 .skip-link {

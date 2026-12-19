@@ -256,14 +256,25 @@ export function shipmentDocModel(s, pi, company = {}) {
      first row's cell, exactly as it always did. */
   const cons = containersOf(s);
   const grouped = cons.length > 1 && (m.lines || []).some((l) => l.containerNo);
-  const rows = grouped
+  /* The marks cell is MERGED down its block, so the container's number and
+     seals stand against every line they cover — the way the desk rules the
+     page by hand. The row that opens a block carries the number of rows it
+     spans; the rows it covers carry 0, and every renderer draws no cell at
+     all for those. That merge is what separates one container from the
+     next, so there is no blank row between blocks: it would only cost a
+     line of the single page the documents have to fit on. */
+  const blocks = grouped
     ? [
         ...cons.map((c) => ({ marks: containerMarks(c, ""), ls: m.lines.filter((l) => l.containerNo === c.no) })),
         { marks: [], ls: m.lines.filter((l) => !cons.some((c) => c.no === l.containerNo)) },
-      ]
-        .filter((g) => g.ls.length > 0)
-        .flatMap((g, gi) => g.ls.map((l, li) => ({ line: l, marks: li === 0 ? g.marks : [], gap: gi > 0 && li === 0 })))
-    : m.lines.map((l, i) => ({ line: l, marks: i === 0 ? marks : [], gap: false }));
+      ].filter((g) => g.ls.length > 0)
+    // One container, so the whole table is one block and the marks stand
+    // against all of it, exactly as they describe all of it.
+    : [{ marks, ls: m.lines }];
+  const rows = blocks.flatMap((g) => g.ls.map((l, li) => ({
+    line: l, marks: li === 0 ? g.marks : [], span: li === 0 ? g.ls.length : 0 })));
+  // Parallel to the rows the pages draw: how far each marks cell reaches.
+  const marksSpan = hides(fmt, "marks") ? [] : rows.map((r) => r.span);
 
   const goodsCells = (l, cellMarks) => [
     ...(hides(fmt, "marks") ? [] : [cellMarks]),
@@ -286,10 +297,7 @@ export function shipmentDocModel(s, pi, company = {}) {
      document puts after them, with a blank row wherever the container
      changes. The PDF, the Word file and the Excel all read these same rows,
      so the three can never disagree about what sits in which container. */
-  const bodyRows = (after, width) => rows.flatMap((r) => [
-    ...(r.gap ? [Array.from({ length: width }, () => "")] : []),
-    [...goodsCells(r.line, r.marks), ...after(r.line)],
-  ]);
+  const bodyRows = (after) => rows.map((r) => [...goodsCells(r.line, r.marks), ...after(r.line)]);
   const weights = [
     // db/043: the two bold lines can go; a line of the desk's own put here stays.
     ...(hides(fmt, "weights") ? [] : [
@@ -365,7 +373,7 @@ export function shipmentDocModel(s, pi, company = {}) {
       columns: [...goodsColumns,
         { label: `Rate (${o.currency}) / Per Carton`, lines: [`Rate (${o.currency})`, "Per Carton"], width: 72, num: true },
         { label: `Amount (${o.currency})`, lines: ["Amount", `(${o.currency})`], width: 78, num: true }],
-      lines: bodyRows((l) => [`${sym} ${fmtNum(o.rate(l))}`, fmtNum(o.amount(l))], goods + 2),
+      lines: bodyRows((l) => [`${sym} ${fmtNum(o.rate(l))}`, fmtNum(o.amount(l))]), marksSpan,
       totals: [
         [{ text: o.totalLabel, span: goods - 1, strong: true }, { text: text(m.packing.boxes), strong: true },
           { text: "", bare: true }, { text: fmtNum(o.lineTotal), strong: true }],
@@ -450,7 +458,7 @@ export function shipmentDocModel(s, pi, company = {}) {
           { label: "Qty (Nos)", lines: ["Qty", "(Nos)"], width: 56, num: true },
           { label: "Net Wt. (Kgs)", lines: ["Net Wt.", "(Kgs)"], width: 66, num: true },
           { label: "Gross Wt. (Kgs)", lines: ["Gross Wt.", "(Kgs)"], width: 66, num: true }],
-        lines: bodyRows((l) => [text(l.units), fmtNum(l.net, 3), fmtNum(l.gross, 3)], goods + 3),
+        lines: bodyRows((l) => [text(l.units), fmtNum(l.net, 3), fmtNum(l.gross, 3)]), marksSpan,
         totals: [
           [
             { text: "Grand Total", span: goods - 1, strong: true }, { text: text(m.packing.boxes), strong: true },
