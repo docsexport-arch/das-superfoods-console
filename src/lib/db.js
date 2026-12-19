@@ -237,6 +237,12 @@ export const proformaFromRow = (r) => ({
 export const shipmentFromRow = (r) => ({
   id: r.id, docNo: r.doc_no, taxDocNo: r.tax_doc_no, commercialDocNo: r.commercial_doc_no,
   date: r.doc_date, piId: r.proforma_id, piNo: r.proforma_no, piDate: r.proforma_date,
+  // db/050: every proforma this one invoice is against. The three above keep
+  // the first of them, so an older screen still reads one. An invoice raised
+  // before db/050 was backfilled into a list of one, so this is never empty.
+  proformas: (Array.isArray(r.proformas) ? r.proformas : [])
+    .map((e) => ({ id: (e && e.id) || "", no: (e && e.no) || "", date: (e && e.date) || "" }))
+    .filter((e) => e.no !== ""),
   buyerName: r.buyer_name, buyerAddress: r.buyer_address,
   // How to reach them, as the proforma held it when this invoice was raised
   // (db/044). An invoice raised before that migration carries none.
@@ -246,6 +252,13 @@ export const shipmentFromRow = (r) => ({
   orderNo: r.order_no, orderDate: r.order_date,
   exchangeRate: num(r.exchange_rate), containerNo: r.container_no, vehicleNo: r.vehicle_no,
   customSeal: r.customs_seal, lineSeal: r.line_seal,
+  // db/050: a shipment can fill more than one container. The four above keep
+  // the first of them. A shipment with no container details at all has an
+  // empty list, which is not the same as one blank container.
+  containers: (Array.isArray(r.containers) ? r.containers : []).map((c) => ({
+    no: (c && c.no) || "", lineSeal: (c && c.lineSeal) || "",
+    customsSeal: (c && c.customsSeal) || "", vehicleNo: (c && c.vehicleNo) || "",
+  })),
   portOfLoading: r.port_of_loading, incoterm: r.incoterm,
   // What the export documents carry of their own (db/031). Blank on a
   // shipment invoiced before the columns existed. The shipping bill and the

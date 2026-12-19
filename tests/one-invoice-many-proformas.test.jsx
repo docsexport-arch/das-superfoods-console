@@ -1,0 +1,266 @@
+// One invoice against more than one proforma, filling more than one container
+// (db/050). A buyer orders twice, we raise two proformas, and at shipment time
+// the buyer asks for a single invoice covering both.
+//
+// Class prevented: an invoice silently closing only the first proforma it
+// covers, leaving the second open for ever; a document naming one proforma
+// when the goods came from two; a packing list that does not say which
+// container a line is in; a total gathered across two buyers or two
+// currencies; a line pointing at a container that is not on the shipment; and
+// — because one database serves both the live console and the working one — a
+// browser running the older code saving a shipment that reads back wrong.
+//
+// Every buyer, figure and container number in this file is made up.
+import React from "react";
+import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+import { renderToString } from "react-dom/server";
+import { AppCtx, ShipmentForm } from "../src/app.jsx";
+import { emptyStore, shipmentFromRow } from "../src/lib/db.js";
+import { marksLines, containersOf, shipmentHeader, shipmentDocModel, shipmentCompany } from "../src/lib/shipment-docs.js";
+import { SHIPMENT_KEYS, CONTAINER_KEYS, RPC_CONTRACT } from "../src/lib/payloads.js";
+import { EXPECTED_MIGRATION } from "../src/lib/migrations.js";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const sql = readFileSync(join(ROOT, "db", "050_one_invoice_many_proformas.sql"), "utf8").replace(/\r\n/g, "\n");
+const appSource = readFileSync(join(ROOT, "src", "app.jsx"), "utf8").replace(/\r\n/g, "\n");
+
+const line = (over = {}) => ({ id: "l1", name: "Peanut Butter Creamy 340g", hsn: "20081100", boxQty: 100,
+  rate: 17.77, mrp: 0, netWt: 1.36, grossWt: 1.52, packsPerBox: 4, weightPerPackG: 340, packWeightUnit: "g", ...over });
+const party = "pppppppp-pppp-4ppp-8ppp-pppppppppppp";
+const piOne = {
+  id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", docNo: "SFPI2627EXP056", date: "2026-11-02",
+  type: "international", currency: "USD", partyId: party,
+  buyerName: "Monteagle Example Ltd.", buyerAddress: "Leeds", consigneeName: "Monteagle Example Ltd.",
+  consigneeAddress: "Leeds", consigneeOptions: ["Monteagle Example Ltd."], portOfLoading: "Mundra",
+  destinationPort: "Felixstowe", shipmentTerm: "FOB", paymentTerm: "30 days against documents",
+  items: [line()], linkedFinalInvoiceId: null,
+};
+const piTwo = { ...piOne, id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", docNo: "SFPI2627EXP057",
+  date: "2026-11-09", items: [line({ id: "l2", name: "Peanut Butter Crunchy 340g", boxQty: 80 })] };
+// Same buyer, a different currency — it cannot join, or the total would mean nothing.
+const piRupees = { ...piOne, id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", docNo: "SFPI2627EXP058", currency: "INR" };
+// A different buyer entirely.
+const piOther = { ...piOne, id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", docNo: "SFPI2627EXP059",
+  partyId: "qqqqqqqq-qqqq-4qqq-8qqq-qqqqqqqqqqqq", buyerName: "Somebody Else FZE" };
+
+const admin = { id: "u1", email: "desk@example.com", role: "admin" };
+const draw = (node, pis) => renderToString(
+  <AppCtx.Provider value={{
+    store: { ...emptyStore(), pis, users: [admin] },
+    user: admin, loading: false, refresh: async () => {}, isAdmin: true, can: () => true,
+  }}>{node}</AppCtx.Provider>).replace(/<!-- -->/g, "");
+
+describe("the database holds a list, not a single one (db/050)", () => {
+  it("the file claims its own number, and the console expects it", () => {
+    expect(sql).toContain("values (50, '050_one_invoice_many_proformas')");
+    expect(EXPECTED_MIGRATION).toBe(50);
+  });
+
+  it("adds both lists and keeps every column that was there before", () => {
+    expect(sql).toMatch(/add column if not exists proformas\s+jsonb not null default '\[\]'::jsonb/);
+    expect(sql).toMatch(/add column if not exists containers jsonb not null default '\[\]'::jsonb/);
+    // Nothing is dropped: proforma_id and the four single container columns
+    // stay, holding the first of each, so an older console still reads them.
+    expect(sql).not.toMatch(/drop column/);
+    expect(sql).toContain("container_no = coalesce(v_first_c ->> 'no', '')");
+  });
+
+  it("turns every invoice already raised into a list of one", () => {
+    expect(sql).toMatch(/update public\.shipments\s+set proformas = jsonb_build_array/);
+    expect(sql).toMatch(/where jsonb_array_length\(proformas\) = 0 and proforma_id is not null/);
+    // A shipment with no container details at all is left with an empty list,
+    // which is not the same as one blank container.
+    expect(sql).toMatch(/where jsonb_array_length\(containers\) = 0\n\s+and coalesce\(container_no/);
+  });
+
+  it("a browser still sending only piId is read as a list of one", () => {
+    expect(sql).toContain("else jsonb_build_array(coalesce(p ->> 'piId', '')) end) x");
+    expect(sql).toContain("where public._uuid(x) is not null");
+  });
+
+  it("closes every proforma it covers, not just the first", () => {
+    expect(sql).toContain("where id = any(v_pi_ids);");
+    // Locked in id order, so two desks invoicing overlapping sets queue
+    // behind one another instead of deadlocking.
+    expect(sql).toMatch(/where id = any\(v_pi_ids\) and deleted_at is null order by id for update;/);
+  });
+
+  it("refuses a set that cannot make one invoice", () => {
+    for (const guard of ["party_id", "currency", "type"]) {
+      expect(sql).toContain(`select count(distinct ${guard}) from public.proformas where id = any(v_pi_ids)) > 1`);
+    }
+    expect(sql).toContain("Pick at least one proforma to invoice.");
+    expect(sql).toContain("The same proforma is listed twice.");
+    expect(sql).toContain("Two containers on this shipment have the same number.");
+    expect(sql).toContain("A product line is packed in a container that is not on this shipment.");
+  });
+
+  it("the audit line names every proforma it covers", () => {
+    expect(sql).toContain("' against ' || v_txt || ' — '");
+    expect(sql).toContain("select string_agg(e ->> 'no', ' + ') into v_txt");
+  });
+
+  it("the console sends the lists, and the keys the database reads", () => {
+    expect(SHIPMENT_KEYS).toContain("piIds");
+    expect(SHIPMENT_KEYS).toContain("containers");
+    // piId is still sent — it is the first of them — so an older save and an
+    // older read still mean the same thing.
+    expect(SHIPMENT_KEYS).toContain("piId");
+    expect(CONTAINER_KEYS).toEqual(["no", "lineSeal", "customsSeal", "vehicleNo", "containerNo"]);
+    for (const k of CONTAINER_KEYS) expect(RPC_CONTRACT.save_shipment).toContain(k);
+  });
+});
+
+describe("what comes back out of a shipment row", () => {
+  const row = (over = {}) => ({
+    id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", doc_no: "SF2627EXP70040", doc_date: "2026-11-20",
+    proforma_id: piOne.id, proforma_no: piOne.docNo, proforma_date: piOne.date,
+    container_no: "ABCU1234567", vehicle_no: "GJ01AB1234", customs_seal: "CS-1", line_seal: "LS-2",
+    items: [], tax_invoice: {}, commercial_invoice: {}, packing_list: {}, company_snapshot: {}, ...over });
+
+  it("reads both lists", () => {
+    const s = shipmentFromRow(row({
+      proformas: [{ id: piOne.id, no: piOne.docNo, date: piOne.date }, { id: piTwo.id, no: piTwo.docNo, date: piTwo.date }],
+      containers: [{ no: "ABCU1234567", lineSeal: "LS-2", customsSeal: "CS-1", vehicleNo: "GJ01AB1234" },
+        { no: "ZZZU7654321", lineSeal: "LS-9", customsSeal: "CS-9", vehicleNo: "GJ01AB9999" }],
+    }));
+    expect(s.proformas.map((e) => e.no)).toEqual(["SFPI2627EXP056", "SFPI2627EXP057"]);
+    expect(s.containers).toHaveLength(2);
+    // The single fields keep the first of each, so every older screen,
+    // export and document still reads what it always read.
+    expect(s.piNo).toBe("SFPI2627EXP056");
+    expect(s.containerNo).toBe("ABCU1234567");
+  });
+
+  it("an invoice raised before db/050 still reads as one of each", () => {
+    const s = shipmentFromRow(row());
+    expect(s.proformas).toEqual([]);
+    expect(s.containers).toEqual([]);
+    // The documents fall back to the single columns, so nothing is lost.
+    expect(containersOf(s)).toEqual([{ no: "ABCU1234567", customsSeal: "CS-1", vehicleNo: "GJ01AB1234", lineSeal: "LS-2" }]);
+    expect(marksLines(s)).toEqual(["Container ABCU1234567", "Custom seal CS-1", "Vehicle GJ01AB1234", "Line seal LS-2"]);
+  });
+
+  it("a shipment with nothing typed has no container at all", () => {
+    expect(containersOf(shipmentFromRow(row({ container_no: "", vehicle_no: "", customs_seal: "", line_seal: "" })))).toEqual([]);
+  });
+});
+
+describe("what the documents say", () => {
+  const twoPis = {
+    proformas: [{ id: piOne.id, no: "SFPI2627EXP056", date: "2026-11-02" },
+      { id: piTwo.id, no: "SFPI2627EXP057", date: "2026-11-09" }],
+    date: "2026-11-20", piNo: "SFPI2627EXP056", piDate: "2026-11-02",
+  };
+
+  it("the heading names every proforma and every date", () => {
+    const rows = shipmentHeader(twoPis, "SF2627EXP70040");
+    expect(rows.find((r) => r[0] === "P.I. No")[1]).toBe("SFPI2627EXP056, SFPI2627EXP057");
+    expect(rows.find((r) => r[0] === "P.I. Date")[1]).toBe("02/11/2026, 09/11/2026");
+  });
+
+  it("one proforma still prints exactly one number and one date", () => {
+    const rows = shipmentHeader({ ...twoPis, proformas: [] }, "SF2627EXP70040");
+    expect(rows.find((r) => r[0] === "P.I. No")[1]).toBe("SFPI2627EXP056");
+    expect(rows.find((r) => r[0] === "P.I. Date")[1]).toBe("02/11/2026");
+  });
+
+  it("Marks & Nos. numbers each container so the buyer can tell them apart", () => {
+    const s = { containers: [
+      { no: "ABCU1234567", customsSeal: "CS-1", vehicleNo: "GJ01AB1234", lineSeal: "LS-2" },
+      { no: "ZZZU7654321", customsSeal: "CS-9", vehicleNo: "", lineSeal: "LS-9" }] };
+    expect(marksLines(s)).toEqual([
+      "Container 1: ABCU1234567", "Custom seal CS-1", "Vehicle GJ01AB1234", "Line seal LS-2",
+      "Container 2: ZZZU7654321", "Custom seal CS-9", "Line seal LS-9",
+    ]);
+  });
+
+  it("with two containers the Marks column says, line by line, where each sits", () => {
+    const s = {
+      date: "2026-11-20", piNo: piOne.docNo, piDate: piOne.date, exchangeRate: 83.25, incoterm: "FOB",
+      proformas: twoPis.proformas,
+      containers: [{ no: "ABCU1234567", customsSeal: "CS-1", vehicleNo: "", lineSeal: "" },
+        { no: "ZZZU7654321", customsSeal: "CS-9", vehicleNo: "", lineSeal: "" }],
+      items: [line({ containerNo: "ABCU1234567", piNo: "SFPI2627EXP056" }),
+        line({ id: "l2", name: "Peanut Butter Crunchy 340g", containerNo: "ZZZU7654321", piNo: "SFPI2627EXP057" })],
+      taxInvoice: {}, commercialInvoice: {}, packingList: {},
+    };
+    // The commercial invoice, the export invoice and the packing list all
+    // draw from the same goods cells, so checking one checks all three.
+    const page = shipmentDocModel(s, piOne, shipmentCompany(s, {})).pages[0];
+    const marksOf = (i) => page.lines[i][0];
+    expect(marksOf(0)).toEqual(["Container ABCU1234567", "Custom seal CS-1"]);
+    expect(marksOf(1)).toEqual(["Container ZZZU7654321", "Custom seal CS-9"]);
+  });
+
+  it("with one container the whole block stays in the first row, as it always did", () => {
+    const s = {
+      date: "2026-11-20", piNo: piOne.docNo, piDate: piOne.date, exchangeRate: 83.25, incoterm: "FOB",
+      containers: [{ no: "ABCU1234567", customsSeal: "CS-1", vehicleNo: "", lineSeal: "" }],
+      items: [line(), line({ id: "l2", name: "Peanut Butter Crunchy 340g" })],
+      taxInvoice: {}, commercialInvoice: {}, packingList: {},
+    };
+    const page = shipmentDocModel(s, piOne, shipmentCompany(s, {})).pages[0];
+    expect(page.lines[0][0]).toEqual(["Container ABCU1234567", "Custom seal CS-1"]);
+    expect(page.lines[1][0]).toEqual([]);
+  });
+});
+
+describe("raising the invoice", () => {
+  const form = (pis) => draw(
+    <ShipmentForm pi={piOne} onSave={async () => {}} onSaveDraft={async () => {}} onCancel={() => {}} error="" />, pis);
+
+  it("offers this buyer's other open proformas, and nobody else's", () => {
+    const html = form([piOne, piTwo, piRupees, piOther]);
+    expect(html).toContain("Which proformas this invoice covers");
+    expect(html).toContain('aria-label="Also invoice SFPI2627EXP057"');
+    // A different currency and a different buyer cannot join.
+    expect(html).not.toContain('aria-label="Also invoice SFPI2627EXP058"');
+    expect(html).not.toContain('aria-label="Also invoice SFPI2627EXP059"');
+    // The proforma the form was opened from is named, not offered as a tick.
+    expect(html).toContain("the proforma this invoice was opened from");
+  });
+
+  it("says nothing about a list when the buyer has nothing else open", () => {
+    expect(form([piOne, piOther])).not.toContain("Which proformas this invoice covers");
+  });
+
+  it("a proforma already invoiced is not offered", () => {
+    expect(form([piOne, { ...piTwo, linkedFinalInvoiceId: "ssssssss" }]))
+      .not.toContain('aria-label="Also invoice SFPI2627EXP057"');
+  });
+
+  it("starts with one container and can take another", () => {
+    const html = form([piOne]);
+    expect(html).toContain('aria-label="Container number 1"');
+    expect(html).toContain("Add another container");
+    // Only one container, so there is nothing to choose between and no
+    // per-line picker appears.
+    expect(html).not.toContain("Container for ");
+  });
+
+  it("ticking a proforma adds its lines and unticking takes them away again", () => {
+    // The lines are kept in one list, tagged with the proforma they came from,
+    // so unticking removes exactly those and leaves the desk's typing on the
+    // others alone.
+    expect(appSource).toContain("setItems(items.filter((it) => it.piId !== q.id));");
+    expect(appSource).toContain("piId: q.id, piNo: q.docNo,");
+    // A fresh id on every joined line: two proformas can carry the same
+    // product, and the table is keyed by it.
+    expect(appSource).toContain("...i, id: tempId(), piId: q.id");
+  });
+
+  it("renaming a container carries its lines with it", () => {
+    expect(appSource).toContain("setItems(items.map((it) => (it.containerNo === was ? { ...it, containerNo: v } : it)));");
+    expect(appSource).toContain('if (gone !== "") setItems(items.map((it) => (it.containerNo === gone ? { ...it, containerNo: "" } : it)));');
+  });
+
+  it("sends the lists, and the first of each where the single columns were", () => {
+    expect(appSource).toContain("piId: pi.id, piIds, docNo, docDate, items,");
+    expect(appSource).toContain("containers: filledContainers,");
+    expect(appSource).toContain("containerNo: firstContainer.no, vehicleNo: firstContainer.vehicleNo,");
+  });
+});

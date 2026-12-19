@@ -373,7 +373,9 @@ describe("the shipments list and the edit form", () => {
     expect(s.updatedAt).toBe("2026-10-06T09:30:00+00:00");
     for (const k of ["id", "expectedUpdatedAt", "piId", "items"]) expect(SHIPMENT_KEYS).toContain(k);
     expect(Object.keys(pick({ id: undefined, expectedUpdatedAt: undefined, piId: "p", items: [] }, SHIPMENT_KEYS)).sort()).toEqual(["items", "piId"]);
-    expect(RPC_CONTRACT.save_shipment).toBe(SHIPMENT_KEYS);
+    // db/050 added the container keys, which are read off each container of
+    // the list rather than off the payload's top level.
+    expect(RPC_CONTRACT.save_shipment.slice(0, SHIPMENT_KEYS.length)).toEqual(SHIPMENT_KEYS);
     expect(RPC_CONTRACT.create_shipment).toBeUndefined();
     expect(appSource).toContain('call("save_shipment"');
     expect(appSource).not.toContain('call("create_shipment"');

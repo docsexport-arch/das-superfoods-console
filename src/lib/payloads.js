@@ -18,6 +18,9 @@ export const PARTY_KEYS = [
 export const DOC_FORMAT_KEYS = ["id", "name", "format", "remove"];
 // One entry of altBuyers — another name the same party orders under.
 export const ALT_BUYER_KEYS = ["name", "address", "contact"];
+// db/050: one container of a shipment. A line says which one it is packed in
+// by that container's number, so "containerNo" travels on the line as well.
+export const CONTAINER_KEYS = ["no", "lineSeal", "customsSeal", "vehicleNo", "containerNo"];
 export const PARTY_PRODUCT_KEYS = [
   "id", "name", "hsn", "rate", "mrp", "netWt", "grossWt", "packsPerBox", "weightPerPackG",
   "shelfLife", "shelfLifeUnit", "weightUnit", "secondaryName", "packWeightUnit",
@@ -41,9 +44,14 @@ export const PROFORMA_KEYS = [
 ];
 export const SHIPMENT_KEYS = [
   // docNo and docDate are typed by the desk (db/030); roundOff is gone.
-  "id", "expectedUpdatedAt", "piId", "docNo", "docDate", "items", "freight", "otherAdj", "otherReason", "gstPercent",
+  // db/050: piIds is the list of proformas this one invoice covers. piId is
+  // still sent — it is the first of them — so a save from an older browser,
+  // and an older save read back, both still mean the same thing.
+  "id", "expectedUpdatedAt", "piId", "piIds", "docNo", "docDate", "items", "freight", "otherAdj", "otherReason", "gstPercent",
   "exchangeRate", "commercialCurrency", "commercialConsignee", "taxConsignee",
-  "containerNo", "vehicleNo", "customSeal", "lineSeal", "portOfLoading", "incoterm",
+  // db/050: containers is the list; the four single boxes are the first of
+  // them, kept so nothing written before this breaks.
+  "containers", "containerNo", "vehicleNo", "customSeal", "lineSeal", "portOfLoading", "incoterm",
   // What the export documents carry of their own (db/031). The shipping bill
   // and the exporter's ref were dropped on 2026-12-05 (decisions/052): an
   // invoice does not carry them, so the console no longer sends them and
@@ -77,7 +85,7 @@ export const RPC_CONTRACT = {
   save_doc_format: DOC_FORMAT_KEYS,
   save_quotation: QUOTATION_KEYS,
   save_proforma: PROFORMA_KEYS,
-  save_shipment: SHIPMENT_KEYS,
+  save_shipment: [...SHIPMENT_KEYS, ...CONTAINER_KEYS],
   save_company: COMPANY_KEYS,
   set_user_access: USER_ACCESS_KEYS,
   save_draft: DRAFT_KEYS,

@@ -55,6 +55,10 @@ export function shipmentModel(s, pi) {
     inrBase += inrAmount;
     return {
       no: i + 1, name: it.name || "", hsn: it.hsn || "", pack: packLabel(it),
+      // db/050: which container this line is packed in, and which proforma it
+      // came from. Both are empty on a shipment raised before db/050, which
+      // then draws exactly as it did.
+      containerNo: it.containerNo || "", piNo: it.piNo || "",
       batchNo: it.batchNo || "", mfgDate: it.mfgDate || "", expDate: it.expDate || "",
       boxes, units: unitsFromBoxes(it.boxQty, it.packsPerBox), price, amount: round2(boxes * price),
       inrRate, inrAmount,
@@ -96,8 +100,13 @@ export function shipmentModel(s, pi) {
 // invoice's totals where the other figures are.
 export function shipmentHeader(s, docNo, o = {}) {
   const what = o.numberLabel || "Invoice";
+  // db/050: an invoice can be raised against more than one proforma, and the
+  // heading names every one of them. A list of one reads as it always did.
+  const pis = Array.isArray(s.proformas) && s.proformas.length
+    ? s.proformas : [{ no: s.piNo || "", date: s.piDate }];
   const rows = [[`${what} No`, docNo], [`${what} Date`, fmtDate(s.date)],
-    ["P.I. No", s.piNo || ""], ["P.I. Date", fmtDate(s.piDate)]];
+    ["P.I. No", pis.map((e) => e.no).filter(Boolean).join(", ")],
+    ["P.I. Date", pis.map((e) => fmtDate(e.date)).filter(Boolean).join(", ")]];
   if (s.orderNo) rows.push(["Buyer's Order No", s.orderNo], ["Order Date", fmtDate(s.orderDate)]);
   // db/040: a letter of credit number, a consignment note — whatever this
   // buyer's documents carry here, after the numbers that are always there,
@@ -110,12 +119,28 @@ export function shipmentHeader(s, docNo, o = {}) {
 
 // Marks & Nos.: the container and its seals, one to a line, in the first cell
 // of the line table — as the export documents print them (spec 3).
-export const marksLines = (s) => filled([
-  s.containerNo ? `Container ${s.containerNo}` : "",
-  s.customSeal ? `Custom seal ${s.customSeal}` : "",
-  s.vehicleNo ? `Vehicle ${s.vehicleNo}` : "",
-  s.lineSeal ? `Line seal ${s.lineSeal}` : "",
+export const containersOf = (s) => (Array.isArray(s.containers) && s.containers.length
+  ? s.containers
+  : [{ no: s.containerNo || "", customsSeal: s.customSeal || "",
+       vehicleNo: s.vehicleNo || "", lineSeal: s.lineSeal || "" }])
+  .filter((c) => (c.no || c.customsSeal || c.vehicleNo || c.lineSeal));
+
+export const containerMarks = (c, label) => filled([
+  c.no ? `Container ${label || ""}${c.no}` : "",
+  c.customsSeal ? `Custom seal ${c.customsSeal}` : "",
+  c.vehicleNo ? `Vehicle ${c.vehicleNo}` : "",
+  c.lineSeal ? `Line seal ${c.lineSeal}` : "",
 ]);
+
+// db/050: a shipment can fill more than one container, and each prints with
+// its own seals, numbered so the buyer can tell them apart. With one
+// container the block reads exactly as it did.
+export const marksLines = (s) => {
+  const cons = containersOf(s);
+  return cons.length > 1
+    ? cons.flatMap((c, i) => containerMarks(c, `${i + 1}: `))
+    : containerMarks(cons[0] || {}, "");
+};
 
 // How the goods travel, said once for all three documents. "Final destination"
 // is deliberately absent (spec 2).
@@ -215,8 +240,21 @@ export function shipmentDocModel(s, pi, company = {}) {
   // are counted in the Qty column, totalled under it, and said again on the
   // packing list. Saying it inside the description as well read as part of the
   // first product's name.
+  /* db/050: with two containers the Marks column says, line by line, which one
+     that line is packed in — that is what the column is for, and a buyer
+     stripping a container needs to read it off the invoice. With one
+     container the whole block stays in the first row's cell, as before. A
+     line the desk left unassigned prints nothing, which is honest: the
+     console does not guess which container it went into. */
+  const cons = containersOf(s);
+  const perLine = cons.length > 1 && (m.lines || []).some((l) => l.containerNo);
+  const lineMarks = (l, i) => {
+    if (!perLine) return i === 0 ? marks : [];
+    const c = cons.find((x) => x.no === l.containerNo);
+    return c ? containerMarks(c, "") : [];
+  };
   const goodsCells = (l, i) => [
-    ...(hides(fmt, "marks") ? [] : [i === 0 ? marks : []]),
+    ...(hides(fmt, "marks") ? [] : [lineMarks(l, i)]),
     ...(hides(fmt, "batch") ? [] : [filled([l.batchNo, l.mfgDate ? `MFG ${fmtDate(l.mfgDate)}` : "", l.expDate ? `Best before ${fmtDate(l.expDate)}` : ""])]),
     ...(hides(fmt, "hsn") ? [] : [l.hsn]),
     filled([

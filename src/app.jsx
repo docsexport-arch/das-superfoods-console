@@ -3169,12 +3169,21 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
     taxConsignee: editing.taxInvoice.consignee, commercialCurrency: editing.commercialInvoice.currency,
     commercialConsignee: editing.commercialInvoice.consignee, items: editing.items,
     paymentTerm: editing.paymentTerm, docFormatId: editing.docFormatId,
+    // db/050: which proformas this invoice covers, and which containers it
+    // fills. An invoice raised before db/050 was read back as a list of one.
+    piIds: (editing.proformas || []).map((e) => e.id).filter(Boolean),
+    containers: editing.containers,
   } : (draft && draft.payload) || {};
   const [exchangeRate, setExchangeRate] = useState(saved.exchangeRate ?? (needsRate ? "" : "1"));
-  const [containerNo, setContainerNo] = useState(saved.containerNo || "");
-  const [vehicleNo, setVehicleNo] = useState(saved.vehicleNo || "");
-  const [customSeal, setCustomSeal] = useState(saved.customSeal || "");
-  const [lineSeal, setLineSeal] = useState(saved.lineSeal || "");
+  /* db/050: a shipment can fill more than one container. The form starts with
+     one, as it always had; a second is added when the goods need two. An
+     invoice saved before db/050 reads its four single boxes as one container. */
+  const blankContainer = { no: "", lineSeal: "", customsSeal: "", vehicleNo: "" };
+  const [containers, setContainers] = useState(() =>
+    Array.isArray(saved.containers) && saved.containers.length
+      ? saved.containers.map((c) => ({ ...blankContainer, ...c }))
+      : [{ no: saved.containerNo || "", lineSeal: saved.lineSeal || "",
+           customsSeal: saved.customSeal || "", vehicleNo: saved.vehicleNo || "" }]);
   const [portOfLoading, setPortOfLoading] = useState(saved.portOfLoading ?? (pi.portOfLoading || ""));
   const [incoterm, setIncoterm] = useState(saved.incoterm || pi.shipmentTerm || "FOB");
   // IGST on the export invoice stands at 5% unless the desk changes it (spec 3.1).
@@ -3217,7 +3226,58 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
   const [commercialConsignee, setCommercialConsignee] = useState(saved.commercialConsignee ?? pi.consigneeName);
   const [items, setItems] = useState(Array.isArray(saved.items) && saved.items.length
     ? saved.items
-    : pi.items.map((i) => ({ ...i, batchNo: "", mfgDate: todayIST(), expDate: "" })));
+    : pi.items.map((i) => ({ ...i, piId: pi.id, piNo: pi.docNo, containerNo: "",
+        batchNo: "", mfgDate: todayIST(), expDate: "" })));
+
+  /* db/050 — one invoice, more than one proforma.
+     A buyer orders twice, we raise two proformas, and at shipment time the
+     buyer asks for a single invoice covering both. The form is opened from
+     one of them, which leads: the buyer, the terms, the contacts and the
+     document shape all come from it. The rest are ticked below, and their
+     lines join the table. Nothing is deleted — ticking one off simply takes
+     its lines back out, and the proforma stays open as it was. */
+  const [piIds, setPiIds] = useState(() => (saved.piIds && saved.piIds.length ? saved.piIds : [pi.id]));
+  const chosenPis = piIds.map((id) => (store.pis || []).find((x) => x.id === id)).filter(Boolean);
+  // The buyer's other open proformas. Only the same currency and the same
+  // kind can join: a total across two currencies would mean nothing, and an
+  // export proforma and a private-label one are different documents.
+  const joinable = (store.pis || []).filter((q) => !q.linkedFinalInvoiceId && q.id !== pi.id
+    && q.partyId === pi.partyId && q.currency === pi.currency && q.type === pi.type);
+  const togglePi = (q) => {
+    if (piIds.includes(q.id)) {
+      setPiIds(piIds.filter((x) => x !== q.id));
+      setItems(items.filter((it) => it.piId !== q.id));
+    } else {
+      setPiIds([...piIds, q.id]);
+      // A fresh id on every joined line: two proformas can carry the same
+      // product, and the table is keyed by it.
+      setItems([...items, ...(q.items || []).map((i) => ({ ...i, id: tempId(), piId: q.id, piNo: q.docNo,
+        containerNo: "", batchNo: "", mfgDate: todayIST(), expDate: "" }))]);
+    }
+  };
+
+  // The containers that have something in them. A shipment with nothing typed
+  // has an empty list, which is not the same as one blank container.
+  const filledContainers = containers.filter((c) =>
+    (c.no + c.lineSeal + c.customsSeal + c.vehicleNo).trim() !== "");
+  // Only a numbered container can hold a line, and the picker only appears
+  // once there are two of them to choose between.
+  const namedContainers = containers.filter((c) => c.no.trim() !== "");
+  const firstContainer = filledContainers[0] || blankContainer;
+  /* Renaming a container carries its lines with it, so a half-typed number
+     never leaves a line pointing at a container that is no longer there. */
+  const setContainer = (i, k, v) => {
+    if (k === "no" && containers[i].no !== "") {
+      const was = containers[i].no;
+      setItems(items.map((it) => (it.containerNo === was ? { ...it, containerNo: v } : it)));
+    }
+    setContainers(containers.map((c, j) => (j === i ? { ...c, [k]: v } : c)));
+  };
+  const removeContainer = (i) => {
+    const gone = containers[i].no;
+    setContainers(containers.filter((_, j) => j !== i));
+    if (gone !== "") setItems(items.map((it) => (it.containerNo === gone ? { ...it, containerNo: "" } : it)));
+  };
   const [busy, setBusy] = useState(false);
 
   const upd = (id, k, v) => setItems(items.map((i) => (i.id === id ? { ...i, [k]: v } : i)));
@@ -3260,9 +3320,15 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
     // An id makes it an edit; the version it was opened from guards against
     // overwriting a colleague's change.
     id: editing ? editing.id : undefined, expectedUpdatedAt: editing ? editing.updatedAt : undefined,
-    piId: pi.id, docNo, docDate, items, freight, freightInRate, otherAdj, otherReason, gstPercent, exchangeRate,
+    // db/050: piId is still the first of piIds, and the four single container
+    // boxes are still the first container, so an older console reading this
+    // same database sees exactly what it saw before.
+    piId: pi.id, piIds, docNo, docDate, items, freight, freightInRate, otherAdj, otherReason, gstPercent, exchangeRate,
     commercialCurrency, commercialConsignee, taxConsignee,
-    containerNo, vehicleNo, customSeal, lineSeal, portOfLoading, incoterm,
+    containers: filledContainers,
+    containerNo: firstContainer.no, vehicleNo: firstContainer.vehicleNo,
+    customSeal: firstContainer.customsSeal, lineSeal: firstContainer.lineSeal,
+    portOfLoading, incoterm,
     preCarriage, portOfReceipt, paymentTerm,
     // Which shape these three documents are drawn in (db/041), and what was
     // typed into the lines it asks for on this shipment (db/042).
@@ -3299,6 +3365,38 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
         <button onClick={onCancel} aria-label="Close"><X className="h-4 w-4 text-[var(--muted)]" /></button>
       </div>
 
+      {/* db/050: a buyer who ordered twice can ask for one invoice. Ticking a
+          proforma brings its lines into the table below; unticking takes them
+          back out and leaves that proforma open, untouched. The set is fixed
+          when the invoice is raised, so editing one does not offer the list. */}
+      {!editing && joinable.length > 0 && (
+        <React.Fragment>
+          <PanelHead title="Which proformas this invoice covers"
+            note="This buyer's other open proformas, in the same currency. Tick one and its lines join this invoice." />
+          <div className={panel + " mb-6 p-3"}>
+            <p className="text-sm">
+              {pi.docNo}
+              <span className="text-[var(--muted)]"> · {fmtDate(pi.date)} · the proforma this invoice was opened from</span>
+            </p>
+            {joinable.map((q) => (
+              <label key={q.id} className="mt-2 flex items-center gap-2 text-sm">
+                <input type="checkbox" aria-label={`Also invoice ${q.docNo}`}
+                  checked={piIds.includes(q.id)} onChange={() => togglePi(q)} />
+                <span>{q.docNo}</span>
+                <span className="text-[var(--muted)]">· {fmtDate(q.date)} · {(q.items || []).length} lines</span>
+              </label>
+            ))}
+          </div>
+        </React.Fragment>
+      )}
+      {chosenPis.length > 1 && (
+        <p className="mb-6 text-sm">
+          <span className="text-[var(--muted)]">This invoice covers </span>
+          {chosenPis.map((q) => q.docNo).join(" + ")}
+          <span className="text-[var(--muted)]">. Every document names them all.</span>
+        </p>
+      )}
+
       <PanelHead title="Invoice number & date" note="One number goes on the commercial invoice, the export invoice and the packing list." />
       <div className="mb-6 grid gap-4 md:grid-cols-4">
         <Field label="Invoice no." hint="Your own series, up to 16 characters. Left empty, the console gives one.">
@@ -3315,14 +3413,6 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
           <input type="number" step="0.01" className={input} value={exchangeRate} disabled={!needsRate}
             onChange={(e) => setExchangeRate(e.target.value)} />
         </Field>
-        {!hides(shapeFmt, "marks") && (
-          <React.Fragment>
-            <Field label="Container no."><input className={input} value={containerNo} onChange={(e) => setContainerNo(e.target.value)} /></Field>
-            <Field label="Vehicle no."><input className={input} value={vehicleNo} onChange={(e) => setVehicleNo(e.target.value)} /></Field>
-            <Field label="Customs seal"><input className={input} value={customSeal} onChange={(e) => setCustomSeal(e.target.value)} /></Field>
-            <Field label="Line seal"><input className={input} value={lineSeal} onChange={(e) => setLineSeal(e.target.value)} /></Field>
-          </React.Fragment>
-        )}
         <Field label="Port of loading"><input className={input} value={portOfLoading} onChange={(e) => setPortOfLoading(e.target.value)} /></Field>
         <Field label="Incoterm">
           <select className={input} value={incoterm} onChange={(e) => setIncoterm(e.target.value)}>
@@ -3331,6 +3421,44 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
         </Field>
         <Field label="Destination"><input className={input} value={pi.destinationPort || ""} disabled /></Field>
       </div>
+
+      {/* db/050: one invoice can fill two containers. The first of them is
+          what the older screens and exports still read as "the container". */}
+      {!hides(shapeFmt, "marks") && (
+        <React.Fragment>
+          <PanelHead title={containers.length > 1 ? "Containers" : "Container"} className="mb-3"
+            note="One to start with. Add a second when the goods go in two, and the packing list breaks by container." />
+          {containers.map((c, i) => (
+            <div key={i} className={card + " mb-2 grid items-end gap-3 p-3 md:grid-cols-[1.4fr_1.2fr_1fr_1fr_auto]"}>
+              <Field label={containers.length > 1 ? `Container ${i + 1} no.` : "Container no."}>
+                <input className={input} aria-label={`Container number ${i + 1}`} value={c.no}
+                  onChange={(e) => setContainer(i, "no", e.target.value)} />
+              </Field>
+              <Field label="Vehicle no.">
+                <input className={input} aria-label={`Vehicle number ${i + 1}`} value={c.vehicleNo}
+                  onChange={(e) => setContainer(i, "vehicleNo", e.target.value)} />
+              </Field>
+              <Field label="Customs seal">
+                <input className={input} aria-label={`Customs seal ${i + 1}`} value={c.customsSeal}
+                  onChange={(e) => setContainer(i, "customsSeal", e.target.value)} />
+              </Field>
+              <Field label="Line seal">
+                <input className={input} aria-label={`Line seal ${i + 1}`} value={c.lineSeal}
+                  onChange={(e) => setContainer(i, "lineSeal", e.target.value)} />
+              </Field>
+              <button type="button" className="mb-2.5" aria-label={`Remove container ${i + 1}`}
+                disabled={containers.length === 1} onClick={() => removeContainer(i)}>
+                <Trash2 className={"h-4 w-4 " + (containers.length === 1
+                  ? "text-[var(--faint)]" : "text-[var(--muted)] hover:text-[var(--status-danger)]")} />
+              </button>
+            </div>
+          ))}
+          <button type="button" className={btnGhost + " mb-6 flex items-center gap-1.5"}
+            onClick={() => setContainers([...containers, { ...blankContainer }])}>
+            <Plus className="h-4 w-4" /> Add another container
+          </button>
+        </React.Fragment>
+      )}
 
       {!hides(shapeFmt, "receipt") && (
         <React.Fragment>
@@ -3384,7 +3512,10 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
         <table className="w-full">
           <thead>
             <tr>
-              <th className={th}>Product</th><th className={th}>Boxes</th><th className={th + " text-right"}>Units</th>
+              <th className={th}>Product</th>
+              {chosenPis.length > 1 && <th className={th}>From</th>}
+              {namedContainers.length > 1 && <th className={th}>Container</th>}
+              <th className={th}>Boxes</th><th className={th + " text-right"}>Units</th>
               <th className={th}>Batch</th><th className={th}>MFG</th><th className={th}>EXP</th>
               <th className={th + " text-right"}>Net / gross kg</th>
             </tr>
@@ -3393,6 +3524,18 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
             {items.map((it) => (
               <tr key={it.id} className="border-t border-[var(--line)]">
                 <td className={td}>{it.name}</td>
+                {chosenPis.length > 1 && (
+                  <td className={td + " whitespace-nowrap text-[var(--muted)]"}>{it.piNo || pi.docNo}</td>
+                )}
+                {namedContainers.length > 1 && (
+                  <td className="w-40 px-2 py-1.5">
+                    <select className={input} aria-label={`Container for ${it.name}`} value={it.containerNo || ""}
+                      onChange={(e) => upd(it.id, "containerNo", e.target.value)}>
+                      <option value="">Not said</option>
+                      {namedContainers.map((c) => <option key={c.no} value={c.no}>{c.no}</option>)}
+                    </select>
+                  </td>
+                )}
                 <td className="w-28 px-2 py-1.5"><input type="number" className={input} value={it.boxQty} onChange={(e) => upd(it.id, "boxQty", e.target.value)} /></td>
                 <td className={tdNum + " text-[var(--muted)]"}>{unitsFromBoxes(it.boxQty, it.packsPerBox)}</td>
                 <td className="px-2 py-1.5"><input className={input} value={it.batchNo} onChange={(e) => upd(it.id, "batchNo", e.target.value)} /></td>

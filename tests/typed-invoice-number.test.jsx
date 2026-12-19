@@ -67,7 +67,7 @@ describe("the number and date are typed (db/030)", () => {
   it("both are sent to the database, and a draft keeps them", () => {
     expect(SHIPMENT_KEYS).toContain("docNo");
     expect(SHIPMENT_KEYS).toContain("docDate");
-    expect(form).toContain("piId: pi.id, docNo, docDate, items,");
+    expect(form).toContain("piId: pi.id, piIds, docNo, docDate, items,");
     // the same description raises the shipment and saves the draft
     expect(form).toContain("await onSaveDraft({ title: `${pi.docNo} · ${pi.buyerName}`, refId: pi.id, payload: current() });");
   });
