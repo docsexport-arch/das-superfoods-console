@@ -14,6 +14,7 @@ import { sb, call, fetchStore, adminApi, emptyStore, accessOf, userFromRow, part
 import { todayIST, fmtDate, fmtWhen, waitingText, daysSince, fmtNum, fmtMoney, amountInWords, tempId, toNumber, unitsFromBoxes, WEIGHT_UNITS, weightUnitOf, kgFromWeight, weightFromKg, conditionsFromText, conditionsToText, shelfLifeText, SHELF_LIFE_UNITS, PACKING_TYPES, masterSuggestions, gramsFromWeight, weightFromGrams, packWeightText, packLabel, QUOTE_CURRENCIES, quoteCurrencyOf, docMoney, docAmountInWords, contactBits } from "./lib/format.js";
 import { quotationTotals, proformaTotals, shipmentTotals, freightIntoRate, chargeRows, chargesTotal, chargesForShipment } from "./lib/money.js";
 import { computeMigrationDrift, describeDrift } from "./lib/migrations.js";
+import { guardNumberWheel } from "./lib/number-wheel.js";
 // The shape a buyer's documents take (db/040): the blocks that can be left
 // off, the places a line of the desk's own can go, and the cleaner both the
 // party form and the invoice form run their panel through before saving.
@@ -289,6 +290,11 @@ function App() {
   // page that was open before, and a reload stays where it was.
   const { route, navigate, goBack, canGoBack } = useRoute("overview");
   const active = route.section;
+
+  /* A number box must not change because the wheel went over it on the way
+     down the page (2026-12-19) — see lib/number-wheel.js. Set once here, so
+     every form in the console is covered, including ones written later. */
+  useEffect(() => guardNumberWheel(typeof document === "undefined" ? null : document), []);
 
   /* --- a newer version put live (decisions/037) ----------------------
      An open tab notices it within a minute, then loads it at the first
