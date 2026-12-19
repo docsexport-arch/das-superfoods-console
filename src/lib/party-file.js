@@ -142,21 +142,3 @@ function summary(open, invoices, oldest) {
   return bits.join(" · ") + ".";
 }
 
-/* Moving through the search results from the keyboard (2026-12-19). The
-   owner: "i am able to move points by keyboard. for select i have to click
-   that" — so the list below the box takes the arrow keys, Enter picks what
-   is lit, and Escape puts the box back to empty.
-
-   It is kept out of the component so the behaviour can be tested on its own;
-   the component only has to do what comes back. Returning null means the key
-   was not ours, and the box should get it as ordinary typing. */
-export function searchKey(key, cursor, count) {
-  if (key === "Escape") return { close: true };
-  if (count === 0) return null;
-  if (key === "ArrowDown") return { cursor: (cursor + 1) % count };
-  if (key === "ArrowUp") return { cursor: (cursor - 1 + count) % count };
-  if (key === "Home" || key === "PageUp") return { cursor: 0 };
-  if (key === "End" || key === "PageDown") return { cursor: count - 1 };
-  if (key === "Enter" || key === "Tab") return { pick: Math.min(Math.max(cursor, 0), count - 1) };
-  return null;
-}

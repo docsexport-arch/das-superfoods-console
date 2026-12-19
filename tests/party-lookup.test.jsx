@@ -20,7 +20,7 @@ import { AppCtx, Overview, PartyFinder } from "../src/app.jsx";
 import { emptyStore } from "../src/lib/db.js";
 import { MonthBars } from "../src/ui.jsx";
 import { fmtMoney } from "../src/lib/format.js";
-import { findParties, invoicesFor, monthlySales, productsShipped, partyFile, daysOpen, searchKey } from "../src/lib/party-file.js";
+import { findParties, invoicesFor, monthlySales, productsShipped, partyFile, daysOpen } from "../src/lib/party-file.js";
 
 const party = (over = {}) => ({
   id: "p1", buyerName: "Romco Trading SRL", partyCode: "EX000006", country: "Romania",
@@ -54,51 +54,6 @@ describe("finding the buyer", () => {
     expect(findParties(list, "r")).toEqual([]);
     expect(findParties(list, "")).toEqual([]);
     expect(findParties(list, "   ")).toEqual([]);
-  });
-});
-
-/* 2026-12-19: "i am able to move points by keyboard. for select i have to
-   click that" — the list under the box now takes the arrow keys. */
-describe("moving through the results from the keyboard", () => {
-  it("the arrows walk the list and wrap round at both ends", () => {
-    expect(searchKey("ArrowDown", 0, 3)).toEqual({ cursor: 1 });
-    expect(searchKey("ArrowDown", 2, 3)).toEqual({ cursor: 0 });
-    expect(searchKey("ArrowUp", 0, 3)).toEqual({ cursor: 2 });
-    expect(searchKey("ArrowUp", 2, 3)).toEqual({ cursor: 1 });
-  });
-
-  it("Home and End jump to the ends", () => {
-    expect(searchKey("Home", 2, 3)).toEqual({ cursor: 0 });
-    expect(searchKey("End", 0, 3)).toEqual({ cursor: 2 });
-    expect(searchKey("PageUp", 2, 3)).toEqual({ cursor: 0 });
-    expect(searchKey("PageDown", 0, 3)).toEqual({ cursor: 2 });
-  });
-
-  it("Enter opens whatever is lit, and Tab does the same", () => {
-    expect(searchKey("Enter", 1, 3)).toEqual({ pick: 1 });
-    expect(searchKey("Tab", 2, 3)).toEqual({ pick: 2 });
-  });
-
-  /* The list shortens as you keep typing, so the lit row can fall off the
-     end before the key arrives. Enter must still open something real. */
-  it("Enter past the end of a shortened list opens the last row, never nothing", () => {
-    expect(searchKey("Enter", 7, 2)).toEqual({ pick: 1 });
-    expect(searchKey("Enter", -1, 2)).toEqual({ pick: 0 });
-  });
-
-  it("Escape clears the box, even with nothing found", () => {
-    expect(searchKey("Escape", 0, 3)).toEqual({ close: true });
-    expect(searchKey("Escape", 0, 0)).toEqual({ close: true });
-  });
-
-  /* Anything else must fall through and type as normal — a buyer with a
-     "p" in the name is not reachable otherwise. */
-  it("an ordinary key is not the list's, and neither is an arrow with nothing found", () => {
-    expect(searchKey("p", 0, 3)).toBe(null);
-    expect(searchKey(" ", 0, 3)).toBe(null);
-    expect(searchKey("Backspace", 0, 3)).toBe(null);
-    expect(searchKey("ArrowDown", 0, 0)).toBe(null);
-    expect(searchKey("Enter", 0, 0)).toBe(null);
   });
 });
 

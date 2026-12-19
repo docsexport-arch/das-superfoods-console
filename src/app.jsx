@@ -41,7 +41,8 @@ import {
 } from "./lib/payloads.js";
 import { splitLine, unsplitLine, splitAcross, boxesShort } from "./lib/shipment-lines.js";
 import { invoiceBrief, proformaBrief, partyBrief, quotationBrief } from "./lib/briefing.js";
-import { findParties, partyFile, daysOpen, searchKey } from "./lib/party-file.js";
+import { findParties, partyFile, daysOpen } from "./lib/party-file.js";
+import { searchKey } from "./lib/list-keys.js";
 import {
   card, panel, input, btn, btnGhost, th, td, tdNum, label, errText,
   Field, Band, Chip, PageHead, PageNote, PanelHead, Figures, MonthBars, Section, ErrorPanel, ExcelButton, Dialog, ToolMenu, ListTools,
@@ -183,9 +184,19 @@ function Splash({ children }) {
 function CommandPalette({ open, onClose, onNavigate, sections }) {
   const { store } = useApp();
   const [q, setQ] = useState("");
+  // Which result the arrows are sitting on. The first is lit as soon as the
+  // list appears, so Enter alone opens the obvious answer (2026-12-19).
+  const [cursor, setCursor] = useState(0);
   const boxRef = useRef(null);
+  const listRef = useRef(null);
 
-  useEffect(() => { if (open) setQ(""); }, [open]);
+  useEffect(() => { if (open) { setQ(""); setCursor(0); } }, [open]);
+  // The list is taller than its box, so the lit row is kept in sight as the
+  // arrows walk past the bottom edge.
+  useEffect(() => {
+    const el = listRef.current && listRef.current.querySelector('[data-lit="true"]');
+    if (el && el.scrollIntoView) el.scrollIntoView({ block: "nearest" });
+  }, [cursor, q]);
   if (!open) return null;
 
   const needle = q.trim().toLowerCase();
@@ -199,8 +210,21 @@ function CommandPalette({ open, onClose, onNavigate, sections }) {
   store.finalInvoices.forEach((x) => { if (match(x.docNo) || match(x.buyerName)) results.push({ kind: "Shipment", label: x.docNo, meta: x.buyerName, go: "shipments" }); });
 
   const reachable = new Set(sections.map((s) => s.key));
-  const shown = results.filter((r) => reachable.has(r.go));
+  // Only what is drawn can be walked, so the cap is applied before the keys
+  // see the list — Enter can never open a row that is not on screen.
+  const shown = results.filter((r) => reachable.has(r.go)).slice(0, 30);
   const pick = (r) => { onNavigate(r.go); onClose(); };
+
+  /* The same keys as the buyer look-up, from the one shared rule
+     (lib/list-keys.js), so the two boxes can never drift apart. */
+  const onKey = (e) => {
+    const act = searchKey(e.key, cursor, shown.length);
+    if (!act) return;
+    e.preventDefault();
+    if (act.close) onClose();
+    else if (act.pick !== undefined) pick(shown[act.pick]);
+    else setCursor(act.cursor);
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center bg-[var(--scrim)] p-6 pt-24" onMouseDown={(e) => { if (e.target === boxRef.current) onClose(); }} ref={boxRef}>
@@ -209,18 +233,22 @@ function CommandPalette({ open, onClose, onNavigate, sections }) {
           <Search className="h-4 w-4 text-[var(--muted)]" />
           <input
             autoFocus value={q} placeholder="Search sections, parties, document numbers…"
-            onChange={(e) => setQ(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") onClose();
-              if (e.key === "Enter" && shown.length) pick(shown[0]);
-            }}
+            onChange={(e) => { setQ(e.target.value); setCursor(0); }}
+            onKeyDown={onKey}
+            role="combobox" aria-expanded={shown.length > 0} aria-controls="palette-results"
+            aria-autocomplete="list" autoComplete="off"
+            aria-activedescendant={shown.length > 0 ? `palette-result-${cursor}` : undefined}
             className="w-full bg-transparent py-3.5 text-sm text-[var(--text)] placeholder:text-[var(--faint)]"
           />
           <kbd className="rounded border border-[var(--line)] px-1.5 py-0.5 text-[10px] text-[var(--muted)]">esc</kbd>
         </div>
-        <div className="max-h-80 overflow-auto py-2">
-          {shown.slice(0, 30).map((r, i) => (
-            <button key={i} onClick={() => pick(r)} className="flex w-full items-center gap-3 px-4 py-2 text-left hover:bg-[var(--field)]">
+        <div className="max-h-80 overflow-auto py-2" ref={listRef} id="palette-results"
+          role="listbox" aria-label="Search results">
+          {shown.map((r, i) => (
+            <button key={i} id={`palette-result-${i}`} role="option" aria-selected={i === cursor}
+              data-lit={i === cursor} onClick={() => pick(r)} onMouseEnter={() => setCursor(i)} tabIndex={-1}
+              className={"flex w-full items-center gap-3 px-4 py-2 text-left "
+                + (i === cursor ? "bg-[var(--accent-soft)] shadow-[inset_2px_0_0_var(--accent)]" : "")}>
               <span className="w-20 shrink-0 text-[10px] uppercase tracking-wider text-[var(--faint)]">{r.kind}</span>
               <span className="text-sm text-[var(--text)]">{r.label}</span>
               {r.meta && <span className="text-xs text-[var(--muted)]">{r.meta}</span>}
@@ -228,6 +256,11 @@ function CommandPalette({ open, onClose, onNavigate, sections }) {
           ))}
           {shown.length === 0 && <p className="px-4 py-6 text-center text-sm text-[var(--muted)]">Nothing matches “{q}”.</p>}
         </div>
+        {shown.length > 0 && (
+          <p className="border-t border-[var(--line)] bg-[var(--panel)] px-4 py-2 text-center text-xs text-[var(--muted)]">
+            ↑ ↓ to move · Enter to open · Esc to close
+          </p>
+        )}
       </div>
     </div>
   );
