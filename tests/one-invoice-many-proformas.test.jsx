@@ -235,6 +235,26 @@ describe("what the documents say", () => {
     }
   });
 
+  it("the documents draw a split product once in each container's block", () => {
+    // The same product, split across two boxes with two batch numbers — this
+    // is the shape of the desk's own hand-written invoice.
+    const s = twoBoxes({ items: [
+      line({ id: "a1", name: "PEANUT BUTTER CREAMY", boxQty: 1000, containerNo: "ABCU1234567", batchNo: "62590224" }),
+      line({ id: "a2", name: "PEANUT BUTTER CREAMY", boxQty: 1000, containerNo: "ZZZU7654321", batchNo: "62610224" }),
+      line({ id: "b1", name: "PEANUT BUTTER CRUNCHY", boxQty: 500, containerNo: "ABCU1234567", batchNo: "62590214" }),
+      line({ id: "b2", name: "PEANUT BUTTER CRUNCHY", boxQty: 500, containerNo: "ZZZU7654321", batchNo: "62610214" }),
+    ] });
+    const page = pagesOf(s)[0];
+    const names = page.lines.map((r) => (Array.isArray(r[3]) ? r[3][0] : r[3]));
+    const batches = page.lines.map((r) => (Array.isArray(r[1]) ? r[1][0] : r[1]));
+    expect(names).toEqual(["PEANUT BUTTER CREAMY", "PEANUT BUTTER CRUNCHY", "",
+      "PEANUT BUTTER CREAMY", "PEANUT BUTTER CRUNCHY"]);
+    // Each half carries its own batch, under the container it went into.
+    expect(batches).toEqual(["62590224", "62590214", "", "62610224", "62610214"]);
+    expect(page.lines[0][0]).toEqual(["Container ABCU1234567", "Custom seal CS-1", "Vehicle GJ01AT3588", "Line seal LG01010454"]);
+    expect(page.lines[3][0]).toEqual(["Container ZZZU7654321", "Custom seal CS-9"]);
+  });
+
   it("two containers but nothing assigned is left alone, not guessed at", () => {
     const s = twoBoxes();
     s.items = s.items.map((it) => ({ ...it, containerNo: "" }));
@@ -314,6 +334,50 @@ describe("raising the invoice", () => {
   it("renaming a container carries its lines with it", () => {
     expect(appSource).toContain("setItems(items.map((it) => (it.containerNo === was ? { ...it, containerNo: v } : it)));");
     expect(appSource).toContain('if (gone !== "") setItems(items.map((it) => (it.containerNo === gone ? { ...it, containerNo: "" } : it)));');
+  });
+
+  it("offers to split a product between two containers", () => {
+    // One PO, one proforma, 2,000 boxes — and the buyer wants half in each
+    // container. The line splits; the two halves add up to the 2,000 that
+    // were ordered, so the invoice totals exactly as it did before.
+    expect(form([piOne])).toContain('aria-label="Split Peanut Butter Creamy 340g across containers"');
+    expect(appSource).toContain("const half = Math.floor(total / 2);");
+    expect(appSource).toContain("x.id === id ? { ...x, boxQty: total - half } : x");
+    // The piece keeps the product, the rate and the pack, and takes its own
+    // boxes, batch, dates and container.
+    expect(appSource).toContain('{ ...it, id: tempId(), splitOf: it.splitOf || it.id, boxQty: half,');
+    expect(appSource).toContain('batchNo: "", mfgDate: todayIST(), expDate: "", containerNo: "",');
+    // The rupee figures are not carried over: the database works them out
+    // from the box count on every save, so a stale one would be wrong.
+    expect(appSource).toContain("inrRate: undefined, inrAmount: undefined,");
+  });
+
+  it("only a piece can be taken away, never the proforma's own line", () => {
+    // Dropping the proforma's line would quietly invoice less than was
+    // ordered with nothing on the page to say so.
+    expect(appSource).toContain("const dropSplit = (id) => setItems(items.filter((x) => x.id !== id));");
+    expect(appSource).toContain("{it.splitOf && (");
+    // Nothing is split yet, so there is nothing to undo.
+    expect(form([piOne])).not.toContain("Undo the split of");
+  });
+
+  it("offers the half-and-half split only once there are two containers", () => {
+    // The form opens with one container, so there is nothing to split across.
+    expect(form([piOne])).not.toContain("Split every line across the");
+    expect(appSource).toContain('namedContainers.length > 1 && !items.some((it) => it.splitOf)');
+    // The odd box goes in the first container, so the boxes still add up.
+    expect(appSource).toContain("boxQty: k === 0 ? total - each * (namedContainers.length - 1) : each,");
+  });
+
+  it("says so when the boxes no longer add up to what was ordered", () => {
+    // A short shipment is legitimate, so this warns rather than blocks.
+    expect(appSource).toContain("The boxes on this invoice no longer match what was ordered.");
+    expect(appSource).toContain(".filter((r) => r.going !== r.boxes);");
+    // Ordered is counted across every proforma the invoice covers, so a
+    // product on both of them is reconciled against the sum.
+    expect(appSource).toContain("chosenPis.forEach((q) => (q.items || []).forEach((pl) => {");
+    // Nothing has been touched, so the lines add up and the console is quiet.
+    expect(form([piOne])).not.toContain("no longer match what was ordered");
   });
 
   it("sends the lists, and the first of each where the single columns were", () => {

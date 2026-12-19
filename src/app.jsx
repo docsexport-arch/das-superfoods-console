@@ -3273,6 +3273,73 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
     }
     setContainers(containers.map((c, j) => (j === i ? { ...c, [k]: v } : c)));
   };
+  /* db/050 — one product, two containers.
+     A proforma line is an ORDER: 2,000 boxes of creamy. A shipment line is
+     what actually went into a box: 1,000 of them, of one batch, in one
+     container. They are not the same thing, and the desk's own invoice has
+     always shown the one product twice, with two batch numbers, when the
+     goods were stuffed into two boxes.
+
+     So a line can be split. The piece carries the same product, HSN, rate
+     and pack — only the boxes, the batch, the dates and the container are
+     its own. Splitting moves boxes between the two pieces and never invents
+     or loses any, so the invoice totals the same before and after; the desk
+     then types the real division, which is as often 1,500 / 500 as half and
+     half. The rupee figures are deliberately not copied: the database works
+     them out from the box count on every save. */
+  const splitLine = (id) => {
+    const at = items.findIndex((x) => x.id === id);
+    if (at < 0) return;
+    const it = items[at];
+    const total = toNumber(it.boxQty);
+    const half = Math.floor(total / 2);
+    setItems([
+      ...items.slice(0, at + 1).map((x) => (x.id === id ? { ...x, boxQty: total - half } : x)),
+      { ...it, id: tempId(), splitOf: it.splitOf || it.id, boxQty: half,
+        batchNo: "", mfgDate: todayIST(), expDate: "", containerNo: "",
+        inrRate: undefined, inrAmount: undefined },
+      ...items.slice(at + 1),
+    ]);
+  };
+  // Only a piece can be taken away. Dropping the proforma's own line would
+  // quietly invoice less than was ordered with nothing on the page to say so.
+  const dropSplit = (id) => setItems(items.filter((x) => x.id !== id));
+  // The commonest ask of all: half of everything in each container. Offered
+  // only while nothing has been split by hand, so it can never undo the
+  // desk's own division.
+  const splitEvenly = () => setItems(items.flatMap((it) => {
+    const total = toNumber(it.boxQty);
+    const each = Math.floor(total / namedContainers.length);
+    return namedContainers.map((c, k) => ({
+      ...it,
+      id: k === 0 ? it.id : tempId(),
+      splitOf: k === 0 ? undefined : it.id,
+      // The odd box goes in the first container, so the boxes still add up.
+      boxQty: k === 0 ? total - each * (namedContainers.length - 1) : each,
+      batchNo: k === 0 ? it.batchNo : "",
+      containerNo: c.no,
+      inrRate: undefined, inrAmount: undefined,
+    }));
+  }));
+
+  /* What was ordered against what is going. A product can legitimately ship
+     short — a part shipment is a real thing — so a difference is said out
+     loud rather than stopped, and said HERE, where it can still be fixed,
+     instead of being found on the printed invoice. */
+  const ordered = [];
+  chosenPis.forEach((q) => (q.items || []).forEach((pl) => {
+    const name = String(pl.name || "").trim();
+    if (name === "") return;
+    const row = ordered.find((x) => x.key === name.toLowerCase());
+    if (row) row.boxes += toNumber(pl.boxQty);
+    else ordered.push({ key: name.toLowerCase(), name, boxes: toNumber(pl.boxQty) });
+  }));
+  const shortLines = ordered
+    .map((r) => ({ ...r, going: items
+      .filter((it) => String(it.name || "").trim().toLowerCase() === r.key)
+      .reduce((n, it) => n + toNumber(it.boxQty), 0) }))
+    .filter((r) => r.going !== r.boxes);
+
   const removeContainer = (i) => {
     const gone = containers[i].no;
     setContainers(containers.filter((_, j) => j !== i));
@@ -3507,7 +3574,13 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
         )}
       </div>
 
-      <p className="mb-3 text-sm font-medium">Stuffed quantity, batch &amp; dates</p>
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <p className="text-sm font-medium">Stuffed quantity, batch &amp; dates</p>
+        {namedContainers.length > 1 && !items.some((it) => it.splitOf) && (
+          <button type="button" className={btnGhost}
+            onClick={splitEvenly}>Split every line across the {namedContainers.length} containers</button>
+        )}
+      </div>
       <div className={panel + " mb-3 overflow-x-auto"}>
         <table className="w-full">
           <thead>
@@ -3518,12 +3591,16 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
               <th className={th}>Boxes</th><th className={th + " text-right"}>Units</th>
               <th className={th}>Batch</th><th className={th}>MFG</th><th className={th}>EXP</th>
               <th className={th + " text-right"}>Net / gross kg</th>
+              <th className={th}>Split</th>
             </tr>
           </thead>
           <tbody>
             {items.map((it) => (
               <tr key={it.id} className="border-t border-[var(--line)]">
-                <td className={td}>{it.name}</td>
+                <td className={td}>
+                  {it.name}
+                  {it.splitOf && <span className="text-[var(--muted)]"> · split</span>}
+                </td>
                 {chosenPis.length > 1 && (
                   <td className={td + " whitespace-nowrap text-[var(--muted)]"}>{it.piNo || pi.docNo}</td>
                 )}
@@ -3538,11 +3615,21 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
                 )}
                 <td className="w-28 px-2 py-1.5"><input type="number" className={input} value={it.boxQty} onChange={(e) => upd(it.id, "boxQty", e.target.value)} /></td>
                 <td className={tdNum + " text-[var(--muted)]"}>{unitsFromBoxes(it.boxQty, it.packsPerBox)}</td>
-                <td className="px-2 py-1.5"><input className={input} value={it.batchNo} onChange={(e) => upd(it.id, "batchNo", e.target.value)} /></td>
+                <td className="w-32 px-2 py-1.5"><input className={input} value={it.batchNo} onChange={(e) => upd(it.id, "batchNo", e.target.value)} /></td>
                 <td className="px-2 py-1.5"><input type="date" className={input} value={it.mfgDate} onChange={(e) => upd(it.id, "mfgDate", e.target.value)} /></td>
                 <td className="px-2 py-1.5"><input type="date" className={input} value={it.expDate} onChange={(e) => upd(it.id, "expDate", e.target.value)} /></td>
                 <td className={tdNum + " whitespace-nowrap text-[var(--muted)]"}>
                   {fmtNum(toNumber(it.boxQty) * toNumber(it.netWt))} / {fmtNum(toNumber(it.boxQty) * toNumber(it.grossWt))}
+                </td>
+                <td className="whitespace-nowrap px-2 py-1.5">
+                  <button type="button" className={btnGhost} aria-label={`Split ${it.name} across containers`}
+                    onClick={() => splitLine(it.id)}>Split</button>
+                  {it.splitOf && (
+                    <button type="button" className="ml-1.5 align-middle" aria-label={`Undo the split of ${it.name}`}
+                      onClick={() => dropSplit(it.id)}>
+                      <Trash2 className="h-4 w-4 text-[var(--muted)] hover:text-[var(--status-danger)]" />
+                    </button>
+                  )}
                 </td>
               </tr>
             ))}
@@ -3554,6 +3641,16 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
           A line nobody assigned cannot be placed in a block, so it falls to
           the end under no container — say so here, while it can still be
           fixed, rather than letting it be found on the printed invoice. */}
+      {shortLines.length > 0 && (
+        <p className="mb-6 flex items-start gap-2 text-xs text-[var(--status-warn)]">
+          <TriangleAlert className="mt-px h-3.5 w-3.5 shrink-0" />
+          <span>
+            The boxes on this invoice no longer match what was ordered.{" "}
+            {shortLines.map((r) => `${r.name}: ${fmtNum(r.going)} going, ${fmtNum(r.boxes)} ordered`).join("; ")}.{" "}
+            A part shipment is fine — this is only here so a split that does not add up is not found on the printed invoice.
+          </span>
+        </p>
+      )}
       {namedContainers.length > 1 && items.some((it) => !it.containerNo) && (
         <p className="mb-6 flex items-start gap-2 text-xs text-[var(--status-warn)]">
           <TriangleAlert className="mt-px h-3.5 w-3.5 shrink-0" />
