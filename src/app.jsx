@@ -40,7 +40,7 @@ import {
 } from "./lib/payloads.js";
 import { splitLine, unsplitLine, splitAcross, boxesShort } from "./lib/shipment-lines.js";
 import { invoiceBrief, proformaBrief, partyBrief, quotationBrief } from "./lib/briefing.js";
-import { findParties, partyFile, daysOpen } from "./lib/party-file.js";
+import { findParties, partyFile, daysOpen, searchKey } from "./lib/party-file.js";
 import {
   card, panel, input, btn, btnGhost, th, td, tdNum, label, errText,
   Field, Band, Chip, PageHead, PageNote, PanelHead, Figures, MonthBars, Section, ErrorPanel, ExcelButton, Dialog, ToolMenu, ListTools,
@@ -670,16 +670,35 @@ function Overview({ onNavigate }) {
    "where are we with Romco?" — and answering it meant opening three screens.
    Every figure here is counted from the lists the console already holds, so
    it cannot disagree with the table it came from. */
-function PartyFinder({ onNavigate }) {
+/* initialQuery is only ever passed by a test — there is no typing in an
+   SSR render, so it is the only way to draw the list and prove the first
+   result comes up lit. In the console it is always empty. */
+export function PartyFinder({ onNavigate, initialQuery = "" }) {
   const { store, can } = useApp();
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialQuery);
   const [pickedId, setPickedId] = useState("");
+  // Which result the arrow keys are sitting on. The first is lit the moment
+  // the list appears, so Enter alone opens the obvious answer.
+  const [cursor, setCursor] = useState(0);
 
   const matches = useMemo(() => findParties(store.parties, query), [store.parties, query]);
   const picked = store.parties.find((p) => p.id === pickedId);
   const file = useMemo(() => (picked ? partyFile(picked, store) : null), [picked, store]);
 
-  const choose = (p) => { setPickedId(p.id); setQuery(""); };
+  const choose = (p) => { setPickedId(p.id); setQuery(""); setCursor(0); };
+  const retype = (v) => { setQuery(v); setCursor(0); };
+
+  /* The box hands the arrow keys, Enter and Escape to the list under it, so
+     a buyer is opened without reaching for the mouse (2026-12-19). A key the
+     list does not want falls through and types as normal. */
+  const onKey = (e) => {
+    const act = searchKey(e.key, cursor, matches.length);
+    if (!act) return;
+    if (act.close) { if (!query) return; e.preventDefault(); retype(""); return; }
+    e.preventDefault();
+    if (act.pick !== undefined) choose(matches[act.pick]);
+    else setCursor(act.cursor);
+  };
 
   return (
     <div className={card + " overflow-hidden"}>
@@ -689,18 +708,26 @@ function PartyFinder({ onNavigate }) {
         <div className="relative mt-3">
           <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--muted)]" />
           <input className={input + " pl-9"} value={query} placeholder="Romco, EX000006, Romania"
-            aria-label="Search for a buyer" onChange={(e) => setQuery(e.target.value)} />
+            aria-label="Search for a buyer" onChange={(e) => retype(e.target.value)} onKeyDown={onKey}
+            role="combobox" aria-expanded={matches.length > 0} aria-controls="buyer-matches"
+            aria-autocomplete="list" autoComplete="off"
+            aria-activedescendant={matches.length > 0 ? `buyer-match-${cursor}` : undefined} />
         </div>
         {query.trim().length >= 2 && (
           <div className="mt-2">
             {matches.length === 0 ? (
               <p className="text-sm text-[var(--muted)]">No buyer on file matches that.</p>
             ) : (
-              <ul className="divide-y divide-[var(--line)] rounded-lg border border-[var(--line)]">
-                {matches.map((p) => (
-                  <li key={p.id}>
-                    <button onClick={() => choose(p)}
-                      className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-[var(--accent-soft)]">
+              <>
+              <ul id="buyer-matches" role="listbox" aria-label="Buyers found"
+                className="divide-y divide-[var(--line)] overflow-hidden rounded-lg border border-[var(--line)]">
+                {matches.map((p, i) => (
+                  <li key={p.id} id={`buyer-match-${i}`} role="option" aria-selected={i === cursor}>
+                    <button onClick={() => choose(p)} onMouseEnter={() => setCursor(i)} tabIndex={-1}
+                      className={"flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm "
+                        + (i === cursor
+                          ? "bg-[var(--accent-soft)] text-[var(--text)] shadow-[inset_2px_0_0_var(--accent)]"
+                          : "")}>
                       <span>{p.buyerName}</span>
                       <span className="shrink-0 text-xs text-[var(--muted)]">
                         {p.partyCode ? p.partyCode + " · " : ""}{p.country}
@@ -709,6 +736,10 @@ function PartyFinder({ onNavigate }) {
                   </li>
                 ))}
               </ul>
+              <p className="mt-1.5 text-xs text-[var(--muted)]">
+                ↑ ↓ to move · Enter to open · Esc to clear
+              </p>
+              </>
             )}
           </div>
         )}
