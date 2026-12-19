@@ -70,9 +70,17 @@ describe("every screen renders", () => {
     expect(html).not.toContain("Create account");
   });
 
-  it("overview", () => {
+  /* 2026-12-19: the owner dropped the "Awaiting shipment" and "Recent
+     activity" panels and asked for a buyer look-up in their place. */
+  it("overview — the counts and the buyer look-up, and neither dropped panel", () => {
     const html = draw(<Overview onNavigate={() => {}} />);
-    expect(html).toContain("DS-PI-INTL-2026-0001");
+    expect(html).toContain("Look up a buyer");
+    expect(html).toContain("Parties on file");
+    expect(html).not.toContain("Awaiting shipment");
+    expect(html).not.toContain("Recent activity");
+    // Nothing is listed until a buyer is chosen.
+    expect(html).toContain("Nothing chosen yet");
+    expect(html).not.toContain("DS-PI-INTL-2026-0001");
   });
 
   it("parties — list, Excel, add and edit forms", () => {
@@ -172,18 +180,15 @@ describe("the overview never reveals a section the account does not hold", () =>
   it("quotations only: the quotation count, nothing about parties, proformas or shipments", () => {
     const html = draw(<Overview onNavigate={() => {}} />, only(["overview", "quotations"]));
     expect(html).toContain("Quotations");
-    for (const s of ["Parties on file", "Open proforma", "Shipments invoiced", "Awaiting shipment", "Recent activity"]) {
+    for (const s of ["Parties on file", "Open proforma", "Shipments invoiced", "Look up a buyer"]) {
       expect(html).not.toContain(s);
     }
   });
-  it("proforma without shipments: sees what is awaiting shipment, but no link into Shipments", () => {
-    const html = draw(<Overview onNavigate={() => {}} />, only(["overview", "proforma"]));
-    expect(html).toContain("Awaiting shipment");
-    expect(html).not.toContain("Go to shipments");
-    expect(html).not.toContain("Shipments invoiced");
-  });
-  it("recent activity needs the users grant", () => {
-    expect(draw(<Overview onNavigate={() => {}} />, only(["overview"]))).not.toContain("Recent activity");
-    expect(draw(<Overview onNavigate={() => {}} />, only(["overview", "users"]))).toContain("Recent activity");
+  /* The look-up reads a buyer's whole file, so it is behind the Parties
+     grant — an account without it must not reach a buyer's name, orders or
+     figures from the front page. */
+  it("the buyer look-up needs the parties grant", () => {
+    expect(draw(<Overview onNavigate={() => {}} />, only(["overview", "proforma"]))).not.toContain("Look up a buyer");
+    expect(draw(<Overview onNavigate={() => {}} />, only(["overview", "parties"]))).toContain("Look up a buyer");
   });
 });

@@ -173,7 +173,8 @@ export function PageHead({ title, blurb, line }) {
 export function Figures({ items }) {
   if (!items || items.length === 0) return null;
   return (
-    <div className="mb-7 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+    <div className={"mb-7 grid gap-3 sm:grid-cols-2 "
+      + (items.length % 4 === 0 ? "lg:grid-cols-4" : "lg:grid-cols-3")}>
       {items.map((f) => (
         <div key={f.label} className="rounded-xl bg-[var(--panel)] px-4 py-3">
           <p className="text-xs text-[var(--muted)]">{f.label}</p>
@@ -182,6 +183,84 @@ export function Figures({ items }) {
       ))}
     </div>
   );
+}
+
+/* A month-by-month column chart of one buyer's shipped value.
+   One series, so one hue and no legend — the heading says what is plotted.
+   Columns are capped at 24px and never fill their slot, the data-end is
+   rounded and the baseline is square, neighbours are kept apart by a gap in
+   the surface colour rather than by a stroke, and the gridlines are hairline
+   and recessive. Only the biggest month and the newest carry a printed
+   figure; every month carries its own on hover, and the invoice list under
+   the chart is the table view, so no value is locked inside the picture. */
+export function MonthBars({ months, currency, money }) {
+  const data = months || [];
+  if (data.length === 0) return null;
+  // Drawn at roughly the width it is shown at, so the 24px cap on a column
+  // is 24 real pixels rather than 24 units stretched to twice that.
+  const W = 1100, H = 300, padL = 56, padR = 8, padT = 26, padB = 30;
+  const plotW = W - padL - padR, plotH = H - padT - padB;
+  const peak = Math.max(...data.map((m) => m.value), 0);
+  const top = niceTop(peak);
+  const band = plotW / data.length;
+  const barW = Math.min(24, Math.max(4, band - 6));
+  const y = (v) => padT + plotH - (top === 0 ? 0 : (v / top) * plotH);
+  const biggest = data.reduce((best, m, i) => (m.value > data[best].value ? i : best), 0);
+  const newest = data.length - 1;
+  const shown = new Set([biggest, newest].filter((i) => data[i].value > 0));
+
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img"
+      aria-label={`Shipped value by month, ${data[0].label} ${data[0].year} to ${data[newest].label} ${data[newest].year}`}>
+      {[0, top].map((v) => (
+        <g key={v}>
+          <line x1={padL} x2={W - padR} y1={y(v)} y2={y(v)} stroke="var(--line)" strokeWidth="1" />
+          <text x={padL - 10} y={y(v) + 4} textAnchor="end" className="fill-[var(--muted)] text-[11px]">{compact(v)}</text>
+        </g>
+      ))}
+      {data.map((m, i) => {
+        const x = padL + i * band + (band - barW) / 2;
+        const h = Math.max(0, padT + plotH - y(m.value));
+        return (
+          <g key={m.key}>
+            {h > 0 && (
+              <path d={roundedTop(x, y(m.value), barW, h, 4)} fill="var(--accent)">
+                <title>{`${m.label} ${m.year}: ${money(m.value, currency)}`}</title>
+              </path>
+            )}
+            {shown.has(i) && (
+              <text x={x + barW / 2} y={y(m.value) - 8} textAnchor="middle" className="fill-[var(--text)] text-[11px]">{compact(m.value)}</text>
+            )}
+            <text x={x + barW / 2} y={H - 9} textAnchor="middle" className="fill-[var(--muted)] text-[11px]">{m.label}</text>
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+/* A column with a rounded data-end and a square baseline. */
+function roundedTop(x, yTop, w, h, r) {
+  const k = Math.min(r, h, w / 2);
+  return `M ${x} ${yTop + h} L ${x} ${yTop + k} Q ${x} ${yTop} ${x + k} ${yTop}`
+    + ` L ${x + w - k} ${yTop} Q ${x + w} ${yTop} ${x + w} ${yTop + k}`
+    + ` L ${x + w} ${yTop + h} Z`;
+}
+
+// Axis ticks land on round numbers; full under 10,000, compact above it.
+function niceTop(peak) {
+  if (peak <= 0) return 0;
+  const mag = Math.pow(10, Math.floor(Math.log10(peak)));
+  for (const step of [1, 1.5, 2, 2.5, 3, 4, 5, 7.5, 10]) {
+    if (peak <= step * mag) return step * mag;
+  }
+  return 10 * mag;
+}
+function compact(v) {
+  if (v === 0) return "0";
+  if (v >= 1e6) return `${Math.round(v / 1e5) / 10}M`;
+  if (v >= 1e4) return `${Math.round(v / 1e2) / 10}K`;
+  return Math.round(v).toLocaleString("en-IN");
 }
 
 /* A round-cornered button over a table that opens a small panel under it

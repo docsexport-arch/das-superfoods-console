@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { BOOT_TIMEOUT_MS } from "./config.js";
 import { sb, call, fetchStore, adminApi, emptyStore, accessOf, userFromRow, partyNames, otherNames, withTimeout, humanise, logExport } from "./lib/db.js";
-import { todayIST, fmtDate, fmtWhen, waitingText, daysSince, fmtNum, fmtMoney, amountInWords, tempId, toNumber, unitsFromBoxes, WEIGHT_UNITS, weightUnitOf, kgFromWeight, weightFromKg, conditionsFromText, conditionsToText, shelfLifeText, SHELF_LIFE_UNITS, PACKING_TYPES, masterSuggestions, gramsFromWeight, weightFromGrams, packWeightText, packLabel, QUOTE_CURRENCIES, quoteCurrencyOf, docMoney, docAmountInWords } from "./lib/format.js";
+import { todayIST, fmtDate, fmtWhen, waitingText, daysSince, fmtNum, fmtMoney, amountInWords, tempId, toNumber, unitsFromBoxes, WEIGHT_UNITS, weightUnitOf, kgFromWeight, weightFromKg, conditionsFromText, conditionsToText, shelfLifeText, SHELF_LIFE_UNITS, PACKING_TYPES, masterSuggestions, gramsFromWeight, weightFromGrams, packWeightText, packLabel, QUOTE_CURRENCIES, quoteCurrencyOf, docMoney, docAmountInWords, contactBits } from "./lib/format.js";
 import { quotationTotals, proformaTotals, shipmentTotals, freightIntoRate, chargeRows, chargesTotal, chargesForShipment } from "./lib/money.js";
 import { computeMigrationDrift, describeDrift } from "./lib/migrations.js";
 // The shape a buyer's documents take (db/040): the blocks that can be left
@@ -40,9 +40,10 @@ import {
 } from "./lib/payloads.js";
 import { splitLine, unsplitLine, splitAcross, boxesShort } from "./lib/shipment-lines.js";
 import { invoiceBrief, proformaBrief, partyBrief, quotationBrief } from "./lib/briefing.js";
+import { findParties, partyFile, daysOpen } from "./lib/party-file.js";
 import {
   card, panel, input, btn, btnGhost, th, td, tdNum, label, errText,
-  Field, Band, Chip, PageHead, PageNote, PanelHead, Figures, Section, ErrorPanel, ExcelButton, Dialog, ToolMenu, ListTools,
+  Field, Band, Chip, PageHead, PageNote, PanelHead, Figures, MonthBars, Section, ErrorPanel, ExcelButton, Dialog, ToolMenu, ListTools,
 } from "./ui.jsx";
 
 const THEME_KEY = "das-superfoods-erp/theme";
@@ -653,51 +654,193 @@ function Overview({ onNavigate }) {
         {can("shipments") && <Stat label="Invoices raised" value={store.finalInvoices.length} />}
       </div>
 
-      {(can("proforma") || can("shipments")) && openPis.length > 0 && (
-        <div className={card + " overflow-hidden"}>
-          <div className="flex items-center justify-between border-b border-[var(--line)] px-5 py-4">
-            <p className="font-display text-lg">Awaiting shipment</p>
-            {can("shipments") && (
-              <button onClick={() => onNavigate("shipments")} className="flex items-center gap-1 text-sm text-[var(--accent)]">
-                Go to invoices <ChevronRight className="h-3.5 w-3.5" />
-              </button>
+      {can("parties") && <PartyFinder onNavigate={onNavigate} />}
+
+    </div>
+  );
+}
+
+
+/* The buyer's file, on the overview (2026-12-19). The owner: "there is a
+   option of search, where we can search any party and find all related
+   details like, open pi, created invoice, sales graph, pending orders and
+   all related details."
+
+   The desk's question is nearly always about a buyer, not a document —
+   "where are we with Romco?" — and answering it meant opening three screens.
+   Every figure here is counted from the lists the console already holds, so
+   it cannot disagree with the table it came from. */
+function PartyFinder({ onNavigate }) {
+  const { store, can } = useApp();
+  const [query, setQuery] = useState("");
+  const [pickedId, setPickedId] = useState("");
+
+  const matches = useMemo(() => findParties(store.parties, query), [store.parties, query]);
+  const picked = store.parties.find((p) => p.id === pickedId);
+  const file = useMemo(() => (picked ? partyFile(picked, store) : null), [picked, store]);
+
+  const choose = (p) => { setPickedId(p.id); setQuery(""); };
+
+  return (
+    <div className={card + " overflow-hidden"}>
+      <div className="border-b border-[var(--line)] px-5 py-4">
+        <PanelHead title="Look up a buyer"
+          note="Type a name, a code or a country. Everything on file for that buyer comes back on one screen — open orders, invoices raised, what they buy and what it came to." />
+        <div className="relative mt-3">
+          <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--muted)]" />
+          <input className={input + " pl-9"} value={query} placeholder="Romco, EX000006, Romania"
+            aria-label="Search for a buyer" onChange={(e) => setQuery(e.target.value)} />
+        </div>
+        {query.trim().length >= 2 && (
+          <div className="mt-2">
+            {matches.length === 0 ? (
+              <p className="text-sm text-[var(--muted)]">No buyer on file matches that.</p>
+            ) : (
+              <ul className="divide-y divide-[var(--line)] rounded-lg border border-[var(--line)]">
+                {matches.map((p) => (
+                  <li key={p.id}>
+                    <button onClick={() => choose(p)}
+                      className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-[var(--accent-soft)]">
+                      <span>{p.buyerName}</span>
+                      <span className="shrink-0 text-xs text-[var(--muted)]">
+                        {p.partyCode ? p.partyCode + " · " : ""}{p.country}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
             )}
           </div>
-          <table className="w-full">
-            <thead className="bg-[var(--panel)]">
-              <tr><th className={th}>Document</th><th className={th}>Buyer</th><th className={th}>Value</th></tr>
-            </thead>
-            <tbody>
-              {openPis.map((pi) => (
-                <tr key={pi.id} className="border-t border-[var(--line)]">
-                  <td className={td + " font-num text-xs"}>{pi.docNo}</td>
-                  <td className={td}>{pi.buyerName}</td>
-                  <td className={td}>{fmtMoney(pi.grandTotal ?? pi.totalValue, pi.currency)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+        )}
+      </div>
 
-      {can("users") && store.audit.length > 0 && (
-        <div className={card + " mt-6 p-5"}>
-          <p className="mb-4 font-display text-lg">Recent activity</p>
-          <ul className="space-y-2">
-            {store.audit.slice(0, 6).map((a) => (
-              <li key={a.id} className="flex gap-4 text-sm">
-                <span className="w-44 shrink-0 text-xs text-[var(--muted)]">{fmtWhen(a.at)}</span>
-                <span>{a.action}</span>
-                <span className="text-xs text-[var(--muted)]">{a.user}{a.detail ? ` — ${a.detail}` : ""}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
+      {!file ? (
+        <p className="px-5 py-8 text-center text-sm text-[var(--muted)]">
+          Nothing chosen yet. Search above to open a buyer's file.
+        </p>
+      ) : (
+        <PartyFileView file={file} onNavigate={onNavigate} onClear={() => setPickedId("")} can={can} />
       )}
     </div>
   );
 }
 
+function PartyFileView({ file, onNavigate, onClear, can }) {
+  const { party, currency, openPis, invoices, quotations, figures, months, products, lastShipped } = file;
+  const fig = figures.map((f) => ({
+    label: f.label,
+    value: f.plain ? fmtNum(f.value, 0) : fmtMoney(f.value, f.currency || currency),
+  }));
+
+  return (
+    <div className="p-5">
+      <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="font-display text-xl tracking-tight">{party.buyerName}</p>
+          <p className="mt-1 text-sm text-[var(--muted)]">
+            {[party.partyCode, party.country, party.type === "international" ? "International" : "India (private label)",
+              currency, party.shipmentTerm].filter(Boolean).join(" · ")}
+          </p>
+          <p className="mt-1 text-sm text-[var(--muted)]">{file.line}</p>
+        </div>
+        <button onClick={onClear} className={btnGhost}>Clear</button>
+      </div>
+
+      <Figures items={fig} />
+
+      {contactBits(party).length > 0 && (
+        <p className="mb-6 text-xs text-[var(--muted)]">{contactBits(party).join(" · ")}</p>
+      )}
+
+      {months.length > 0 && (
+        <div className="mb-6">
+          <PanelHead title="Shipped value by month" className="mb-2"
+            note={`In ${currency || "the buyer's currency"}, from the commercial invoice. Hover a column for its month.`} />
+          <MonthBars months={months} currency={currency} money={fmtMoney} />
+        </div>
+      )}
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <div>
+          <PanelHead title="Open orders" className="mb-2"
+            note="Proformas raised and not yet invoiced, oldest first." />
+          {openPis.length === 0 ? (
+            <p className="text-sm text-[var(--muted)]">Nothing open. Every proforma for this buyer has been invoiced.</p>
+          ) : (
+            <table className="w-full">
+              <thead><tr>
+                <th className={th}>Proforma</th><th className={th}>Raised</th>
+                <th className={th + " text-right"}>Boxes</th><th className={th + " text-right"}>Value</th>
+              </tr></thead>
+              <tbody>
+                {openPis.map((pi) => (
+                  <tr key={pi.id} className="border-t border-[var(--line)]">
+                    <td className={td + " font-num text-xs"}>{pi.docNo}</td>
+                    <td className={td + " text-[var(--muted)]"}>
+                      {fmtDate(pi.date)}
+                      <span className="ml-2 text-xs">{daysOpen(pi.date)} d</span>
+                    </td>
+                    <td className={tdNum}>{fmtNum(pi.totalBoxes, 0)}</td>
+                    <td className={tdNum}>{fmtMoney(pi.grandTotal ?? pi.totalValue, pi.currency)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+
+        <div>
+          <PanelHead title="Invoices raised" className="mb-2"
+            note={lastShipped ? `Newest first. Last shipped ${fmtDate(lastShipped)}.` : "Newest first."} />
+          {invoices.length === 0 ? (
+            <p className="text-sm text-[var(--muted)]">Nothing shipped to this buyer yet.</p>
+          ) : (
+            <table className="w-full">
+              <thead><tr>
+                <th className={th}>Invoice</th><th className={th}>Date</th>
+                <th className={th + " text-right"}>Boxes</th><th className={th + " text-right"}>Value</th>
+              </tr></thead>
+              <tbody>
+                {invoices.map((fi) => (
+                  <tr key={fi.id} className="border-t border-[var(--line)]">
+                    <td className={td + " font-num text-xs"}>{fi.docNo}</td>
+                    <td className={td + " text-[var(--muted)]"}>{fmtDate(fi.date)}</td>
+                    <td className={tdNum}>{fmtNum(fi.packingList.totalBoxes, 0)}</td>
+                    <td className={tdNum}>{fmtMoney(fi.commercialInvoice.total, fi.commercialInvoice.currency)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      </div>
+
+      {products.length > 0 && (
+        <div className="mt-6">
+          <PanelHead title="What they buy" className="mb-2" note="By boxes actually shipped, heaviest first." />
+          <ul className="flex flex-wrap gap-2">
+            {products.map((p) => (
+              <li key={p.name} className="rounded-lg bg-[var(--panel)] px-3 py-1.5 text-sm">
+                {p.name} <span className="font-num text-[var(--muted)]">{fmtNum(p.boxes, 0)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <div className="mt-6 flex flex-wrap gap-2">
+        {can("parties") && <button onClick={() => onNavigate("parties")} className={btnGhost}>Open party file</button>}
+        {can("proforma") && <button onClick={() => onNavigate("proforma")} className={btnGhost}>Proforma invoices</button>}
+        {can("shipments") && <button onClick={() => onNavigate("shipments")} className={btnGhost}>Invoices</button>}
+        {quotations.length > 0 && can("quotations") && (
+          <button onClick={() => onNavigate("quotations")} className={btnGhost}>
+            {quotations.length} quotation{quotations.length === 1 ? "" : "s"}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
 
 /* --------------------------------------------------------------- parties */
 function ProductRows({ products, setProducts, mode }) {
