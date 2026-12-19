@@ -254,20 +254,54 @@ describe("a shape is made once and picked by name (db/041)", () => {
     expect(html).not.toContain("Blocks to leave off");
   });
 
-  it("a new invoice arrives already on the buyer's shape", () => {
+  /* 2026-12-19, the owner: the shape is chosen on the BUYER, and that is the
+     whole point of having chosen it. The invoice does not ask again — it
+     simply comes out in the buyer's shape. So the picker is on the party
+     screen and nowhere else. */
+  it("an invoice is drawn in the buyer's shape without ever asking", () => {
     const html = draw(<ShipmentForm pi={pi} onSave={() => {}} onCancel={() => {}} />,
       { parties: [party], docShapes: [SHAPE] });
-    expect(html).toContain("Document shape");
-    expect(html).toMatch(/<option value="ffffffff-ffff-4fff-8fff-ffffffffffff" selected="">Nepal L\/C set<\/option>/);
+    // Nothing to choose, and nothing to read about choosing.
+    expect(html).not.toContain("Document shape");
+    expect(html).not.toContain("Drawn in");
+    expect(html).not.toContain("Nepal L/C set</option>");
+    // The shape is in force all the same: it names itself over the boxes it
+    // asks for, and the box it asks for is on the form.
+    expect(html).toMatch(/Nepal L\/C set(&quot;|")\s*asks for/);
+    expect(html).toContain("Documentary Credit No.");
   });
 
-  it("a buyer with no shape, and a console with none at all, read as the usual documents", () => {
+  it("a buyer with no shape gets the usual documents, and is not asked either", () => {
     const bare = { ...party, docFormatId: "" };
     const html = draw(<ShipmentForm pi={pi} onSave={() => {}} onCancel={() => {}} />,
       { parties: [bare], docShapes: [SHAPE] });
-    expect(html).toMatch(/<option value="" selected="">The usual documents<\/option>/);
+    expect(html).not.toContain("Document shape");
+    expect(html).not.toContain("The usual documents");
+    // No shape, so nothing extra is asked for.
+    expect(html).not.toContain("Documentary Credit No.");
+    // The picker still lives on the party screen, where the shape is chosen.
     const empty = draw(<PartyForm tab="international" onSave={() => {}} onCancel={() => {}} />, { docShapes: [] });
+    expect(empty).toContain("Document shape");
     expect(empty).toContain("No shapes have been made yet");
+  });
+
+  it("an invoice already raised keeps the shape it was drawn in", () => {
+    // The buyer has since moved to another shape. Paper already sent must
+    // not change under the desk, so the frozen one wins on an edit.
+    const moved = { ...party, docFormatId: "" };
+    const editing = {
+      id: "s1", docNo: "SF-1", date: "2026-11-20", exchangeRate: 83.25,
+      containerNo: "", vehicleNo: "", customSeal: "", lineSeal: "", portOfLoading: "Raxaul",
+      preCarriage: "Road", portOfReceipt: "", incoterm: "CIF", gstPercent: 5, freight: 0,
+      otherAdj: 0, otherReason: "", freightInRate: false,
+      taxInvoice: { consignee: "" }, commercialInvoice: { currency: "USD", consignee: "" },
+      items: pi.items, paymentTerm: "", proformas: [], containers: [],
+      docFormatId: SHAPE.id, docFormat: NEPAL, docFills: {},
+    };
+    const html = draw(<ShipmentForm pi={pi} editing={editing} onSave={() => {}} onCancel={() => {}} />,
+      { parties: [moved], docShapes: [SHAPE] });
+    expect(html).toMatch(/Nepal L\/C set(&quot;|")\s*asks for/);
+    expect(html).not.toContain("Document shape");
   });
 
   it("the shapes are made, changed and put away in one list on the party screen", () => {

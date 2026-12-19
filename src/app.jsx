@@ -3198,14 +3198,19 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
      container is stuffed the dates are known and the wording often moves
      with them. Edited here, neither the proforma nor the party changes. */
   const [paymentTerm, setPaymentTerm] = useState(saved.paymentTerm ?? (pi.paymentTerm || ""));
-  // Editing shows the shape this invoice was drawn in; raising shows the buyer's.
-  const [shapeId, setShapeId] = useState(() => saved.docFormatId ?? partyShape ?? "");
+  /* Which shape these documents are drawn in. It is NOT asked for here
+     (2026-12-19): the shape was chosen on the buyer, under Party creation,
+     and that is the whole point of having chosen it — the invoice, the
+     export invoice and the packing list simply come out in it. An invoice
+     already raised keeps the shape it was drawn in, whatever the buyer's
+     shape has become since; one being raised now follows the buyer's. */
+  const shapeId = saved.docFormatId ?? partyShape ?? "";
   // db/042: the credit number, the date, the truck — asked by the shape,
   // answered here, and different on every shipment.
   const [fills, setFills] = useState(() => docFills(saved.docFills));
-  // What the shape asks for and what it leaves off. The shape chosen on this
-  // form wins; an invoice whose shape has since been put away falls back to
-  // the copy frozen onto it, so its boxes do not vanish under the desk.
+  // What the shape asks for and what it leaves off. An invoice whose shape
+  // has since been put away falls back to the copy frozen onto it, so its
+  // boxes do not vanish under the desk.
   const chosenShape = (store.docShapes || []).find((x) => x.id === shapeId);
   const shapeFmt = docFormat(chosenShape ? chosenShape.format : (shapeId ? saved.docFormat : null));
   const askedFor = asked(shapeFmt);
@@ -3482,10 +3487,6 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
           </div>
         </React.Fragment>
       )}
-
-      {/* db/041: it starts as the buyer's shape; another can be named here. */}
-      <DocShapePicker value={shapeId} onChange={setShapeId}
-        note="Which shape this invoice, its export invoice and its packing list are drawn in. It starts as the buyer's own; naming another here changes this invoice and nothing else." />
 
       {/* db/042: what that shape asks for, answered for this shipment alone. */}
       {askedFor.length > 0 && (
