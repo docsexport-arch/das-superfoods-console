@@ -39,9 +39,10 @@ import {
   pick, PARTY_KEYS, PARTY_PRODUCT_KEYS, QUOTATION_KEYS, PROFORMA_KEYS, SHIPMENT_KEYS, COMPANY_KEYS, DRAFT_KEYS, DOC_FORMAT_KEYS,
 } from "./lib/payloads.js";
 import { splitLine, unsplitLine, splitAcross, boxesShort } from "./lib/shipment-lines.js";
+import { invoiceBrief, proformaBrief, partyBrief, quotationBrief } from "./lib/briefing.js";
 import {
   card, panel, input, btn, btnGhost, th, td, tdNum, label, errText,
-  Field, Band, Chip, PageHead, PageNote, PanelHead, Section, ErrorPanel, ExcelButton, Dialog, ToolMenu, ListTools,
+  Field, Band, Chip, PageHead, PageNote, PanelHead, Figures, Section, ErrorPanel, ExcelButton, Dialog, ToolMenu, ListTools,
 } from "./ui.jsx";
 
 const THEME_KEY = "das-superfoods-erp/theme";
@@ -1512,6 +1513,7 @@ function PartiesPage({ initialView = "create" }) {
     <div>
       <div className="flex items-start justify-between gap-6">
         <PageHead title={view === "create" ? "Party creation" : "View or edit parties"}
+          line={view === "create" ? "" : partyBrief(store.parties).line}
           blurb={view === "create"
             ? "Create a buyer, its consignee or ship-to, payment and shipment terms, and a rate for each product. Every quotation, proforma and invoice reads these."
             : "Every party on file, under International and Private label / India. Open one to edit it, or delete it."} />
@@ -2086,6 +2088,7 @@ function QuotationsPage({ initialView = "list" }) {
     <div>
       <div className="flex items-start justify-between gap-6">
         <PageHead title={view === "create" ? "New quotation" : "Quotations"}
+          line={view === "create" ? "" : quotationBrief(store.quotations).line}
           blurb={view === "create"
             ? "Price a first-time inquiry, before the buyer is set up as a party. Box rate only, no per-jar rate. IGST is added for Indian buyers only."
             : "Every quotation raised, newest first. Open one to edit it, download it as PDF or Word, or delete it."} />
@@ -3001,6 +3004,8 @@ function ProformaPage({ initialTab = "open" }) {
     status: (pi) => <td key="status" className={td}>{pi.linkedFinalInvoiceId ? <Chip tone="ok">Invoiced</Chip> : <Chip tone="warn">Open</Chip>}</td>,
   };
 
+  const brief = proformaBrief(list);
+
   const exportList = async (close) => {
     setExporting(true);
     setSaveError(await attempt(async () => {
@@ -3014,7 +3019,9 @@ function ProformaPage({ initialTab = "open" }) {
 
   return (
     <div>
-      <PageHead title="Proforma invoices" blurb="Raised against a buyer's purchase order. A proforma leaves the open list once its shipment is invoiced; the record is kept." />
+      <PageHead title="Proforma invoices" line={brief.line}
+        blurb="Raised against a buyer's purchase order. A proforma leaves the open list once its shipment is invoiced; the record is kept." />
+      <Figures items={brief.figures} />
 
       <div className="mb-5 flex items-center justify-between">
         <div className="flex gap-1 rounded-lg border border-[var(--line)] p-1">
@@ -4238,6 +4245,8 @@ function ShipmentsPage() {
     exchangeRate: (fi) => <td key="exchangeRate" className={tdNum + " text-[var(--muted)]"}>{fmtNum(fi.exchangeRate)}</td>,
   };
 
+  const brief = invoiceBrief(invoices, openPis);
+
   const exportList = async (close) => {
     setExporting(true);
     setSaveError(await attempt(async () => {
@@ -4251,7 +4260,9 @@ function ShipmentsPage() {
 
   return (
     <div>
-      <PageHead title="Invoice" blurb="Raised after stuffing, against the boxes actually packed. One entry produces three documents: the tax invoice, the commercial invoice and the packing list." />
+      <PageHead title="Invoice" line={brief.line}
+        blurb="Raised after stuffing, against the boxes actually packed. One entry produces three documents: the tax invoice, the commercial invoice and the packing list." />
+      <Figures items={brief.figures} />
 
       <div aria-live="polite">
         {saveError && <p className={errText + " mb-4"}>{saveError}</p>}

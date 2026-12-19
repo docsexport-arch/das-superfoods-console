@@ -151,13 +151,35 @@ export function PageNote({ text, name = "What this page is for", small = false }
   );
 }
 
-export function PageHead({ title, blurb }) {
+/* The editorial head (2026-12-19). The headline is the serif, large; under
+   it one plain sentence saying what is actually on the page — "9 invoices
+   raised · 3 proformas waiting to be invoiced." A page that opens with a
+   label alone makes the reader work out the state from the table. */
+export function PageHead({ title, blurb, line }) {
   return (
     <div className="mb-8">
       <div className="flex items-center gap-2.5">
-        <h1 className="font-display text-3xl tracking-tight text-[var(--text)]">{title}</h1>
+        <h1 className="font-display text-[2rem] leading-[1.15] tracking-tight text-[var(--text)]">{title}</h1>
         {blurb && <PageNote text={blurb} />}
       </div>
+      {line && <p className="mt-2 text-sm text-[var(--muted)]">{line}</p>}
+    </div>
+  );
+}
+
+/* The figures beside the headline: label above, number below, on the warm
+   panel with no border — they are a reading, not a card to click. Numbers
+   take the mono face so columns of them line up. */
+export function Figures({ items }) {
+  if (!items || items.length === 0) return null;
+  return (
+    <div className="mb-7 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      {items.map((f) => (
+        <div key={f.label} className="rounded-xl bg-[var(--panel)] px-4 py-3">
+          <p className="text-xs text-[var(--muted)]">{f.label}</p>
+          <p className="mt-1 font-num text-xl tracking-tight text-[var(--text)]">{f.value}</p>
+        </div>
+      ))}
     </div>
   );
 }
