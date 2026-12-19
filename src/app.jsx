@@ -3549,6 +3549,17 @@ function ShipmentForm({ pi, draft, editing, onSave, onSaveDraft, onCancel, error
           </tbody>
         </table>
       </div>
+      {/* db/050: with two containers the documents draw the lines in container
+          order, each container's marks and seals once against its own block.
+          A line nobody assigned cannot be placed in a block, so it falls to
+          the end under no container — say so here, while it can still be
+          fixed, rather than letting it be found on the printed invoice. */}
+      {namedContainers.length > 1 && items.some((it) => !it.containerNo) && (
+        <p className="mb-6 flex items-start gap-2 text-xs text-[var(--status-warn)]">
+          <TriangleAlert className="mt-px h-3.5 w-3.5 shrink-0" />
+          {items.filter((it) => !it.containerNo).length} of {items.length} lines do not say which container they are packed in, so the invoice and the packing list cannot show them under one. Pick a container against each line above.
+        </p>
+      )}
       {missingWeights && (
         <p className="mb-6 flex items-start gap-2 text-xs text-[var(--status-warn)]">
           <TriangleAlert className="mt-px h-3.5 w-3.5 shrink-0" />

@@ -178,22 +178,73 @@ describe("what the documents say", () => {
     ]);
   });
 
-  it("with two containers the Marks column says, line by line, where each sits", () => {
-    const s = {
-      date: "2026-11-20", piNo: piOne.docNo, piDate: piOne.date, exchangeRate: 83.25, incoterm: "FOB",
-      proformas: twoPis.proformas,
-      containers: [{ no: "ABCU1234567", customsSeal: "CS-1", vehicleNo: "", lineSeal: "" },
-        { no: "ZZZU7654321", customsSeal: "CS-9", vehicleNo: "", lineSeal: "" }],
-      items: [line({ containerNo: "ABCU1234567", piNo: "SFPI2627EXP056" }),
-        line({ id: "l2", name: "Peanut Butter Crunchy 340g", containerNo: "ZZZU7654321", piNo: "SFPI2627EXP057" })],
-      taxInvoice: {}, commercialInvoice: {}, packingList: {},
-    };
+  // Two containers, and the lines deliberately typed out of order: the first
+  // and third belong to the second container, the second to the first.
+  const twoBoxes = (over = {}) => ({
+    date: "2026-11-20", piNo: piOne.docNo, piDate: piOne.date, exchangeRate: 83.25, incoterm: "FOB",
+    proformas: twoPis.proformas,
+    containers: [{ no: "ABCU1234567", customsSeal: "CS-1", vehicleNo: "GJ01AT3588", lineSeal: "LG01010454" },
+      { no: "ZZZU7654321", customsSeal: "CS-9", vehicleNo: "", lineSeal: "" }],
+    items: [
+      line({ id: "l1", name: "Crunchy 400g", containerNo: "ZZZU7654321", piNo: "SFPI2627EXP057" }),
+      line({ id: "l2", name: "Smooth 400g", containerNo: "ABCU1234567", piNo: "SFPI2627EXP056" }),
+      line({ id: "l3", name: "All Natural 400g", containerNo: "ZZZU7654321", piNo: "SFPI2627EXP057" }),
+    ],
+    taxInvoice: {}, commercialInvoice: {}, packingList: {}, ...over });
+  const pagesOf = (s) => shipmentDocModel(s, piOne, shipmentCompany(s, {})).pages;
+
+  it("draws the lines in container order, each container's marks once above its own block", () => {
     // The commercial invoice, the export invoice and the packing list all
-    // draw from the same goods cells, so checking one checks all three.
-    const page = shipmentDocModel(s, piOne, shipmentCompany(s, {})).pages[0];
-    const marksOf = (i) => page.lines[i][0];
-    expect(marksOf(0)).toEqual(["Container ABCU1234567", "Custom seal CS-1"]);
-    expect(marksOf(1)).toEqual(["Container ZZZU7654321", "Custom seal CS-9"]);
+    // draw from the same rows, so what holds on one holds on all three.
+    for (const page of pagesOf(twoBoxes())) {
+      const marks = page.lines.map((r) => r[0]);
+      const names = page.lines.map((r) => (Array.isArray(r[3]) ? r[3][0] : r[3]));
+      // Container 1 first, named once; then a blank row; then container 2.
+      expect(marks[0]).toEqual(["Container ABCU1234567", "Custom seal CS-1", "Vehicle GJ01AT3588", "Line seal LG01010454"]);
+      expect(names[0]).toBe("Smooth 400g");
+      expect(page.lines[1].every((c) => c === "")).toBe(true);
+      expect(marks[2]).toEqual(["Container ZZZU7654321", "Custom seal CS-9"]);
+      expect(names[2]).toBe("Crunchy 400g");
+      // The second line of a block carries no marks — the block is named once.
+      expect(marks[3]).toEqual([]);
+      expect(names[3]).toBe("All Natural 400g");
+      expect(page.lines).toHaveLength(4);
+    }
+  });
+
+  it("the blank row is as wide as the table, so no column is left short", () => {
+    for (const page of pagesOf(twoBoxes())) {
+      expect(page.lines[1]).toHaveLength(page.columns.length);
+    }
+  });
+
+  it("a line nobody assigned falls to the end, under no container", () => {
+    const s = twoBoxes();
+    s.items[2] = line({ id: "l3", name: "All Natural 400g", containerNo: "", piNo: "SFPI2627EXP057" });
+    const page = pagesOf(s)[0];
+    const names = page.lines.map((r) => (Array.isArray(r[3]) ? r[3][0] : r[3]));
+    expect(names).toEqual(["Smooth 400g", "", "Crunchy 400g", "", "All Natural 400g"]);
+    // It is not guessed into a container: its marks cell is empty.
+    expect(page.lines[4][0]).toEqual([]);
+  });
+
+  it("every line is drawn exactly once, whatever the order", () => {
+    for (const page of pagesOf(twoBoxes())) {
+      const names = page.lines.map((r) => (Array.isArray(r[3]) ? r[3][0] : r[3])).filter((n) => n !== "");
+      expect(names.slice().sort()).toEqual(["All Natural 400g", "Crunchy 400g", "Smooth 400g"]);
+    }
+  });
+
+  it("two containers but nothing assigned is left alone, not guessed at", () => {
+    const s = twoBoxes();
+    s.items = s.items.map((it) => ({ ...it, containerNo: "" }));
+    const page = pagesOf(s)[0];
+    // No blank rows, and the whole marks block in the first cell — the old
+    // behaviour, because there is nothing to group by.
+    expect(page.lines).toHaveLength(3);
+    expect(page.lines[0][0]).toEqual([
+      "Container 1: ABCU1234567", "Custom seal CS-1", "Vehicle GJ01AT3588", "Line seal LG01010454",
+      "Container 2: ZZZU7654321", "Custom seal CS-9"]);
   });
 
   it("with one container the whole block stays in the first row, as it always did", () => {
@@ -204,6 +255,7 @@ describe("what the documents say", () => {
       taxInvoice: {}, commercialInvoice: {}, packingList: {},
     };
     const page = shipmentDocModel(s, piOne, shipmentCompany(s, {})).pages[0];
+    expect(page.lines).toHaveLength(2);
     expect(page.lines[0][0]).toEqual(["Container ABCU1234567", "Custom seal CS-1"]);
     expect(page.lines[1][0]).toEqual([]);
   });
@@ -231,6 +283,12 @@ describe("raising the invoice", () => {
   it("a proforma already invoiced is not offered", () => {
     expect(form([piOne, { ...piTwo, linkedFinalInvoiceId: "ssssssss" }]))
       .not.toContain('aria-label="Also invoice SFPI2627EXP057"');
+  });
+
+  it("says so when a line has not been put in a container", () => {
+    // The warning only makes sense once there are two to choose between.
+    expect(appSource).toContain("namedContainers.length > 1 && items.some((it) => !it.containerNo)");
+    expect(appSource).toContain("do not say which container they are packed in");
   });
 
   it("starts with one container and can take another", () => {

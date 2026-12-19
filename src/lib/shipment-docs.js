@@ -240,21 +240,33 @@ export function shipmentDocModel(s, pi, company = {}) {
   // are counted in the Qty column, totalled under it, and said again on the
   // packing list. Saying it inside the description as well read as part of the
   // first product's name.
-  /* db/050: with two containers the Marks column says, line by line, which one
-     that line is packed in — that is what the column is for, and a buyer
-     stripping a container needs to read it off the invoice. With one
-     container the whole block stays in the first row's cell, as before. A
-     line the desk left unassigned prints nothing, which is honest: the
-     console does not guess which container it went into. */
+  /* db/050: when the goods fill more than one container the lines are drawn
+     in CONTAINER ORDER — each container's number and seals printed once
+     against its own block of lines, with a blank row between the blocks.
+     That is how the desk writes the invoice by hand, and it is the only
+     layout that answers the question the Marks column exists to answer:
+     which goods, and which batches, are inside which box. Repeating the
+     container against every line reads as noise; printing both containers
+     stacked in the first cell says nothing at all about what is in each.
+
+     A line the desk left unassigned falls to the end, under no container.
+     The console does not guess which box it went into.
+
+     With one container nothing changes: the whole marks block sits in the
+     first row's cell, exactly as it always did. */
   const cons = containersOf(s);
-  const perLine = cons.length > 1 && (m.lines || []).some((l) => l.containerNo);
-  const lineMarks = (l, i) => {
-    if (!perLine) return i === 0 ? marks : [];
-    const c = cons.find((x) => x.no === l.containerNo);
-    return c ? containerMarks(c, "") : [];
-  };
-  const goodsCells = (l, i) => [
-    ...(hides(fmt, "marks") ? [] : [lineMarks(l, i)]),
+  const grouped = cons.length > 1 && (m.lines || []).some((l) => l.containerNo);
+  const rows = grouped
+    ? [
+        ...cons.map((c) => ({ marks: containerMarks(c, ""), ls: m.lines.filter((l) => l.containerNo === c.no) })),
+        { marks: [], ls: m.lines.filter((l) => !cons.some((c) => c.no === l.containerNo)) },
+      ]
+        .filter((g) => g.ls.length > 0)
+        .flatMap((g, gi) => g.ls.map((l, li) => ({ line: l, marks: li === 0 ? g.marks : [], gap: gi > 0 && li === 0 })))
+    : m.lines.map((l, i) => ({ line: l, marks: i === 0 ? marks : [], gap: false }));
+
+  const goodsCells = (l, cellMarks) => [
+    ...(hides(fmt, "marks") ? [] : [cellMarks]),
     ...(hides(fmt, "batch") ? [] : [filled([l.batchNo, l.mfgDate ? `MFG ${fmtDate(l.mfgDate)}` : "", l.expDate ? `Best before ${fmtDate(l.expDate)}` : ""])]),
     ...(hides(fmt, "hsn") ? [] : [l.hsn]),
     filled([
@@ -270,6 +282,14 @@ export function shipmentDocModel(s, pi, company = {}) {
   // count, so a totals label runs across the rest; a money row runs across
   // them and the rate column too.
   const goods = goodsColumns.length;
+  /* The body of a document's table: its own goods cells, plus whatever that
+     document puts after them, with a blank row wherever the container
+     changes. The PDF, the Word file and the Excel all read these same rows,
+     so the three can never disagree about what sits in which container. */
+  const bodyRows = (after, width) => rows.flatMap((r) => [
+    ...(r.gap ? [Array.from({ length: width }, () => "")] : []),
+    [...goodsCells(r.line, r.marks), ...after(r.line)],
+  ]);
   const weights = [
     // db/043: the two bold lines can go; a line of the desk's own put here stays.
     ...(hides(fmt, "weights") ? [] : [
@@ -345,7 +365,7 @@ export function shipmentDocModel(s, pi, company = {}) {
       columns: [...goodsColumns,
         { label: `Rate (${o.currency}) / Per Carton`, lines: [`Rate (${o.currency})`, "Per Carton"], width: 72, num: true },
         { label: `Amount (${o.currency})`, lines: ["Amount", `(${o.currency})`], width: 78, num: true }],
-      lines: m.lines.map((l, i) => [...goodsCells(l, i), `${sym} ${fmtNum(o.rate(l))}`, fmtNum(o.amount(l))]),
+      lines: bodyRows((l) => [`${sym} ${fmtNum(o.rate(l))}`, fmtNum(o.amount(l))], goods + 2),
       totals: [
         [{ text: o.totalLabel, span: goods - 1, strong: true }, { text: text(m.packing.boxes), strong: true },
           { text: "", bare: true }, { text: fmtNum(o.lineTotal), strong: true }],
@@ -430,7 +450,7 @@ export function shipmentDocModel(s, pi, company = {}) {
           { label: "Qty (Nos)", lines: ["Qty", "(Nos)"], width: 56, num: true },
           { label: "Net Wt. (Kgs)", lines: ["Net Wt.", "(Kgs)"], width: 66, num: true },
           { label: "Gross Wt. (Kgs)", lines: ["Gross Wt.", "(Kgs)"], width: 66, num: true }],
-        lines: m.lines.map((l, i) => [...goodsCells(l, i), text(l.units), fmtNum(l.net, 3), fmtNum(l.gross, 3)]),
+        lines: bodyRows((l) => [text(l.units), fmtNum(l.net, 3), fmtNum(l.gross, 3)], goods + 3),
         totals: [
           [
             { text: "Grand Total", span: goods - 1, strong: true }, { text: text(m.packing.boxes), strong: true },
