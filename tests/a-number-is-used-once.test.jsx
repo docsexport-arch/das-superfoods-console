@@ -23,15 +23,18 @@ import { EXPECTED_MIGRATION } from "../src/lib/migrations.js";
 import { humanise } from "../src/lib/db.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const read = (f) => readFileSync(join(root, "db", f), "utf8");
+// The repo stores CRLF; the assertions below are written with plain \n.
+const read = (f) => readFileSync(join(root, "db", f), "utf8").replace(/\r\n/g, "\n");
 const guard = read("051_a_number_is_used_once.sql");
 const fix = read("052_a_row_keeps_its_own_number.sql");
+const freed = read("053_a_deleted_number_comes_back.sql");
 
 describe("a number is used once", () => {
   it("the console expects both migrations", () => {
-    expect(EXPECTED_MIGRATION).toBe(52);
+    expect(EXPECTED_MIGRATION).toBe(53);
     expect(guard).toContain("values (51, '051_a_number_is_used_once')");
     expect(fix).toContain("values (52, '052_a_row_keeps_its_own_number')");
+    expect(freed).toContain("values (53, '053_a_deleted_number_comes_back')");
   });
 
   it("guards all three kinds of document, by their own names", () => {
@@ -49,10 +52,19 @@ describe("a number is used once", () => {
     expect(guard).toContain("security definer");
   });
 
-  it("a number on a DELETED document stays used", () => {
-    // No deleted_at filter in the trigger's look-up — that is the whole point.
-    const look = guard.slice(guard.indexOf("select exists"), guard.indexOf("if v_taken"));
-    expect(look).not.toContain("deleted_at");
+  /* db/051 blocked a used number for ever, deleted documents included. The
+     owner corrected it the same day: "if we delete the invoice, the invoice
+     number should usable. not blocked for whole system." An invoice raised by
+     mistake and removed within the hour has sent nothing to anybody, and the
+     series must not grow a permanent hole because of a typo. */
+  it("a number comes back into use when its document is deleted", () => {
+    const look = freed.slice(freed.indexOf("select exists"), freed.indexOf("if v_taken"));
+    expect(look).toContain("and deleted_at is null");
+  });
+
+  it("trigger and index now say the same thing: live rows only", () => {
+    expect(guard).toContain("where deleted_at is null and btrim(doc_no) <> ''");
+    expect(freed).toContain("and deleted_at is null)'");
   });
 
   it("case and stray spaces do not make a new number", () => {
@@ -79,10 +91,10 @@ describe("a number is used once", () => {
      passed to the screen word for word; everything else becomes "something
      went wrong on the server". */
   it("the desk is told why, in its own words", () => {
-    expect(guard).toContain("errcode = 'PT409'");
-    expect(guard).toContain("has already been used");
-    expect(guard).toContain("use the next free number");
-    const said = "Invoice number \"SF2627EXP70047\" has already been used.";
+    expect(freed).toContain("errcode = 'PT409'");
+    expect(freed).toContain("is already in use");
+    expect(freed).toContain("use the next free number");
+    const said = "Invoice number \"SF2627EXP70047\" is already in use.";
     expect(humanise({ code: "PT409", message: said })).toBe(said);
     expect(humanise({ code: "23505", message: said })).not.toBe(said);
   });
