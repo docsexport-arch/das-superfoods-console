@@ -12,6 +12,9 @@ export const PARTY_KEYS = [
   "buyerMobile", "buyerEmail", "buyerTaxId", "consigneeMobile", "consigneeEmail", "consigneeTaxId",
   // From the export master file (db/046).
   "partyCode", "consigneeCode",
+  // db/054: whose brand this buyer sells under — "Pintola" for our own,
+  // otherwise the buyer's own label. Analytics splits on it.
+  "brand",
   "notifyName", "notifyAddress", "notifyContact",
 ];
 // A named document shape (db/041). "remove" puts one away and asks nothing else.

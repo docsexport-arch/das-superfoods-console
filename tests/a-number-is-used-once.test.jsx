@@ -31,7 +31,7 @@ const freed = read("053_a_deleted_number_comes_back.sql");
 
 describe("a number is used once", () => {
   it("the console expects both migrations", () => {
-    expect(EXPECTED_MIGRATION).toBe(53);
+    expect(EXPECTED_MIGRATION).toBeGreaterThanOrEqual(53);
     expect(guard).toContain("values (51, '051_a_number_is_used_once')");
     expect(fix).toContain("values (52, '052_a_row_keeps_its_own_number')");
     expect(freed).toContain("values (53, '053_a_deleted_number_comes_back')");

@@ -1352,6 +1352,14 @@ function DocShapesPanel({ shapes, onSave, onRemove }) {
 
 function PartyForm({ tab, initial, draft, onSave, onSaveDraft, onCancel, closable = true, cancelLabel = "Cancel" }) {
   const isEdit = Boolean(initial);
+  /* Brands already in use anywhere on file, offered back as you type
+     (db/054). Drawn on its own — as the tests do — the list is simply empty
+     and the box is still typed freely. */
+  const partyApp = useApp();
+  const knownBrands = useMemo(() => {
+    const all = (partyApp && partyApp.store && partyApp.store.parties) || [];
+    return [...new Set(all.map((p) => String(p.brand || "").trim()).filter(Boolean))].sort();
+  }, [partyApp]);
   // Continuing a draft (db/017): the form starts exactly as it was left — the
   // boxes, the product rows with their weights as typed, the list of conditions.
   const left = draft && draft.payload && typeof draft.payload === "object" ? draft.payload : null;
@@ -1365,6 +1373,9 @@ function PartyForm({ tab, initial, draft, onSave, onSaveDraft, onCancel, closabl
     // customer the goods are consigned to, and the notify party.
     partyCode: "", consigneeCode: "",
     notifyName: "", notifyAddress: "", notifyContact: "",
+    // db/054: whose brand this buyer sells under. Blank on a new party —
+    // never guessed from a product name.
+    brand: "",
     // Which named shape this buyer's documents are drawn in (db/041). Empty
     // is the usual documents, which is what every party on file had before.
     docFormatId: "",
@@ -1435,6 +1446,15 @@ function PartyForm({ tab, initial, draft, onSave, onSaveDraft, onCancel, closabl
             <input className={input} value={f.partyCode || ""} onChange={(e) => set("partyCode", e.target.value)} />
           </Field>
           <Field label="Buyer name" className="md:col-span-2"><input className={input} value={f.buyerName} onChange={(e) => set("buyerName", e.target.value)} /></Field>
+          {/* db/054: whose brand this buyer sells under. "Pintola" for our
+              own brand, otherwise the buyer's own label. Analytics splits
+              Pintola from private label on exactly this box, so it is typed
+              and never guessed from a product name — a SAP name beginning
+              "Dubai" says where the goods went, not whose brand it is. */}
+          <Field label="Brand" hint='Whose label it sells under — "Pintola" for ours'>
+            <input className={input} list="known-brands" value={f.brand || ""} onChange={(e) => set("brand", e.target.value)} />
+            <datalist id="known-brands">{knownBrands.map((b) => <option key={b} value={b} />)}</datalist>
+          </Field>
           <Field label="Buyer address" className="md:col-span-3"><input className={input} value={f.buyerAddress} onChange={(e) => set("buyerAddress", e.target.value)} /></Field>
           {contactBoxes("Buyer", ["buyerMobile", "buyerEmail", "buyerTaxId"])}
         </div>

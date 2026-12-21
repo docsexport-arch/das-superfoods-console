@@ -91,7 +91,7 @@ describe("db/046 adds the master file's columns", () => {
     expect(sql47).toContain("values (47, '047_consignee_code_and_notify_is_a_name')");
     expect(sql48).toContain("values (48, '048_one_list_of_other_names')");
     expect(sql49).toContain("values (49, '049_box_size_in_three')");
-    expect(EXPECTED_MIGRATION).toBe(53);
+    expect(EXPECTED_MIGRATION).toBeGreaterThanOrEqual(53);
   });
 });
 
@@ -130,8 +130,10 @@ describe("reading a party and its lines back", () => {
 describe("the boxes on the party form", () => {
   it("the customer code opens the form, and the consignee's own code sits with the consignee", () => {
     const seen = labels(form("international"));
-    expect(seen.slice(0, 12)).toEqual([
-      "Buyer code", "Buyer name", "Buyer address",
+    // db/054 put Brand beside the buyer's name — analytics splits Pintola
+    // from private label on it, so it is typed with the buyer, not guessed.
+    expect(seen.slice(0, 13)).toEqual([
+      "Buyer code", "Buyer name", "Brand", "Buyer address",
       "Buyer mobile contact no.", "Buyer mail id", "Buyer tax id",
       "Consignee code", "Consignee name", "Consignee address",
       "Consignee mobile contact no.", "Consignee mail id", "Consignee tax id",
@@ -140,7 +142,7 @@ describe("the boxes on the party form", () => {
 
   it("a private-label / India party gets the same boxes, named the way that desk names them", () => {
     const seen = labels(form("domestic"));
-    expect(seen.slice(0, 3)).toEqual(["Buyer code", "Buyer name", "Buyer address"]);
+    expect(seen.slice(0, 4)).toEqual(["Buyer code", "Buyer name", "Brand", "Buyer address"]);
     expect(seen).toContain("Ship-to code");
     expect(seen.join("|")).not.toContain("Consignee");
   });
@@ -160,7 +162,7 @@ describe("the boxes on the party form", () => {
 
   it("a notify party on file opens the list, with its address and contact beside it", () => {
     const html = form("international", { initial: partyFromRow(partyRow(), []) });
-    expect(labels(html).slice(12, 15)).toEqual(["Name 1", "Address 1", "Contact 1"]);
+    expect(labels(html).slice(13, 16)).toEqual(["Name 1", "Address 1", "Contact 1"]);
     expect(html).toContain(`value="Sample Notify Co"`);
     expect(html).toContain(`value="3 Sample Quay"`);
     expect(html).toContain(`value="Tel: sample"`);

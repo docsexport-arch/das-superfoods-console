@@ -122,6 +122,9 @@ export const partyFromRow = (r, products) => ({
   // the consignee, not a fourth name — and the notify party, the third name on
   // an export, telephoned when the vessel arrives.
   partyCode: r.party_code || "", consigneeCode: r.consignee_code || "",
+  // db/054. Empty on a party saved before the column existed, which then
+  // simply shows an empty box rather than a guess.
+  brand: r.brand || "",
   notifyName: r.notify_name || "", notifyAddress: r.notify_address || "",
   notifyContact: r.notify_contact || "",
   country: r.country, currency: r.currency,

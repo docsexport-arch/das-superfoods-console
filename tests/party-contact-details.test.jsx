@@ -65,19 +65,19 @@ describe("reading a party's contact details", () => {
 describe("the boxes on the party form", () => {
   it("an international party has them under the buyer address and under the consignee address", () => {
     const seen = labels(form("international"));
-    // db/046 put the buyer code in front of the buyer name and db/048 did the
-    // same for the consignee, each code opening its own group; the six boxes
-    // these tests are about still sit under the two addresses.
-    expect(seen.slice(0, 12)).toEqual([
-      "Buyer code", "Buyer name", "Buyer address", "Buyer mobile contact no.", "Buyer mail id", "Buyer tax id",
+    // db/046 put the buyer code in front of the buyer name, db/048 did the
+    // same for the consignee, and db/054 put Brand beside the buyer's name;
+    // the six boxes these tests are about still sit under the two addresses.
+    expect(seen.slice(0, 13)).toEqual([
+      "Buyer code", "Buyer name", "Brand", "Buyer address", "Buyer mobile contact no.", "Buyer mail id", "Buyer tax id",
       "Consignee code", "Consignee name", "Consignee address", "Consignee mobile contact no.", "Consignee mail id", "Consignee tax id",
     ]);
   });
 
   it("a private-label / India party has them under the buyer address and under the shipping address", () => {
     const seen = labels(form("domestic"));
-    expect(seen.slice(0, 12)).toEqual([
-      "Buyer code", "Buyer name", "Buyer address", "Buyer mobile contact no.", "Buyer mail id", "Buyer tax id",
+    expect(seen.slice(0, 13)).toEqual([
+      "Buyer code", "Buyer name", "Brand", "Buyer address", "Buyer mobile contact no.", "Buyer mail id", "Buyer tax id",
       "Ship-to code", "Ship-to name", "Shipping address", "Ship-to mobile contact no.", "Ship-to mail id", "Ship-to tax id",
     ]);
     expect(seen.join("|")).not.toContain("Consignee");

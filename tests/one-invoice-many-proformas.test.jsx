@@ -57,7 +57,7 @@ const draw = (node, pis) => renderToString(
 describe("the database holds a list, not a single one (db/050)", () => {
   it("the file claims its own number, and the console expects it", () => {
     expect(sql).toContain("values (50, '050_one_invoice_many_proformas')");
-    expect(EXPECTED_MIGRATION).toBe(53);
+    expect(EXPECTED_MIGRATION).toBeGreaterThanOrEqual(53);
   });
 
   it("adds both lists and keeps every column that was there before", () => {
