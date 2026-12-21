@@ -1,6 +1,6 @@
 // Shared building blocks. Every class here resolves to a token in tokens.css.
 import React, { useEffect, useId, useRef, useState } from "react";
-import { FileSpreadsheet, TriangleAlert, RefreshCw, FileDown, Filter, Columns3 } from "lucide-react";
+import { FileSpreadsheet, TriangleAlert, RefreshCw, FileDown, Filter, Columns3, ChevronDown } from "lucide-react";
 import { exportExcel } from "./lib/excel.js";
 import { logExport } from "./lib/db.js";
 
@@ -542,6 +542,40 @@ export function AgeBars({ buckets, money, currency }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+/* A compact picker that sits in a toolbar rather than filling a row
+   (2026-12-21). The owner, on the two full-width dropdowns above the
+   Analytics charts: "Align this two thing in right side above table in
+   symbol type or something".
+
+   It is a real <select> underneath — a native menu, keyboard and screen
+   reader behaviour intact, and on a phone the system's own picker. Only
+   the chrome is ours: a leading symbol so the control says what it is
+   without a label taking a line of its own, and a width that follows the
+   words instead of the container.
+
+   The shared `input` class cannot do this: it carries w-full, which wins
+   over a w-auto added after it, so a toolbar control needs its own skin. */
+export function Picker({ icon: Icon, label, value, onChange, children, tone = "quiet" }) {
+  return (
+    <div className="relative inline-flex items-center">
+      {Icon ? (
+        <Icon aria-hidden="true" className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-[var(--muted)]" />
+      ) : null}
+      <select aria-label={label} value={value} onChange={onChange}
+        className={"peer cursor-pointer appearance-none rounded-lg border py-1.5 pr-7 text-sm "
+          + (Icon ? "pl-8 " : "pl-3 ")
+          + (tone === "loud"
+            ? "border-[var(--accent-line)] bg-[var(--accent-soft)] text-[var(--text)] "
+            : "border-[var(--line)] bg-[var(--card)] text-[var(--text)] ")
+          + "hover:border-[var(--accent-line)] focus:border-[var(--accent)]"}>
+        {children}
+      </select>
+      <ChevronDown aria-hidden="true"
+        className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-[var(--muted)] peer-hover:text-[var(--text)]" />
+    </div>
   );
 }
 

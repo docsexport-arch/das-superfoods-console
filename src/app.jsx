@@ -8,6 +8,7 @@ import {
   Download, TriangleAlert, Search, Sun, Moon, ArrowLeft, RefreshCw, PanelLeft, Settings, ChevronDown,
   ChevronLeft, ChevronUp, Clock, FileDown, FileSpreadsheet,
   LayoutDashboard, Users as UsersIcon, FileText, ReceiptText, Ship, ChartColumn, Building2,
+  CalendarRange, ArrowLeftRight,
 } from "lucide-react";
 import { BOOT_TIMEOUT_MS } from "./config.js";
 import { sb, call, fetchStore, adminApi, emptyStore, accessOf, userFromRow, partyNames, otherNames, withTimeout, humanise, logExport } from "./lib/db.js";
@@ -47,7 +48,7 @@ import { brandsInUse } from "./lib/brand.js";
 import { DESKS, BASES, MONEY_VIEWS, rangesFor, salesLines, totals, currenciesIn, rankBy, byMonth, monthLabel, pintolaSplit, readIn, pipeline, openOrderAges, attention } from "./lib/analytics.js";
 import {
   card, panel, input, btn, btnGhost, th, td, tdNum, label, errText,
-  Field, Band, Chip, PageHead, PageNote, PanelHead, Figures, MonthBars, RankedBars, SplitBar, Donut, Pipeline, TwoSeriesTrend, AgeBars, Section, ErrorPanel, ExcelButton, Dialog, ToolMenu, ListTools,
+  Field, Band, Chip, PageHead, PageNote, PanelHead, Figures, MonthBars, RankedBars, SplitBar, Donut, Pipeline, TwoSeriesTrend, AgeBars, Picker, Section, ErrorPanel, ExcelButton, Dialog, ToolMenu, ListTools,
 } from "./ui.jsx";
 
 const THEME_KEY = "das-superfoods-erp/theme";
@@ -4841,24 +4842,25 @@ function AnalyticsPage() {
         + "Where a document carries no rate the standing rate from Company details is used, and the page says how many figures that touched. "
         + "Brand, category and sub-category come from the buyer's product file, not from the wording on the paper, so correcting one party file corrects every chart."} />
 
-      <div className="mb-6 flex flex-wrap items-center gap-3">
+      <div className="mb-6 flex flex-wrap items-center gap-x-3 gap-y-2">
         <Toggle name="Which desk" options={DESKS} value={desk}
           onChange={(v) => { setDesk(v); setBuyerId(""); setView(v === "india" ? "INR" : "USD"); }} />
         <Toggle name="What to count" options={BASES} value={basis} onChange={setBasis} />
-        <select className={input + " w-auto flex-none"} aria-label="Over what period"
-          value={rangeKey} onChange={(e) => setRangeKey(e.target.value)}>
-          {ranges.map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}
-        </select>
-        <select className={input + " w-auto flex-none"} aria-label="Which currency to read in"
-          value={view} onChange={(e) => setView(e.target.value)}>
-          {MONEY_VIEWS.map((v) => <option key={v.key} value={v.key}>{v.label}</option>)}
-        </select>
-        {view === "doc" && moneys.length > 1 && (
-          <select className={input + " w-auto flex-none"} aria-label="Which currency"
-            value={money} onChange={(e) => setPick(e.target.value)}>
-            {moneys.map((c) => <option key={c} value={c}>{c} only</option>)}
-          </select>
-        )}
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <Picker icon={CalendarRange} label="Over what period"
+            value={rangeKey} onChange={(e) => setRangeKey(e.target.value)}>
+            {ranges.map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}
+          </Picker>
+          <Picker icon={ArrowLeftRight} label="Which currency to read in" tone={view === "doc" ? "quiet" : "loud"}
+            value={view} onChange={(e) => setView(e.target.value)}>
+            {MONEY_VIEWS.map((v) => <option key={v.key} value={v.key}>{v.label}</option>)}
+          </Picker>
+          {view === "doc" && moneys.length > 1 && (
+            <Picker label="Which currency" value={money} onChange={(e) => setPick(e.target.value)}>
+              {moneys.map((c) => <option key={c} value={c}>{c} only</option>)}
+            </Picker>
+          )}
+        </div>
       </div>
 
       <CurrencyNote read={read} view={view} money={money} moneys={moneys} standing={standing} />
@@ -4981,11 +4983,11 @@ function AnalyticsPage() {
           <Section title="One buyer in detail"
             note="Pick a buyer to see their months, their range and what they actually buy."
             action={
-              <select className={input + " w-auto max-w-[18rem]"} aria-label="Which buyer"
+              <Picker icon={UsersIcon} label="Which buyer" tone={buyerId ? "loud" : "quiet"}
                 value={buyerId} onChange={(e) => setBuyerId(e.target.value)}>
                 <option value="">Choose a buyer…</option>
                 {buyers.map((b) => <option key={b.key} value={b.key}>{b.label}</option>)}
-              </select>}>
+              </Picker>}>
             {!buyerId ? (
               <div className={card + " px-5 py-12 text-center"}>
                 <p className="text-sm text-[var(--muted)]">No buyer chosen yet.</p>
