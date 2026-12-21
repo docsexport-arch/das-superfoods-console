@@ -43,6 +43,7 @@ import { splitLine, unsplitLine, splitAcross, boxesShort } from "./lib/shipment-
 import { invoiceBrief, proformaBrief, partyBrief, quotationBrief } from "./lib/briefing.js";
 import { findParties, partyFile, daysOpen } from "./lib/party-file.js";
 import { searchKey } from "./lib/list-keys.js";
+import { brandsInUse } from "./lib/brand.js";
 import {
   card, panel, input, btn, btnGhost, th, td, tdNum, label, errText,
   Field, Band, Chip, PageHead, PageNote, PanelHead, Figures, MonthBars, Section, ErrorPanel, ExcelButton, Dialog, ToolMenu, ListTools,
@@ -913,7 +914,7 @@ function PartyFileView({ file, onNavigate, onClear, can }) {
 }
 
 /* --------------------------------------------------------------- parties */
-function ProductRows({ products, setProducts, mode }) {
+export function ProductRows({ products, setProducts, mode, partyBrand = "" }) {
   const update = (id, field, val) => setProducts(products.map((p) => (p.id === id ? { ...p, [field]: val } : p)));
   // Segment, category and sub-category already in use anywhere on file, offered
   // back as you type (db/046). Drawn on its own — as the tests do — the lists
@@ -1069,6 +1070,15 @@ function ProductRows({ products, setProducts, mode }) {
               </Field>
               <Field label="Sub-category" className="md:col-span-4">
                 <input aria-label="Sub-category" list="master-sub-categories" className={input} value={p.subCategory || ""} onChange={(e) => update(p.id, "subCategory", e.target.value)} />
+              </Field>
+              {/* db/055: a buyer who sells under two brands — Food Mill takes
+                  both Puregro and Bakeroo. Left empty, which is the normal
+                  case, the line simply follows the buyer's own brand, so
+                  correcting that one box still moves every ordinary line. */}
+              <Field label="Brand" className="md:col-span-12"
+                hint={partyBrand ? `Only if this line is not ${partyBrand}` : "Only if this line differs from the buyer's brand"}>
+                <input aria-label="Brand" list="known-brands" className={input}
+                  placeholder={partyBrand} value={p.brand || ""} onChange={(e) => update(p.id, "brand", e.target.value)} />
               </Field>
             </Band>
 
@@ -1356,10 +1366,9 @@ function PartyForm({ tab, initial, draft, onSave, onSaveDraft, onCancel, closabl
      (db/054). Drawn on its own — as the tests do — the list is simply empty
      and the box is still typed freely. */
   const partyApp = useApp();
-  const knownBrands = useMemo(() => {
-    const all = (partyApp && partyApp.store && partyApp.store.parties) || [];
-    return [...new Set(all.map((p) => String(p.brand || "").trim()).filter(Boolean))].sort();
-  }, [partyApp]);
+  const knownBrands = useMemo(
+    () => brandsInUse((partyApp && partyApp.store && partyApp.store.parties) || []),
+    [partyApp]);
   // Continuing a draft (db/017): the form starts exactly as it was left — the
   // boxes, the product rows with their weights as typed, the list of conditions.
   const left = draft && draft.payload && typeof draft.payload === "object" ? draft.payload : null;
@@ -1529,7 +1538,7 @@ function PartyForm({ tab, initial, draft, onSave, onSaveDraft, onCancel, closabl
           note="Which shape this buyer's invoices, export invoices and packing lists are drawn in. Every invoice you raise for them starts here; an invoice already raised keeps the shape it went out in." />
       </div>
       <Section title="Products" note="The price list for this party. A rate of zero is a line waiting to be priced, not a free one.">
-        <ProductRows products={products} setProducts={setProducts} mode={tab} />
+        <ProductRows products={products} setProducts={setProducts} mode={tab} partyBrand={f.brand || ""} />
       </Section>
       <div className="mt-5 flex justify-end gap-3">
         <button onClick={onCancel} className={btnGhost}>{cancelLabel}</button>

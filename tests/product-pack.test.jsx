@@ -130,7 +130,9 @@ describe("the product rows on the party form", () => {
       expect(heads.slice(10, 14)).toEqual(["Net wt / box", "Gross wt / box", "Box wt unit", "Shelf life"]);
       // Then where it sits in the range, and the jar — its type before what it
       // is made of.
-      expect(heads.slice(14)).toEqual(["Segment", "Category", "Sub-category", "Jar type", "Material of jar"]);
+      // db/055 put Brand at the foot of the range band — blank on a line
+      // means the buyer's own brand, which is the normal case.
+      expect(heads.slice(14)).toEqual(["Segment", "Category", "Sub-category", "Brand", "Jar type", "Material of jar"]);
       // db/049: the carton is no longer one box with a label — it is three
       // under a legend, which "the carton, in three" below pins.
       expect(heads).not.toContain("Box size");

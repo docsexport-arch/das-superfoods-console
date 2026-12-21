@@ -19,11 +19,12 @@ import React from "react";
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { renderToString } from "react-dom/server";
-import { AppCtx, PartyForm } from "../src/app.jsx";
+import { AppCtx, PartyForm, ProductRows } from "../src/app.jsx";
 import { partyFromRow } from "../src/lib/db.js";
 import { emptyStore } from "../src/lib/db.js";
 import { PARTY_KEYS } from "../src/lib/payloads.js";
 import { EXPECTED_MIGRATION } from "../src/lib/migrations.js";
+import { brandOf, brandsInUse, splitByBrand } from "../src/lib/brand.js";
 
 const sql = readFileSync("db/054_whose_brand_it_is.sql", "utf8").replace(/\r\n/g, "\n");
 const user = { id: "u1", name: "Desk", email: "d@e.com", sections: null };
@@ -92,5 +93,86 @@ describe("db/054 itself", () => {
 
   it("every anchored rewrite is proved before it is run", () => {
     expect(sql.match(/raise exception 'anchor \d not found'/g)).toHaveLength(3);
+  });
+});
+
+/* db/055 — a buyer who sells under two brands. The owner, checking the
+   db/054 backfill: "Food Mill - Puregro, Bakeroo (food mill has two
+   brands)". The line carries a brand only when it disagrees with the
+   buyer's, so correcting the buyer's one box still moves every ordinary
+   line with it.
+
+   Class prevented: a second brand forcing the buyer's own box to read
+   "Puregro · Bakeroo", which no chart could group on; and a line's blank
+   brand being read as a brand called "" rather than as the buyer's. */
+describe("a buyer with two brands", () => {
+  const sql55 = readFileSync("db/055_a_buyer_with_two_brands.sql", "utf8").replace(/\r\n/g, "\n");
+  const party = { brand: "Puregro" };
+
+  it("a line follows the buyer unless it says otherwise", () => {
+    expect(brandOf({ brand: "" }, party)).toBe("Puregro");
+    expect(brandOf({}, party)).toBe("Puregro");
+    expect(brandOf({ brand: "   " }, party)).toBe("Puregro");
+    expect(brandOf({ brand: "Bakeroo" }, party)).toBe("Bakeroo");
+  });
+
+  it("nothing anywhere gives an empty answer rather than a blank", () => {
+    expect(brandOf({}, { brand: "" })).toBe("");
+    expect(brandOf(null, null)).toBe("");
+    expect(brandOf(undefined, undefined)).toBe("");
+  });
+
+  it("the suggestions gather brands from the buyers and from the lines", () => {
+    expect(brandsInUse([
+      { brand: "Puregro", products: [{ brand: "Bakeroo" }, { brand: "" }] },
+      { brand: "Pintola", products: [{ brand: "Pintola" }] },
+      { brand: "", products: [] },
+    ])).toEqual(["Bakeroo", "Pintola", "Puregro"]);
+  });
+
+  it("splits sales by the brand each line actually sells under", () => {
+    expect(splitByBrand([
+      { brand: "", value: 4000 },
+      { brand: "Bakeroo", value: 1500 },
+      { brand: "", value: 2000 },
+      { brand: "Bakeroo", value: 500 },
+    ], party)).toEqual([
+      { brand: "Puregro", value: 6000 },
+      { brand: "Bakeroo", value: 2000 },
+    ]);
+  });
+
+  it("a line under no brand at all is named, not dropped", () => {
+    expect(splitByBrand([{ brand: "", value: 100 }], { brand: "" }))
+      .toEqual([{ brand: "Unnamed", value: 100 }]);
+  });
+
+  /* The backfill only touched lines that plainly disagreed with their buyer
+     AND sat under a buyer with more than one real prefix on file. Anything
+     less certain was left blank for the owner. */
+  it("the backfill only filled a line under a buyer that has two brands", () => {
+    expect(sql55).toContain("having count(distinct prefix) > 1");
+    expect(sql55).toContain("g.prefix is distinct from g.party_brand");
+    expect(sql55).toContain("and pp.brand = ''");
+  });
+
+  it("a line sent without the key keeps the brand it has", () => {
+    expect(sql55).toContain("brand = case when e ? ''brand'' then btrim(coalesce(e ->> ''brand'', '''')) else pp.brand end");
+  });
+
+  it("is claimed in the ledger and every rewrite is proved first", () => {
+    expect(sql55).toContain("insert into public.app_schema_migrations (id, name) values (55,");
+    expect(sql55.match(/raise exception 'anchor \d not found'/g)).toHaveLength(3);
+    expect(EXPECTED_MIGRATION).toBeGreaterThanOrEqual(55);
+  });
+
+  it("the line box offers the buyer's brand as its placeholder", () => {
+    const html = renderToString(
+      <AppCtx.Provider value={{ store, user, loading: false, refresh: async () => {}, isAdmin: true, can: () => true }}>
+        <ProductRows products={[{ id: "l1", name: "Creamy 340g", brand: "" }]} setProducts={() => {}} mode="international" partyBrand="Puregro" />
+      </AppCtx.Provider>);
+    expect(html).toContain('aria-label="Brand"');
+    expect(html).toContain('placeholder="Puregro"');
+    expect(html).toContain("Only if this line is not Puregro");
   });
 });

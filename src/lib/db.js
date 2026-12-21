@@ -158,6 +158,8 @@ export const partyFromRow = (r, products) => ({
     boxLength: Number(p.box_length) || 0, boxBreadth: Number(p.box_breadth) || 0, boxHeight: Number(p.box_height) || 0,
     jarMaterial: p.jar_material || "", jarType: p.jar_type || "",
     segment: p.segment || "", category: p.category || "", subCategory: p.sub_category || "",
+    // db/055. Blank means the buyer's own brand, which is the normal case.
+    brand: p.brand || "",
   })),
 });
 

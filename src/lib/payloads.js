@@ -31,6 +31,9 @@ export const PARTY_PRODUCT_KEYS = [
   "sapItemCode", "sapItemName", "boxSize", "boxLength", "boxBreadth", "boxHeight",
   "packingType", "jarMaterial", "jarType",
   "segment", "category", "subCategory",
+  // db/055: whose brand this one line sells under, when it differs from the
+  // buyer's. Blank — the normal case — means the buyer's own brand.
+  "brand",
 ];
 export const QUOTATION_KEYS = [
   "id", "partyId", "buyerName", "buyerAddress", "country", "shipmentTerm",
