@@ -45,7 +45,7 @@ import { invoiceBrief, proformaBrief, partyBrief, quotationBrief } from "./lib/b
 import { findParties, partyFile, daysOpen } from "./lib/party-file.js";
 import { searchKey } from "./lib/list-keys.js";
 import { brandsInUse } from "./lib/brand.js";
-import { DESKS, BASES, MONEY_VIEWS, rangesFor, salesLines, totals, currenciesIn, rankBy, byMonth, monthLabel, pintolaSplit, readIn, pipeline, openOrderAges, attention } from "./lib/analytics.js";
+import { DESKS, BASES, MONEY_VIEWS, rangesFor, financialYear, salesLines, totals, currenciesIn, rankBy, byMonth, monthLabel, pintolaSplit, readIn, pipeline, openOrderAges, attention } from "./lib/analytics.js";
 import {
   card, panel, input, btn, btnGhost, th, td, tdNum, label, errText,
   Field, Band, Chip, PageHead, PageNote, PanelHead, Figures, MonthBars, RankedBars, SplitBar, Donut, Pipeline, TwoSeriesTrend, AgeBars, Picker, Section, ErrorPanel, ExcelButton, Dialog, ToolMenu, ListTools,
@@ -4758,7 +4758,13 @@ function Toggle({ options, value, onChange, name }) {
 function AnalyticsPage() {
   const { store } = useApp();
   const today = todayIST();
-  const ranges = useMemo(() => rangesFor(today), [today]);
+  /* Two dates typed by hand, opened at this financial year so the boxes are
+     never blank when they first appear. */
+  const [custom, setCustom] = useState(() => {
+    const fy = financialYear(today);
+    return { from: fy ? fy.from : today, to: today };
+  });
+  const ranges = useMemo(() => rangesFor(today, custom), [today, custom]);
   const [desk, setDesk] = useState("international");
   const [basis, setBasis] = useState("invoices");
   const [rangeKey, setRangeKey] = useState("fy");
@@ -4848,9 +4854,22 @@ function AnalyticsPage() {
         <Toggle name="What to count" options={BASES} value={basis} onChange={setBasis} />
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <Picker icon={CalendarRange} label="Over what period"
+            tone={rangeKey === "custom" ? "loud" : "quiet"}
             value={rangeKey} onChange={(e) => setRangeKey(e.target.value)}>
-            {ranges.map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}
+            {ranges.filter((r) => !r.custom).map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}
+            <option value="custom">Chosen dates…</option>
           </Picker>
+          {rangeKey === "custom" && (
+            <span className="flex items-center gap-1.5">
+              <input type="date" aria-label="From this date" value={custom.from}
+                className="rounded-lg border border-[var(--line)] bg-[var(--card)] px-2.5 py-1.5 text-sm text-[var(--text)] focus:border-[var(--accent)]"
+                onChange={(e) => setCustom({ ...custom, from: e.target.value })} />
+              <span className="text-xs text-[var(--muted)]">to</span>
+              <input type="date" aria-label="To this date" value={custom.to}
+                className="rounded-lg border border-[var(--line)] bg-[var(--card)] px-2.5 py-1.5 text-sm text-[var(--text)] focus:border-[var(--accent)]"
+                onChange={(e) => setCustom({ ...custom, to: e.target.value })} />
+            </span>
+          )}
           <Picker icon={ArrowLeftRight} label="Which currency to read in" tone={view === "doc" ? "quiet" : "loud"}
             value={view} onChange={(e) => setView(e.target.value)}>
             {MONEY_VIEWS.map((v) => <option key={v.key} value={v.key}>{v.label}</option>)}

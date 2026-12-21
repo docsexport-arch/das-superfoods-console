@@ -16,7 +16,7 @@ import { renderToString } from "react-dom/server";
 import { AppCtx, AnalyticsPage } from "../src/app.jsx";
 import { emptyStore } from "../src/lib/db.js";
 import {
-  DESKS, BASES, deskOf, financialYear, rangesFor, lineValue, lineBoxes,
+  DESKS, BASES, deskOf, financialYear, rangesFor, monthsBack, lineValue, lineBoxes,
   salesLines, totals, currenciesIn, rankBy, byMonth, monthLabel, pintolaSplit, NOT_CLASSIFIED,
 } from "../src/lib/analytics.js";
 import { RankedBars, SplitBar } from "../src/ui.jsx";
@@ -172,12 +172,67 @@ describe("the financial year", () => {
     expect(financialYear("")).toBe(null);
   });
 
-  it("offers the financial year, the calendar year, last year and everything", () => {
+  it("offers the short periods first, then the years, then the whole file", () => {
     const r = rangesFor("2026-12-21");
-    expect(r.map((x) => x.key)).toEqual(["fy", "cy", "fy-prev", "all"]);
-    expect(r[0]).toMatchObject({ from: "2026-04-01", to: "2026-12-21" });
-    expect(r[1]).toMatchObject({ from: "2026-01-01", to: "2026-12-21" });
-    expect(r[3]).toMatchObject({ from: "", to: "" });
+    expect(r.map((x) => x.key)).toEqual(["3m", "6m", "fy", "cy", "fy-prev", "all", "custom"]);
+    const at = (k) => r.find((x) => x.key === k);
+    expect(at("fy")).toMatchObject({ from: "2026-04-01", to: "2026-12-21" });
+    expect(at("cy")).toMatchObject({ from: "2026-01-01", to: "2026-12-21" });
+    expect(at("all")).toMatchObject({ from: "", to: "" });
+  });
+
+  /* "Last three months" means three months of the chart — October,
+     November, December on 21 December — not ninety days ending on an odd
+     date in the middle of October. Whole months are what a sales figure is
+     compared against, and a part-month bar would read as a slump. */
+  it("the short periods start at the first of a whole month", () => {
+    const r = rangesFor("2026-12-21");
+    const at = (k) => r.find((x) => x.key === k);
+    expect(at("3m")).toMatchObject({ from: "2026-10-01", to: "2026-12-21" });
+    expect(at("6m")).toMatchObject({ from: "2026-07-01", to: "2026-12-21" });
+  });
+
+  it("counting months back crosses the new year without arithmetic trouble", () => {
+    expect(monthsBack("2026-12-21", 2)).toBe("2026-10-01");
+    expect(monthsBack("2026-02-10", 2)).toBe("2025-12-01");
+    expect(monthsBack("2026-01-05", 5)).toBe("2025-08-01");
+    expect(monthsBack("2026-01-05", 12)).toBe("2025-01-01");
+    expect(monthsBack("2026-01-05", 0)).toBe("2026-01-01");
+    expect(monthsBack("", 3)).toBe("");
+  });
+
+  describe("dates typed by hand", () => {
+    it("reads the two boxes as the range", () => {
+      const r = rangesFor("2026-12-21", { from: "2026-05-01", to: "2026-08-31" });
+      const custom = r.find((x) => x.key === "custom");
+      expect(custom).toMatchObject({ from: "2026-05-01", to: "2026-08-31", custom: true });
+      expect(custom.label).toContain("2026");
+    });
+
+    /* A range typed back to front is a slip. Reading it the way it was
+       plainly meant beats showing an empty page and no explanation. */
+    it("puts a back-to-front range the right way round", () => {
+      const r = rangesFor("2026-12-21", { from: "2026-08-31", to: "2026-05-01" });
+      expect(r.find((x) => x.key === "custom")).toMatchObject({ from: "2026-05-01", to: "2026-08-31" });
+    });
+
+    it("says so plainly when the boxes are still empty", () => {
+      expect(rangesFor("2026-12-21", null).find((x) => x.key === "custom").label).toBe("Chosen dates…");
+      expect(rangesFor("2026-12-21", { from: "", to: "" }).find((x) => x.key === "custom").label).toBe("Chosen dates…");
+    });
+
+    it("the page offers the boxes, and only once they are chosen", () => {
+      const user = { id: "u1", name: "Desk", email: "d@e.com", sections: null };
+      const html = renderToString(
+        <AppCtx.Provider value={{ store, user, loading: false, refresh: async () => {}, isAdmin: true, can: () => true }}>
+          <AnalyticsPage />
+        </AppCtx.Provider>);
+      expect(html).toContain("Chosen dates…");
+      expect(html).toContain("Last 3 months");
+      expect(html).toContain("Last 6 months");
+      // The two date boxes stay out of the way until they are asked for.
+      expect(html).not.toContain('aria-label="From this date"');
+    });
   });
 
   it("a range leaves out what falls outside it", () => {

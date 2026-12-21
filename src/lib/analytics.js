@@ -28,7 +28,7 @@
       than dropped — an unclassified sale is still a sale, and hiding it
       would make the totals disagree with the invoice.                      */
 
-import { toNumber } from "./format.js";
+import { toNumber, fmtDate } from "./format.js";
 import { brandOf } from "./brand.js";
 
 const clean = (v) => String(v == null ? "" : v).trim();
@@ -60,11 +60,28 @@ export function financialYear(iso) {
     label: `FY ${start}-${String((start + 1) % 100).padStart(2, "0")}` };
 }
 
-export function rangesFor(now) {
+/* The first of the month n months back. "Last three months" means three
+   months of the chart — October, November, December on 21 December — not
+   ninety days ending on an odd date in the middle of October. Whole months
+   are what a sales figure is compared against. */
+export function monthsBack(iso, n) {
+  const d = String(iso || "").slice(0, 10);
+  let y = Number(d.slice(0, 4)), m = Number(d.slice(5, 7));
+  if (!y || !m) return "";
+  m -= n;
+  while (m < 1) { m += 12; y -= 1; }
+  return `${y}-${String(m).padStart(2, "0")}-01`;
+}
+
+export function rangesFor(now, custom = null) {
   const today = String(now || "").slice(0, 10) || "1970-01-01";
   const fy = financialYear(today);
   const year = today.slice(0, 4);
   const out = [];
+  // Shortest first, so the list reads from a glance at this quarter out to
+  // the whole file.
+  out.push({ key: "3m", label: "Last 3 months", from: monthsBack(today, 2), to: today });
+  out.push({ key: "6m", label: "Last 6 months", from: monthsBack(today, 5), to: today });
   if (fy) out.push({ key: "fy", label: `${fy.label} to date`, from: fy.from, to: today });
   out.push({ key: "cy", label: `${year} to date`, from: `${year}-01-01`, to: today });
   if (fy) {
@@ -72,6 +89,18 @@ export function rangesFor(now) {
     if (prev) out.push({ key: "fy-prev", label: prev.label, from: prev.from, to: prev.to });
   }
   out.push({ key: "all", label: "Everything on file", from: "", to: "" });
+  /* Two dates typed by hand. They are put in order rather than refused: a
+     range typed back to front is a slip, and reading it the way it was
+     plainly meant beats showing an empty page. */
+  const a = String((custom && custom.from) || "").slice(0, 10);
+  const b = String((custom && custom.to) || "").slice(0, 10);
+  const from = a && b ? (a <= b ? a : b) : a;
+  const to = a && b ? (a <= b ? b : a) : b;
+  out.push({
+    key: "custom", custom: true,
+    label: from && to ? `${fmtDate(from)} to ${fmtDate(to)}` : "Chosen dates…",
+    from, to,
+  });
   return out;
 }
 
