@@ -179,6 +179,7 @@ export function Figures({ items }) {
         <div key={f.label} className="rounded-xl bg-[var(--panel)] px-4 py-3">
           <p className="text-xs text-[var(--muted)]">{f.label}</p>
           <p className="mt-1 font-num text-xl tracking-tight text-[var(--text)]">{f.value}</p>
+          {f.note ? <p className="mt-0.5 text-xs text-[var(--faint)]">{f.note}</p> : null}
         </div>
       ))}
     </div>
@@ -262,6 +263,94 @@ function compact(v) {
   if (v >= 1e4) return `${Math.round(v / 1e2) / 10}K`;
   return Math.round(v).toLocaleString("en-IN");
 }
+
+/* Ranked bars — who is biggest, read down the page (2026-12-21).
+   The owner asked for "party wise sales view in pivot or else". Twenty-two
+   buyers in a pie cannot be read and cannot be compared; ranked horizontal
+   bars answer "who is biggest" at a glance, name every row in words beside
+   its bar, and stay readable however many rows there are.
+
+   One series, so one colour and no legend. Each row is named and valued in
+   text, so the colour carries no meaning the reader could miss, and a bar
+   is never the only way to read the number. */
+export function RankedBars({ rows, money, currency, max = 10, nameWidth = 230 }) {
+  const data = (rows || []).filter((r) => r.value > 0);
+  if (data.length === 0) return null;
+  const shown = data.slice(0, max);
+  const rowH = 34, barH = 20, padT = 4, padR = 96;
+  const W = 1100, H = padT + shown.length * rowH;
+  const plotW = W - nameWidth - padR;
+  const peak = Math.max(...shown.map((r) => r.value));
+
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img"
+      aria-label={`Ranked by value, ${shown[0].label} highest at ${money(shown[0].value, currency)}`}>
+      {shown.map((r, i) => {
+        const y = padT + i * rowH;
+        const w = peak === 0 ? 0 : Math.max(2, (r.value / peak) * plotW);
+        return (
+          <g key={r.key}>
+            <text x={nameWidth - 12} y={y + barH / 2 + 4} textAnchor="end"
+              className="fill-[var(--text)] text-[12px]">{cut(r.label, 34)}</text>
+            <path d={roundedEnd(nameWidth, y + (rowH - barH) / 2, w, barH, 4)} fill="var(--series-1)">
+              <title>{`${r.label}: ${money(r.value, currency)}`}</title>
+            </path>
+            <text x={nameWidth + w + 10} y={y + barH / 2 + 4}
+              className="fill-[var(--muted)] text-[11px] font-num tabular-nums">{compact(r.value)}</text>
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+/* A bar with a rounded data-end and a square baseline, lying down. */
+function roundedEnd(x, y, w, h, r) {
+  const k = Math.min(r, w, h / 2);
+  return `M ${x} ${y} L ${x + w - k} ${y} Q ${x + w} ${y} ${x + w} ${y + k}`
+    + ` L ${x + w} ${y + h - k} Q ${x + w} ${y + h} ${x + w - k} ${y + h} L ${x} ${y + h} Z`;
+}
+
+function cut(s, n) {
+  const v = String(s || "");
+  return v.length > n ? `${v.slice(0, n - 1)}…` : v;
+}
+
+/* Pintola against everything else, in one bar (2026-12-21).
+   The owner's point 5: "in export we are doing both 1) private label
+   2) Pintola brand - so something like that sale data". Two parts of one
+   whole, so one bar split in two rather than two bars side by side — the
+   question is what share, and a split bar answers it without arithmetic.
+   Both parts are named and given their figure and share in words; the 2px
+   gap keeps the join visible where colour alone would not be. */
+export function SplitBar({ left, right, money, currency }) {
+  const total = left.value + right.value;
+  if (total <= 0) return null;
+  const pct = (v) => (v / total) * 100;
+  return (
+    <div>
+      <div className="flex h-7 w-full gap-[2px] overflow-hidden rounded-lg">
+        <div className="h-full rounded-l-lg bg-[var(--series-1)]" style={{ width: `${pct(left.value)}%` }}
+          title={`${left.label}: ${money(left.value, currency)}`} />
+        <div className="h-full rounded-r-lg bg-[var(--series-2)]" style={{ width: `${pct(right.value)}%` }}
+          title={`${right.label}: ${money(right.value, currency)}`} />
+      </div>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        {[left, right].map((side, i) => (
+          <div key={side.label} className="flex items-start gap-2">
+            <span className={"mt-[5px] h-2.5 w-2.5 shrink-0 rounded-sm " + (i === 0 ? "bg-[var(--series-1)]" : "bg-[var(--series-2)]")} />
+            <div>
+              <p className="text-sm text-[var(--text)]">{side.label}</p>
+              <p className="font-num tabular-nums text-sm text-[var(--text)]">{money(side.value, currency)}</p>
+              <p className="text-xs text-[var(--muted)]">{`${Math.round(pct(side.value) * 10) / 10}% of the total${side.note ? ` · ${side.note}` : ""}`}</p>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 
 /* A round-cornered button over a table that opens a small panel under it
    (decisions/058): export, filter, choose columns. One opens at a time, it

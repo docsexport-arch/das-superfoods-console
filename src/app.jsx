@@ -44,9 +44,10 @@ import { invoiceBrief, proformaBrief, partyBrief, quotationBrief } from "./lib/b
 import { findParties, partyFile, daysOpen } from "./lib/party-file.js";
 import { searchKey } from "./lib/list-keys.js";
 import { brandsInUse } from "./lib/brand.js";
+import { DESKS, BASES, rangesFor, salesLines, totals, currenciesIn, rankBy, byMonth, pintolaSplit } from "./lib/analytics.js";
 import {
   card, panel, input, btn, btnGhost, th, td, tdNum, label, errText,
-  Field, Band, Chip, PageHead, PageNote, PanelHead, Figures, MonthBars, Section, ErrorPanel, ExcelButton, Dialog, ToolMenu, ListTools,
+  Field, Band, Chip, PageHead, PageNote, PanelHead, Figures, MonthBars, RankedBars, SplitBar, Section, ErrorPanel, ExcelButton, Dialog, ToolMenu, ListTools,
 } from "./ui.jsx";
 
 const THEME_KEY = "das-superfoods-erp/theme";
@@ -69,7 +70,7 @@ const SECTIONS = [
   { key: "shipments", label: "Invoice", note: "invoice a shipment against a proforma", icon: Ship },
   // Two neighbours, two jobs: Analytics reads the figures, Reports hands the
   // data over. The owner asked for them apart, with an icon each (decisions/063).
-  { key: "analytics", label: "Analytics", note: "shipped weight, boxes and value by brand, country and product — phase 2", icon: ChartColumn },
+  { key: "analytics", label: "Analytics", note: "sales by month, buyer, category and brand — export and private-label India counted apart", icon: ChartColumn },
   { key: "reports", label: "Reports", note: "download quotation, proforma and invoice data, and see every download made", icon: FileDown },
   // Settings is a heading in the column, not a section: group says what sits
   // under it (decisions/046). The key is still "company" — it is the address
@@ -4691,16 +4692,257 @@ const logWhat = (e) => {
 };
 const logBucket = (e) => (e.section.startsWith("Report") ? "reports" : e.section);
 
+/* ----------------------------------------------------------- analytics */
+/* What the desk sold, cut the ways the desk thinks (2026-12-21).
+
+   The owner asked for charts rather than a column of figures, split
+   between the export desk and private-label India, counted on the FOB
+   price, by party, category, sub-category, brand and month, drillable to
+   one buyer's products. lib/analytics.js does every sum; this page only
+   chooses what to count and draws it, so the numbers can be tested without
+   a browser and cannot drift between the chart and the table.
+
+   Three things are said on screen rather than assumed, because each would
+   otherwise make a figure quietly wrong: which desk, which currency, and
+   whether freight is inside any of the rates.                              */
+
+const CUTS = [
+  { key: "partyName", label: "Buyer", note: "Who bought it" },
+  { key: "category", label: "Category", note: "" },
+  { key: "subCategory", label: "Sub-category", note: "" },
+  { key: "brand", label: "Brand", note: "" },
+  { key: "segment", label: "Segment", note: "" },
+  { key: "product", label: "Product", note: "" },
+];
+
+function Toggle({ options, value, onChange, name }) {
+  return (
+    <div role="radiogroup" aria-label={name} className="inline-flex rounded-lg border border-[var(--line)] bg-[var(--panel)] p-0.5">
+      {options.map((o) => (
+        <button key={o.key} type="button" role="radio" aria-checked={value === o.key}
+          onClick={() => onChange(o.key)}
+          className={"rounded-[6px] px-3 py-1.5 text-sm transition-colors "
+            + (value === o.key
+              ? "bg-[var(--accent)] text-[var(--accent-ink)]"
+              : "text-[var(--muted)] hover:text-[var(--text)]")}>
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function AnalyticsPage() {
+  const { store } = useApp();
+  const today = todayIST();
+  const ranges = useMemo(() => rangesFor(today), [today]);
+  const [desk, setDesk] = useState("international");
+  const [basis, setBasis] = useState("invoices");
+  const [rangeKey, setRangeKey] = useState("fy");
+  const [cut, setCut] = useState("partyName");
+  const [buyerId, setBuyerId] = useState("");
+
+  const range = ranges.find((r) => r.key === rangeKey) || ranges[0];
+  const found = useMemo(
+    () => salesLines(store, { basis, from: range.from, to: range.to }),
+    [store, basis, range.from, range.to]);
+
+  const deskRows = useMemo(() => found.rows.filter((r) => r.desk === desk), [found, desk]);
+  const moneys = useMemo(() => currenciesIn(deskRows), [deskRows]);
+  const [currency, setCurrency] = useState("");
+  const money = moneys.includes(currency) ? currency : (moneys[0] || "");
+  const rows = useMemo(() => deskRows.filter((r) => r.currency === money), [deskRows, money]);
+
+  const sum = useMemo(() => totals(rows), [rows]);
+  const months = useMemo(() => byMonth(rows, { from: range.from, to: range.to }), [rows, range]);
+  const ranked = useMemo(() => rankBy(rows, cut, 10), [rows, cut]);
+  const split = useMemo(() => pintolaSplit(rows), [rows]);
+
+  const buyers = useMemo(() => rankBy(rows, "partyName"), [rows]);
+  const buyerRows = useMemo(
+    () => (buyerId ? rows.filter((r) => r.partyName === buyerId) : []), [rows, buyerId]);
+  const buyerMonths = useMemo(
+    () => byMonth(buyerRows, { from: range.from, to: range.to }), [buyerRows, range]);
+  const buyerProducts = useMemo(() => rankBy(buyerRows, "product", 8), [buyerRows]);
+  const buyerSum = useMemo(() => totals(buyerRows), [buyerRows]);
+
+  const deskLabel = (DESKS.find((d) => d.key === desk) || DESKS[0]).label;
+  const basisLabel = (BASES.find((b) => b.key === basis) || BASES[0]).label.toLowerCase();
+  const cutLabel = (CUTS.find((c) => c.key === cut) || CUTS[0]).label;
+  const show = (v) => fmtMoney(v, money);
+
   return (
     <div>
-      <PageHead title="Analytics" blurb="Shipped weight, box count and value by brand, country and product, with packing-material stock and container tracking. Phase 2 — to take data out of the console today, use Reports." />
-      <div className={card + " flex flex-col items-center justify-center py-20 text-center"}>
-        <Boxes className="mb-3 h-6 w-6 text-[var(--muted)]" />
-        <p className="text-sm">Scheduled for phase 2</p>
-        <p className="mt-1 max-w-sm text-xs text-[var(--muted)]">The core document workflow ships first; analytics and container tracking follow once it is stable in daily use.</p>
+      <PageHead title="Analytics"
+        blurb={`${deskLabel} · ${basisLabel} · ${range.label}. Every figure is the goods value — rate times boxes — with freight, discounts and other charges left out, so what you see is the FOB price.`} />
+
+      <PageNote name="How these figures are counted" text={
+        "The export desk and private-label India are counted apart and never added together, because one sells abroad and one sells in India. "
+        + "Within a desk only one currency is ever totalled: dollars and rupees do not add up, so if a desk holds both you pick which one you are reading. "
+        + "Value means the goods value — rate times boxes. Freight, discounts and other charges are left out, which is the FOB price you asked to see. "
+        + "Brand, category and sub-category come from the buyer's product file, not from the wording on the paper, so correcting one party file corrects every chart."} />
+
+      <div className="mb-6 flex flex-wrap items-center gap-3">
+        <Toggle name="Which desk" options={DESKS} value={desk} onChange={(v) => { setDesk(v); setBuyerId(""); }} />
+        <Toggle name="What to count" options={BASES} value={basis} onChange={setBasis} />
+        <select className={input + " w-auto"} aria-label="Over what period"
+          value={rangeKey} onChange={(e) => setRangeKey(e.target.value)}>
+          {ranges.map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}
+        </select>
+        {moneys.length > 1 && (
+          <select className={input + " w-auto"} aria-label="Which currency"
+            value={money} onChange={(e) => setCurrency(e.target.value)}>
+            {moneys.map((c) => <option key={c} value={c}>{c} only</option>)}
+          </select>
+        )}
       </div>
+
+      {moneys.length > 1 && (
+        <p className="mb-5 text-sm text-[var(--muted)]">
+          This desk holds {moneys.length} currencies ({moneys.join(", ")}). Only {money} is counted below — the two are never added.
+        </p>
+      )}
+      {found.freightInRate > 0 && basis === "invoices" && (
+        <p className="mb-5 rounded-lg border border-[var(--accent-line)] bg-[var(--accent-soft)] px-4 py-3 text-sm">
+          {found.freightInRate === 1 ? "One invoice has" : `${found.freightInRate} invoices have`} the freight folded into the rates,
+          so for {found.freightInRate === 1 ? "that one" : "those"} the figure below is not purely FOB. It cannot be separated out
+          after the fact — the freight is inside the rate on the line.
+        </p>
+      )}
+
+      {rows.length === 0 ? (
+        <div className={card + " flex flex-col items-center justify-center py-20 text-center"}>
+          <ChartColumn className="mb-3 h-6 w-6 text-[var(--muted)]" />
+          <p className="text-sm">Nothing to count yet for {deskLabel.toLowerCase()} in {range.label}</p>
+          <p className="mt-1 max-w-sm text-xs text-[var(--muted)]">
+            {basis === "invoices"
+              ? "Try \u201cOrders taken\u201d above — an order shows here before the goods ship."
+              : "Nothing was ordered on this desk in this period. Try a wider period above."}
+          </p>
+        </div>
+      ) : (
+        <>
+          <Figures items={[
+            { label: `${basisLabel === "orders taken" ? "Ordered" : "Shipped"} value`, value: show(sum.value), note: `${money} · ${range.label}` },
+            { label: "Boxes", value: Math.round(sum.boxes).toLocaleString("en-IN"), note: basis === "invoices" ? "Shipped" : "On order" },
+            { label: "Buyers", value: String(sum.buyers), note: `of ${buyers.length} on this desk` },
+            { label: basis === "invoices" ? "Invoices" : "Proformas", value: String(sum.docs), note: "In this period" },
+          ]} />
+
+          <Section title="Month by month" note={`${deskLabel} · ${money} · goods value`} first>
+            <div className={card + " p-5"}>
+              <MonthBars months={months} currency={money} money={fmtMoney} />
+              <MonthTable months={months} money={money} />
+            </div>
+          </Section>
+
+          <Section title="Where it came from"
+            note={`By ${cutLabel.toLowerCase()}, biggest first. Past the tenth, the rest are one row, so the bars still add up to the figure above.`}
+            action={<Toggle name="Cut the sales by" options={CUTS.slice(0, 4)} value={cut} onChange={setCut} />}>
+            <div className={card + " p-5"}>
+              <RankedBars rows={ranked} money={fmtMoney} currency={money} />
+              <RankTable rows={ranked} money={money} total={sum.value} what={cutLabel} />
+            </div>
+          </Section>
+
+          <Section title="Pintola against private label"
+            note="Our own brand beside everything we pack under a buyer's label.">
+            <div className={card + " p-5"}>
+              <SplitBar money={fmtMoney} currency={money}
+                left={{ label: "Pintola", value: split.own, note: "our own brand" }}
+                right={{ label: "Private label", value: split.other,
+                  note: split.otherBrands.length ? `${split.otherBrands.length} brands` : "" }} />
+              {split.otherBrands.length > 0 && (
+                <p className="mt-4 text-xs text-[var(--muted)]">
+                  Packed under: {split.otherBrands.join(", ")}.
+                </p>
+              )}
+            </div>
+          </Section>
+
+          <Section title="One buyer in detail"
+            note="Pick a buyer to see their months and what they actually buy."
+            action={
+              <select className={input + " w-auto max-w-[18rem]"} aria-label="Which buyer"
+                value={buyerId} onChange={(e) => setBuyerId(e.target.value)}>
+                <option value="">Choose a buyer…</option>
+                {buyers.map((b) => <option key={b.key} value={b.key}>{b.label}</option>)}
+              </select>}>
+            {!buyerId ? (
+              <div className={card + " px-5 py-12 text-center"}>
+                <p className="text-sm text-[var(--muted)]">No buyer chosen yet.</p>
+              </div>
+            ) : (
+              <div className={card + " p-5"}>
+                <Figures items={[
+                  { label: "Their value", value: show(buyerSum.value), note: `${Math.round((sum.value ? buyerSum.value / sum.value : 0) * 1000) / 10}% of the desk` },
+                  { label: "Boxes", value: Math.round(buyerSum.boxes).toLocaleString("en-IN"), note: "" },
+                  { label: basis === "invoices" ? "Invoices" : "Proformas", value: String(buyerSum.docs), note: "In this period" },
+                ]} />
+                <MonthBars months={buyerMonths} currency={money} money={fmtMoney} />
+                <h4 className="mb-3 mt-6 text-sm font-medium">What they buy</h4>
+                <RankedBars rows={buyerProducts} money={fmtMoney} currency={money} max={8} />
+                <RankTable rows={buyerProducts} money={money} total={buyerSum.value} what="Product" />
+              </div>
+            )}
+          </Section>
+        </>
+      )}
     </div>
+  );
+}
+
+/* Every chart on this page has the same figures underneath it in a table.
+   A bar is read at a glance; a table is read for the number, printed, and
+   reached by a screen reader — so both are always there. */
+function MonthTable({ months, money }) {
+  if (!months.length) return null;
+  return (
+    <details className="mt-4">
+      <summary className="cursor-pointer text-xs text-[var(--muted)] hover:text-[var(--text)]">Show these figures as a table</summary>
+      <div className="mt-3 overflow-x-auto">
+        <table className="w-full min-w-[420px] border-collapse">
+          <thead><tr><th className={th}>Month</th><th className={th + " text-right"}>Value</th></tr></thead>
+          <tbody>
+            {months.map((m) => (
+              <tr key={m.key} className="border-t border-[var(--line)]">
+                <td className={td}>{m.label} {m.year}</td>
+                <td className={tdNum}>{fmtMoney(m.value, money)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </details>
+  );
+}
+
+function RankTable({ rows, money, total, what }) {
+  if (!rows.length) return null;
+  return (
+    <details className="mt-4">
+      <summary className="cursor-pointer text-xs text-[var(--muted)] hover:text-[var(--text)]">Show these figures as a table</summary>
+      <div className="mt-3 overflow-x-auto">
+        <table className="w-full min-w-[520px] border-collapse">
+          <thead><tr>
+            <th className={th}>{what}</th>
+            <th className={th + " text-right"}>Value</th>
+            <th className={th + " text-right"}>Share</th>
+            <th className={th + " text-right"}>Boxes</th>
+          </tr></thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.key} className="border-t border-[var(--line)]">
+                <td className={td}>{r.label}</td>
+                <td className={tdNum}>{fmtMoney(r.value, money)}</td>
+                <td className={tdNum}>{total ? `${Math.round((r.value / total) * 1000) / 10}%` : "—"}</td>
+                <td className={tdNum}>{Math.round(r.boxes).toLocaleString("en-IN")}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </details>
   );
 }
 

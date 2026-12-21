@@ -126,10 +126,11 @@ describe("every screen renders", () => {
   });
 
   it("analytics, reports and company", () => {
-    // Two sections, two pages: Analytics is still the phase-2 placeholder,
-    // Reports is the one that hands the data over (decisions/063).
+    // Two sections, two pages: Analytics reads the sales, Reports hands the
+    // data over (decisions/063). Analytics opens on the export desk.
     const analytics = draw(<AnalyticsPage />);
-    expect(analytics).toContain("phase 2");
+    expect(analytics).toContain("How these figures are counted");
+    expect(analytics).toContain("Private label India");
     expect(analytics).not.toContain("Build a report");
     const reports = draw(<ReportsPage />);
     expect(reports).toContain("Build a report");
