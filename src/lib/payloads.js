@@ -47,6 +47,9 @@ export const PROFORMA_KEYS = [
   "buyerOrderDate", "additionalDetails", "taxRate", "items", "docDate",
   // What the goods are not: transport, lab report, documentation (db/037).
   "charges",
+  // db/056: rupees per one unit of this order's currency, so an order can
+  // be read in the other currency the way an invoice already can.
+  "exchangeRate",
 ];
 export const SHIPMENT_KEYS = [
   // docNo and docDate are typed by the desk (db/030); roundOff is gone.
@@ -79,6 +82,8 @@ export const COMPANY_KEYS = [
   "name", "address", "accountName", "bankName", "bankBranch", "accountNo", "swift", "gstNo", "iecCode",
   // Back on the profile on the owner's instruction (db/038, decisions/068).
   "ifsc",
+  // db/056: the standing working rate, rupees per US dollar.
+  "usdRate",
 ];
 export const USER_ACCESS_KEYS = ["role", "fullName", "active", "sections"];
 // A saved draft. `payload` is the form's own state and is stored as it is —

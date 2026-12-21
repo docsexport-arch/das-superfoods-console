@@ -158,11 +158,97 @@ export function salesLines(store, { basis = "invoices", from = "", to = "" } = {
         category: clean(product && product.category) || UNCLASSIFIED,
         subCategory: clean(product && product.subCategory) || UNCLASSIFIED,
         product: clean(product && product.name) || clean(line && line.name) || "Unnamed line",
+        // Carried onto the line so it can be read in another currency later
+        // without going back to the document (db/056).
+        exchangeRate: toNumber(doc.exchangeRate),
         boxes: lineBoxes(line), value: lineValue(line),
       });
     }
   }
   return { rows, freightInRate, unknownParty, docs: docs.length };
+}
+
+
+/* ------------------------------------------------- reading in one money */
+/* The owner: "export market value in dollars, and our some client do
+   payment on INR... as in export department i need value in USD".
+
+   This is live on the export desk, not a hypothetical. Pareli Business
+   House is an EXPORT buyer billed in rupees while every other export buyer
+   is billed in dollars. Ranked without converting, Pareli's 4,271,775
+   towers over Monteagle's 209,683 and the chart says the wrong thing about
+   who matters; converted, Pareli is about $51,000 and sits fourth.
+
+   THE RULE: a document never changes currency. What was invoiced in rupees
+   is a rupee invoice for ever. Converting is a way of READING the sales,
+   never a rewrite — nothing here touches a stored total.
+
+   WHICH RATE, in order, and the page says which was used:
+     1. The rate on the document itself — what the desk typed when raising
+        it, which is the rate the bank and customs actually used. Frozen, so
+        last March reads the same next March.
+     2. The standing working rate from the company profile, where a document
+        carries none. Every figure it touches is reported as an estimate.
+     3. Nothing. The line is counted apart and named, never guessed at.
+
+   NOT a live rate from the internet. If the page converted at today's
+   rate, last March's figure would read differently every morning and would
+   never match the shipping bill, the bank advice or the books. */
+
+export const MONEY_VIEWS = [
+  { key: "doc", label: "As invoiced", note: "Each document in its own currency" },
+  { key: "USD", label: "All in USD", note: "Rupee sales converted" },
+  { key: "INR", label: "All in INR", note: "Dollar sales converted" },
+];
+
+/* exchangeRate everywhere in this console means RUPEES PER ONE UNIT of the
+   document's currency — the same meaning the invoice box has carried since
+   the beginning. A rupee document is its own rate: 1. */
+export function rupeesPerUnit(doc, standingUsdRate = 0) {
+  const own = toNumber(doc && doc.exchangeRate);
+  if (own > 0) return { rate: own, source: "document" };
+  if (clean(doc && doc.currency) === "INR") return { rate: 1, source: "document" };
+  const standing = toNumber(standingUsdRate);
+  if (clean(doc && doc.currency) === "USD" && standing > 0) return { rate: standing, source: "standing" };
+  return { rate: 0, source: "none" };
+}
+
+/* One line's value read in the currency asked for. Returns null when it
+   cannot be converted honestly — the caller counts those and says so,
+   rather than quietly dropping them or pretending a rate. */
+export function valueIn(row, view, standingUsdRate = 0) {
+  if (view === "doc" || view === row.currency) return row.value;
+  const { rate } = rupeesPerUnit({ currency: row.currency, exchangeRate: row.exchangeRate }, standingUsdRate);
+  if (rate <= 0) return null;
+  const inRupees = row.currency === "INR" ? row.value : row.value * rate;
+  if (view === "INR") return round2(inRupees);
+  if (view === "USD") {
+    const perUsd = row.currency === "USD" ? rate
+      : toNumber(standingUsdRate) > 0 ? toNumber(standingUsdRate) : 0;
+    if (perUsd <= 0) return null;
+    return round2(inRupees / perUsd);
+  }
+  return null;
+}
+
+/* Rewrites a set of lines into one currency, and reports what that cost:
+   how many were converted, how many leaned on the standing rate rather
+   than their own, and how many could not be converted at all. */
+export function readIn(rows = [], view = "doc", standingUsdRate = 0) {
+  if (view === "doc") return { rows, view, converted: 0, estimated: 0, dropped: 0, droppedValue: 0 };
+  const out = [];
+  let converted = 0, estimated = 0, dropped = 0, droppedValue = 0;
+  for (const r of rows) {
+    const v = valueIn(r, view, standingUsdRate);
+    if (v === null) { dropped += 1; droppedValue += r.value; continue; }
+    if (r.currency !== view) {
+      converted += 1;
+      const { source } = rupeesPerUnit({ currency: r.currency, exchangeRate: r.exchangeRate }, standingUsdRate);
+      if (source === "standing") estimated += 1;
+    }
+    out.push({ ...r, value: v, currency: view, asInvoiced: r.value, invoicedIn: r.currency });
+  }
+  return { rows: out, view, converted, estimated, dropped, droppedValue };
 }
 
 /* ------------------------------------------------------- adding it up */
@@ -262,3 +348,118 @@ export function pintolaSplit(rows = []) {
 }
 
 export const NOT_CLASSIFIED = UNCLASSIFIED;
+
+/* ---------------------------------------------------------- the panels */
+/* The owner showed me three marketing dashboards and asked for the same
+   kinds of panel on sales. Each one below is the export desk's version of
+   a panel on those pages — the shape is borrowed, the question is ours. */
+
+/* Their funnel: impressions → sessions → cart → purchase.
+   Ours: quoted → ordered → invoiced. The useful number is identical —
+   where the drop-off is, and how much value is sitting at each stage. */
+export function pipeline(store, { from = "", to = "", view = "doc", standing = 0 } = {}) {
+  const inRange = (d) => {
+    const date = String(d || "").slice(0, 10);
+    if (!date) return false;
+    if (from && date < from) return false;
+    if (to && date > to) return false;
+    return true;
+  };
+  const quotes = ((store && store.quotations) || []).filter((q) => inRange(q.date));
+  const orders = salesLines(store, { basis: "orders", from, to });
+  const invoices = salesLines(store, { basis: "invoices", from, to });
+  const sum = (found, desk) => {
+    const rows = readIn(found.rows.filter((r) => !desk || r.desk === desk), view, standing).rows;
+    return { value: totals(rows).value, count: new Set(rows.map((r) => r.docId)).size };
+  };
+  return (desk) => {
+    const o = sum(orders, desk), i = sum(invoices, desk);
+    return [
+      { key: "quoted", label: "Quoted", count: quotes.length, value: 0, noValue: true },
+      { key: "ordered", label: "Ordered (proforma)", count: o.count, value: o.value },
+      { key: "invoiced", label: "Invoiced", count: i.count, value: i.value },
+    ];
+  };
+}
+
+/* Their cart-abandonment panel: where people stop before paying.
+   Ours: orders that have been taken but not shipped, bucketed by how long
+   they have been waiting. An order sitting past ninety days is the export
+   desk's abandoned cart. */
+export const AGE_BUCKETS = [
+  { key: "0-30", label: "Under 30 days", max: 30 },
+  { key: "30-60", label: "30 to 60 days", max: 60 },
+  { key: "60-90", label: "60 to 90 days", max: 90 },
+  { key: "90+", label: "Over 90 days — chase these", max: Infinity },
+];
+
+export function openOrderAges(store, { now = "", desk = "", view = "doc", standing = 0 } = {}) {
+  const parties = new Map(((store && store.parties) || []).map((p) => [p.id, p]));
+  const shipped = new Set();
+  for (const fi of (store && store.finalInvoices) || []) {
+    if (fi.piId) shipped.add(fi.piId);
+    for (const e of fi.proformas || []) if (e.id) shipped.add(e.id);
+  }
+  const out = AGE_BUCKETS.map((b) => ({ ...b, count: 0, value: 0, oldest: 0 }));
+  let oldest = null;
+  for (const pi of (store && store.pis) || []) {
+    if (shipped.has(pi.id)) continue;
+    const party = parties.get(pi.partyId) || null;
+    if (desk && deskOf(party) !== desk) continue;
+    const days = daysBetween(pi.date, now);
+    if (days === null) continue;
+    const value = toNumber(pi.totalValue);
+    const [conv] = readIn([{ currency: clean(pi.currency) || "USD", exchangeRate: toNumber(pi.exchangeRate), value }], view, standing).rows;
+    const at = out.find((b) => days <= b.max) || out[out.length - 1];
+    at.count += 1;
+    at.value = round2(at.value + (conv ? conv.value : 0));
+    if (days > at.oldest) at.oldest = days;
+    if (!oldest || days > oldest.days) {
+      oldest = { days, docNo: pi.docNo, buyer: clean(party && party.buyerName) || clean(pi.buyerName), value, currency: clean(pi.currency) };
+    }
+  }
+  return { buckets: out, oldest, open: out.reduce((s, b) => s + b.count, 0) };
+}
+
+export function daysBetween(from, to) {
+  const a = Date.parse(`${String(from || "").slice(0, 10)}T00:00:00Z`);
+  const b = Date.parse(`${String(to || "").slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(a) || Number.isNaN(b)) return null;
+  return Math.max(0, Math.round((b - a) / 86400000));
+}
+
+/* Their optimization-alerts panel: three things worth doing something
+   about. Ours is built the same way — each one is a fact already on file,
+   never a guess, and each says what to do rather than only what is wrong. */
+export function attention(store, { now = "", desk = "", view = "doc", standing = 0 } = {}) {
+  const out = [];
+  const ages = openOrderAges(store, { now, desk, view, standing });
+  const stale = ages.buckets[3];
+  if (stale.count > 0 && ages.oldest) {
+    out.push({ key: "stale", tone: "warn", title: `${stale.count === 1 ? "1 order has" : `${stale.count} orders have`} waited over 90 days`,
+      body: `Oldest is ${ages.oldest.docNo} for ${ages.oldest.buyer}, ${ages.oldest.days} days. Ship it, or close the proforma so it stops counting as open.` });
+  }
+  const found = salesLines(store, { basis: "orders", from: "", to: "" });
+  const mine = found.rows.filter((r) => !desk || r.desk === desk);
+  const unclassified = mine.filter((r) => r.category === UNCLASSIFIED);
+  if (unclassified.length > 0) {
+    const value = totals(unclassified).value;
+    out.push({ key: "unclassified", tone: "info", title: `${unclassified.length} product lines have no category`,
+      body: `Worth ${Math.round((value / Math.max(1, totals(mine).value)) * 100)}% of what is on file. Fill segment and category on those party products and every chart here sharpens.` });
+  }
+  /* What matters is not a line's currency but whether it can be READ in
+      the other one. A line with no rate of its own and no standing rate to
+      fall back on cannot be; a line leaning on the standing rate is an
+      estimate, and the owner should know which figures are estimates. */
+  const sources = mine.map((r) => rupeesPerUnit({ currency: r.currency, exchangeRate: r.exchangeRate }, standing).source);
+  const blind = mine.filter((_, i) => sources[i] === "none");
+  const leaning = mine.filter((_, i) => sources[i] === "standing");
+  if (blind.length > 0) {
+    out.push({ key: "no-rate", tone: "warn", title: `${new Set(blind.map((r) => r.docId)).size} documents cannot be read in another currency`,
+      body: "They carry no exchange rate of their own and there is no standing rate to fall back on. Type the rate on the document, or set one in Company details." });
+  } else if (leaning.length > 0) {
+    out.push({ key: "standing-rate", tone: "info", title: `${new Set(leaning.map((r) => r.docId)).size} documents use the standing rate`,
+      body: "They have no rate of their own, so their converted figures are an estimate. Typing the real rate on each document makes them exact." });
+  }
+  return out;
+}

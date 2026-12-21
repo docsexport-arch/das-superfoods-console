@@ -227,6 +227,9 @@ export const proformaFromRow = (r) => ({
   portOfLoading: r.port_of_loading, destinationPort: r.destination_port,
   shipmentTerm: r.shipment_term, paymentTerm: r.payment_term, conditions: r.conditions,
   currency: r.currency, buyerOrderNo: r.order_no, buyerOrderDate: r.order_date,
+  // db/056: rupees per one unit of this proforma's currency, as the desk
+  // typed it. 0 means nobody has said, which is not the same as 1.
+  exchangeRate: num(r.exchange_rate),
   additionalDetails: r.additional_details,
   totalBoxes: num(r.total_boxes), totalValue: num(r.total_value), taxableValue: num(r.taxable_value),
   taxRate: num(r.tax_rate), taxAmount: num(r.tax_amount), grandTotal: num(r.grand_total),
@@ -298,6 +301,9 @@ export const companyFromRow = (r) => ({
   // row read before those columns existed.
   accountName: r.account_name || "", bankBranch: r.bank_branch || "",
   swift: r.swift, gstNo: r.gst_no, iecCode: r.iec_code,
+  // db/056: the standing working rate, rupees per US dollar, used only
+  // where a document carries no rate of its own.
+  usdRate: num(r.usd_rate),
   // Back on the profile (db/038). The column kept whatever it held while the
   // box was away, so a profile saved since 2026-10-05 still reads blank here.
   ifsc: r.ifsc || "",
@@ -358,7 +364,7 @@ export const docShapeFromRow = (r) => ({
 
 export const emptyStore = () => ({
   users: [],
-  company: { name: "", address: "", bankName: "", accountNo: "", accountName: "", bankBranch: "", swift: "", gstNo: "", iecCode: "", ifsc: "" },
+  company: { name: "", address: "", bankName: "", accountNo: "", accountName: "", bankBranch: "", swift: "", gstNo: "", iecCode: "", ifsc: "", usdRate: 0 },
   parties: [], quotations: [], pis: [], finalInvoices: [], drafts: [], audit: [], exports: [], migrationIds: [],
   // The named document shapes, oldest first, so the list reads as it was built.
   docShapes: [],

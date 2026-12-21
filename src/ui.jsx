@@ -273,12 +273,12 @@ function compact(v) {
    One series, so one colour and no legend. Each row is named and valued in
    text, so the colour carries no meaning the reader could miss, and a bar
    is never the only way to read the number. */
-export function RankedBars({ rows, money, currency, max = 10, nameWidth = 230 }) {
+export function RankedBars({ rows, money, currency, max = 10, nameWidth = 230, width = 1100 }) {
   const data = (rows || []).filter((r) => r.value > 0);
   if (data.length === 0) return null;
   const shown = data.slice(0, max);
   const rowH = 34, barH = 20, padT = 4, padR = 96;
-  const W = 1100, H = padT + shown.length * rowH;
+  const W = width, H = padT + shown.length * rowH;
   const plotW = W - nameWidth - padR;
   const peak = Math.max(...shown.map((r) => r.value));
 
@@ -351,6 +351,199 @@ export function SplitBar({ left, right, money, currency }) {
   );
 }
 
+
+/* The three series colours, in fixed order and never cycled (2026-12-21).
+   Checked with the validator rather than eyeballed: on paper white all five
+   checks pass, worst colour-blind pair ΔE 11.2. A fourth slot was tried and
+   FAILED on the dark surface, so three is the ceiling — a fourth thing on a
+   chart folds into Other in grey, which is also what keeps a chart
+   readable. Every series is named in writing too, so identity never rests
+   on colour alone. */
+const SERIES = ["var(--series-1)", "var(--series-2)", "var(--series-3)"];
+export const seriesColour = (i) => (i < SERIES.length ? SERIES[i] : "var(--series-rest)");
+
+/* A ring, for two or three parts of one whole — the desk split, or Pintola
+   against private label. Never for a ranked list: twenty-two buyers in a
+   ring cannot be compared, which is what RankedBars is for. The hole
+   carries the total, so the one figure everybody wants is not left to be
+   added up from the parts. */
+export function Donut({ parts, total, totalLabel, money, currency, size = 190 }) {
+  const data = (parts || []).filter((p) => p.value > 0);
+  if (data.length === 0) return null;
+  const sum = data.reduce((s, p) => s + p.value, 0);
+  const r = size / 2 - 16, cx = size / 2, cy = size / 2, stroke = 22;
+  const circ = 2 * Math.PI * r;
+  let at = 0;
+  return (
+    <div className="flex flex-wrap items-center gap-6">
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img"
+        aria-label={`${totalLabel}: ${data.map((p) => `${p.label} ${Math.round((p.value / sum) * 100)}%`).join(", ")}`}>
+        {data.map((p, i) => {
+          const frac = p.value / sum;
+          // A 2px gap in the surface colour keeps neighbours apart without
+          // a stroke, so no part borrows the look of a border.
+          const len = Math.max(0, frac * circ - 2);
+          const el = (
+            <circle key={p.label} cx={cx} cy={cy} r={r} fill="none"
+              stroke={p.colour || seriesColour(i)} strokeWidth={stroke}
+              strokeDasharray={`${len} ${circ - len}`}
+              strokeDashoffset={-at * circ}
+              transform={`rotate(-90 ${cx} ${cy})`}>
+              <title>{`${p.label}: ${money(p.value, currency)}`}</title>
+            </circle>
+          );
+          at += frac;
+          return el;
+        })}
+        <text x={cx} y={cy - 2} textAnchor="middle" className="fill-[var(--text)] text-[15px] font-medium">{compact(total === undefined ? sum : total)}</text>
+        <text x={cx} y={cy + 15} textAnchor="middle" className="fill-[var(--muted)] text-[10px]">{totalLabel}</text>
+      </svg>
+      <ul className="min-w-[180px] flex-1 space-y-2">
+        {data.map((p, i) => (
+          <li key={p.label} className="flex items-start gap-2">
+            <span className="mt-[5px] h-2.5 w-2.5 shrink-0 rounded-sm"
+              style={{ background: p.colour || seriesColour(i) }} />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm text-[var(--text)]">{p.label}</p>
+              <p className="font-num tabular-nums text-xs text-[var(--muted)]">
+                {`${money(p.value, currency)} · ${Math.round((p.value / sum) * 1000) / 10}%`}
+              </p>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/* The order pipeline, widest at the top. The marketing dashboards the owner
+   showed me run impressions down to purchases; the export desk's version of
+   the same shape is quotation to proforma to invoice to shipped, and the
+   useful number is the same one — where the drop-off is. Each stage carries
+   its own count and what share of the stage above it survived, so a stage
+   that leaks is visible without arithmetic. */
+export function Pipeline({ stages, money, currency }) {
+  const data = stages || [];
+  if (data.length === 0) return null;
+  const top = Math.max(...data.map((s) => s.value), 0);
+  return (
+    <ol className="space-y-3">
+      {data.map((s, i) => {
+        const prev = i === 0 ? null : data[i - 1];
+        const kept = prev && prev.value > 0 ? Math.round((s.value / prev.value) * 1000) / 10 : null;
+        return (
+          <li key={s.key}>
+            <div className="mb-1.5 flex items-baseline justify-between gap-3">
+              <p className="text-sm text-[var(--text)]">{`${i + 1}. ${s.label}`}</p>
+              <div className="flex items-baseline gap-3">
+                <span className="font-num tabular-nums text-sm text-[var(--muted)]">{s.count}</span>
+                <span className="font-num tabular-nums text-sm text-[var(--text)]">{s.noValue ? "—" : money(s.value, currency)}</span>
+                <span className="w-16 text-right font-num tabular-nums text-xs text-[var(--muted)]">
+                  {kept === null ? "—" : `${kept}%`}
+                </span>
+              </div>
+            </div>
+            <div className="h-2.5 w-full overflow-hidden rounded-full bg-[var(--field)]">
+              {!s.noValue && (
+                <div className="h-full rounded-full" style={{
+                  width: `${top === 0 ? 0 : Math.max(1.5, (s.value / top) * 100)}%`,
+                  background: seriesColour(0), opacity: 1 - i * 0.14,
+                }} />
+              )}
+            </div>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/* Two series over the same months — orders taken against invoices raised.
+   Both are money in the same currency, so they share ONE axis. A second
+   axis would let either line be slid up or down until it told whatever
+   story was wanted, which is why this chart never has one. */
+export function TwoSeriesTrend({ months, names, money, currency }) {
+  const data = months || [];
+  if (data.length === 0) return null;
+  const W = 1100, H = 300, padL = 56, padR = 12, padT = 24, padB = 30;
+  const plotW = W - padL - padR, plotH = H - padT - padB;
+  const peak = Math.max(...data.flatMap((m) => [m.a, m.b]), 0);
+  const top = niceTop(peak);
+  const x = (i) => padL + (data.length === 1 ? plotW / 2 : (i / (data.length - 1)) * plotW);
+  const y = (v) => padT + plotH - (top === 0 ? 0 : (v / top) * plotH);
+  const path = (k) => data.map((m, i) => `${i === 0 ? "M" : "L"} ${x(i)} ${y(m[k])}`).join(" ");
+  const last = data.length - 1;
+
+  return (
+    <div>
+      <div className="mb-2 flex flex-wrap gap-4">
+        {[names[0], names[1]].map((n, i) => (
+          <span key={n} className="flex items-center gap-2 text-xs text-[var(--muted)]">
+            <span className="h-0.5 w-5 rounded-full" style={{ background: seriesColour(i) }} />{n}
+          </span>
+        ))}
+      </div>
+      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img"
+        aria-label={`${names[0]} and ${names[1]} by month, both in ${currency}`}>
+        {[0, top].map((v) => (
+          <g key={v}>
+            <line x1={padL} x2={W - padR} y1={y(v)} y2={y(v)} stroke="var(--line)" strokeWidth="1" />
+            <text x={padL - 10} y={y(v) + 4} textAnchor="end" className="fill-[var(--muted)] text-[11px]">{compact(v)}</text>
+          </g>
+        ))}
+        {["a", "b"].map((k, i) => (
+          <path key={k} d={path(k)} fill="none" stroke={seriesColour(i)} strokeWidth="2"
+            strokeLinejoin="round" strokeLinecap="round" />
+        ))}
+        {data.map((m, i) => ["a", "b"].map((k, j) => (
+          <circle key={`${m.key}-${k}`} cx={x(i)} cy={y(m[k])} r={i === last ? 4.5 : 3.5}
+            fill={seriesColour(j)} stroke="var(--card)" strokeWidth="2">
+            <title>{`${m.label} ${m.year} · ${names[j]}: ${money(m[k], currency)}`}</title>
+          </circle>
+        )))}
+        {/* Only the newest point is labelled; every point carries its own on
+            hover and the table underneath holds them all. */}
+        {["a", "b"].map((k, i) => (data[last][k] > 0 ? (
+          <text key={`l${k}`} x={x(last)} y={y(data[last][k]) - 10} textAnchor="end"
+            className="fill-[var(--text)] text-[11px]">{compact(data[last][k])}</text>
+        ) : null))}
+        {data.map((m, i) => (
+          <text key={`x${m.key}`} x={x(i)} y={H - 9} textAnchor="middle"
+            className="fill-[var(--muted)] text-[11px]">{m.label}</text>
+        ))}
+      </svg>
+    </div>
+  );
+}
+
+/* How long the open orders have been waiting. The marketing dashboards call
+   the same panel cart abandonment — where things stall before they finish.
+   On an export desk the thing that stalls is a proforma nobody has shipped,
+   and the number worth seeing is how old they are getting. */
+export function AgeBars({ buckets, money, currency }) {
+  const data = (buckets || []).filter((b) => b.count > 0);
+  if (data.length === 0) return null;
+  const top = Math.max(...data.map((b) => b.value));
+  return (
+    <ul className="space-y-3">
+      {data.map((b) => (
+        <li key={b.key}>
+          <div className="mb-1.5 flex items-baseline justify-between gap-3">
+            <p className="text-sm text-[var(--text)]">{b.label}</p>
+            <div className="flex items-baseline gap-3">
+              <span className="text-xs text-[var(--muted)]">{b.count === 1 ? "1 order" : `${b.count} orders`}</span>
+              <span className="font-num tabular-nums text-sm text-[var(--text)]">{money(b.value, currency)}</span>
+            </div>
+          </div>
+          <div className="h-2.5 w-full overflow-hidden rounded-full bg-[var(--field)]">
+            <div className="h-full rounded-full"
+              style={{ width: `${top === 0 ? 0 : Math.max(1.5, (b.value / top) * 100)}%`, background: b.colour || seriesColour(0) }} />
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 /* A round-cornered button over a table that opens a small panel under it
    (decisions/058): export, filter, choose columns. One opens at a time, it

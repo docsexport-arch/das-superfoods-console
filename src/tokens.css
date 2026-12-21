@@ -38,15 +38,18 @@
   --accent-soft: rgb(255 122 69 / 0.13);
   --accent-line: rgb(255 122 69 / 0.38);
 
-  /* Chart series. Two only, and the house colour leads — a third brand on
-     a chart folds into "Other" rather than inventing a hue. Checked, not
-     eyeballed: on this surface the pair clears colour-blind separation
-     (ΔE 22.9 protan, 30.9 tritan), chroma and contrast. The accent itself
-     sits a shade light for a dark surface; it is the settled brand colour
-     and every chart also carries a written label, so identity never rests
-     on the colour alone. */
+  /* Chart series. Three, in fixed order, never cycled — the house colour
+     leads. Checked with the validator, not eyeballed: on this surface the
+     set clears colour-blind separation, chroma and contrast. The accent
+     itself sits a shade light for a dark surface; it is the settled brand
+     colour and every series is also named in writing, so identity never
+     rests on the colour alone. */
   --series-1: #FF7A45;
   --series-2: #3D8FE0;
+  --series-3: #D96BB5;
+  /* A fourth slot was tried and failed the validator on this surface, so
+     three is the ceiling: a fourth thing on a chart folds into Other. */
+  --series-rest: #6F6862;
   --series-grid: rgb(240 236 230 / 0.10);
 
   /* Depth. Two steps only: a card rests on the page, a thing that floats
@@ -81,10 +84,12 @@
   --accent-soft: rgb(226 86 43 / 0.09);
   --accent-line: rgb(226 86 43 / 0.30);
 
-  /* Chart series — all five checks pass on paper white
-     (ΔE 33.5 normal, 22.4 protan). */
+  /* Chart series — all five checks pass on paper white, worst colour-blind
+     pair ΔE 11.2 (protan), worst normal-vision pair ΔE 20.0. */
   --series-1: #E2562B;
   --series-2: #1668B8;
+  --series-3: #A3327D;
+  --series-rest: #9A938A;
   --series-grid: rgb(26 24 21 / 0.07);
 
   --shadow-sm: 0 1px 2px rgb(26 24 21 / 0.05), 0 1px 1px rgb(26 24 21 / 0.04);

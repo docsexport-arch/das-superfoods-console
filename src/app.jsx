@@ -44,10 +44,10 @@ import { invoiceBrief, proformaBrief, partyBrief, quotationBrief } from "./lib/b
 import { findParties, partyFile, daysOpen } from "./lib/party-file.js";
 import { searchKey } from "./lib/list-keys.js";
 import { brandsInUse } from "./lib/brand.js";
-import { DESKS, BASES, rangesFor, salesLines, totals, currenciesIn, rankBy, byMonth, pintolaSplit } from "./lib/analytics.js";
+import { DESKS, BASES, MONEY_VIEWS, rangesFor, salesLines, totals, currenciesIn, rankBy, byMonth, monthLabel, pintolaSplit, readIn, pipeline, openOrderAges, attention } from "./lib/analytics.js";
 import {
   card, panel, input, btn, btnGhost, th, td, tdNum, label, errText,
-  Field, Band, Chip, PageHead, PageNote, PanelHead, Figures, MonthBars, RankedBars, SplitBar, Section, ErrorPanel, ExcelButton, Dialog, ToolMenu, ListTools,
+  Field, Band, Chip, PageHead, PageNote, PanelHead, Figures, MonthBars, RankedBars, SplitBar, Donut, Pipeline, TwoSeriesTrend, AgeBars, Section, ErrorPanel, ExcelButton, Dialog, ToolMenu, ListTools,
 } from "./ui.jsx";
 
 const THEME_KEY = "das-superfoods-erp/theme";
@@ -2599,6 +2599,15 @@ function ProformaForm({ type, draft, editing, onSave, onSaveDraft, onCancel }) {
   const [portOfLoading, setPortOfLoading] = useState(saved.portOfLoading ?? portsOf(party).loading);
   const [destinationPort, setDestinationPort] = useState(saved.destinationPort ?? portsOf(party).destination);
   const [quotationRef, setQuotationRef] = useState(saved.quotationRef || "");
+  /* db/056. Rupees per one unit of this proforma's currency — the same
+     meaning the invoice box has always carried. A rupee proforma is its own
+     rate; a dollar one starts from the standing rate in Company details, in
+     plain sight, and is typed over whenever the desk knows better. */
+  const [exchangeRate, setExchangeRate] = useState(() => {
+    if (saved.exchangeRate !== undefined && saved.exchangeRate !== null) return String(saved.exchangeRate);
+    if (editing && toNumber(editing.exchangeRate) > 0) return String(editing.exchangeRate);
+    return "";
+  });
   const [orderNo, setOrderNo] = useState(saved.orderNo || "");
   const [orderDate, setOrderDate] = useState(saved.orderDate || todayIST());
   const [items, setItems] = useState((savedParty || savedManual) && Array.isArray(saved.items) ? saved.items : []);
@@ -2731,6 +2740,18 @@ function ProformaForm({ type, draft, editing, onSave, onSaveDraft, onCancel }) {
         )}
         <Field label="Order no."><input className={input} value={orderNo} onChange={(e) => setOrderNo(e.target.value)} /></Field>
         <Field label="Order date"><input type="date" className={input} value={orderDate} onChange={(e) => setOrderDate(e.target.value)} /></Field>
+        {/* db/056. Nothing on this proforma changes with it — the order is
+            raised in its own currency either way. It is what lets Analytics
+            read the whole desk in one money, and it is kept with the order
+            so the figure never shifts when the market does. */}
+        {party.currency !== "INR" && (
+          <Field label={`Exchange rate (₹ per ${party.currency})`}
+            hint="Only read by Analytics. Leave it blank and the standing rate from Company details is used instead.">
+            <input type="number" step="0.01" min="0" className={input} value={exchangeRate}
+              placeholder={toNumber(store.company && store.company.usdRate) > 0 ? String(store.company.usdRate) : "e.g. 84.50"}
+              onChange={(e) => setExchangeRate(e.target.value)} />
+          </Field>
+        )}
         <Field label="Linked quotation">
           <select className={input} value={quotationRef} onChange={(e) => setQuotationRef(e.target.value)}>
             <option value="">None</option>
@@ -2976,7 +2997,8 @@ function ProformaForm({ type, draft, editing, onSave, onSaveDraft, onCancel }) {
             portOfLoading: isIntl ? portOfLoading.trim() : "", destinationPort: isIntl ? destinationPort.trim() : "",
             // The terms as they stand on this form — not re-read from the party.
             paymentTerm: paymentTerm.trim(), shipmentTerm: party.shipmentTerm, conditions: conditionsToText(terms),
-            currency: party.currency, buyerOrderNo: orderNo, buyerOrderDate: orderDate, items: linesToSave(), additionalDetails: extra,
+            currency: party.currency, exchangeRate: party.currency === "INR" ? 1 : toNumber(exchangeRate),
+            buyerOrderNo: orderNo, buyerOrderDate: orderDate, items: linesToSave(), additionalDetails: extra,
             charges: chargesToSave(),
             totalBoxes, totalValue, taxableValue, taxRate, taxAmount,
             grandTotal, linkedFinalInvoiceId: null,
@@ -4741,22 +4763,56 @@ function AnalyticsPage() {
   const [rangeKey, setRangeKey] = useState("fy");
   const [cut, setCut] = useState("partyName");
   const [buyerId, setBuyerId] = useState("");
+  /* The export desk reads in dollars by default, because that is the
+     currency the desk's own targets and the buyer's own paperwork are in.
+     India reads in rupees for the same reason. */
+  const [view, setView] = useState("USD");
 
   const range = ranges.find((r) => r.key === rangeKey) || ranges[0];
+  const standing = toNumber(store.company && store.company.usdRate);
   const found = useMemo(
     () => salesLines(store, { basis, from: range.from, to: range.to }),
     [store, basis, range.from, range.to]);
 
   const deskRows = useMemo(() => found.rows.filter((r) => r.desk === desk), [found, desk]);
-  const moneys = useMemo(() => currenciesIn(deskRows), [deskRows]);
-  const [currency, setCurrency] = useState("");
-  const money = moneys.includes(currency) ? currency : (moneys[0] || "");
-  const rows = useMemo(() => deskRows.filter((r) => r.currency === money), [deskRows, money]);
+  const read = useMemo(() => readIn(deskRows, view, standing), [deskRows, view, standing]);
+  const moneys = useMemo(() => currenciesIn(read.rows), [read]);
+  const [pick, setPick] = useState("");
+  const money = view === "doc" ? (moneys.includes(pick) ? pick : (moneys[0] || "")) : view;
+  const rows = useMemo(
+    () => (view === "doc" ? read.rows.filter((r) => r.currency === money) : read.rows),
+    [read, view, money]);
 
   const sum = useMemo(() => totals(rows), [rows]);
   const months = useMemo(() => byMonth(rows, { from: range.from, to: range.to }), [rows, range]);
   const ranked = useMemo(() => rankBy(rows, cut, 10), [rows, cut]);
   const split = useMemo(() => pintolaSplit(rows), [rows]);
+  const countries = useMemo(() => rankBy(rows, "country", 6), [rows]);
+  const categories = useMemo(() => rankBy(rows, "category", 3), [rows]);
+
+  /* Orders against invoices on one axis — both are money in the same
+     currency, so a second axis is never needed and never drawn. */
+  const trend = useMemo(() => {
+    const pick2 = (b) => byMonth(
+      readIn(salesLines(store, { basis: b, from: range.from, to: range.to }).rows
+        .filter((r) => r.desk === desk), view, standing).rows
+        .filter((r) => view !== "doc" || r.currency === money),
+      { from: range.from, to: range.to });
+    const a = pick2("orders"), b = pick2("invoices");
+    const keys = [...new Set([...a.map((m) => m.key), ...b.map((m) => m.key)])].sort();
+    const at = (list, k) => (list.find((m) => m.key === k) || { value: 0 }).value;
+    return keys.map((k) => ({ key: k, label: monthLabel(k), year: k.slice(2, 4), a: at(a, k), b: at(b, k) }));
+  }, [store, desk, range, view, standing, money]);
+
+  const stages = useMemo(
+    () => pipeline(store, { from: range.from, to: range.to, view, standing })(desk),
+    [store, range, view, standing, desk]);
+  const ages = useMemo(
+    () => openOrderAges(store, { now: today, desk, view, standing }),
+    [store, today, desk, view, standing]);
+  const alerts = useMemo(
+    () => attention(store, { now: today, desk, view, standing }),
+    [store, today, desk, view, standing]);
 
   const buyers = useMemo(() => rankBy(rows, "partyName"), [rows]);
   const buyerRows = useMemo(
@@ -4764,44 +4820,48 @@ function AnalyticsPage() {
   const buyerMonths = useMemo(
     () => byMonth(buyerRows, { from: range.from, to: range.to }), [buyerRows, range]);
   const buyerProducts = useMemo(() => rankBy(buyerRows, "product", 8), [buyerRows]);
+  const buyerCats = useMemo(() => rankBy(buyerRows, "subCategory", 3), [buyerRows]);
   const buyerSum = useMemo(() => totals(buyerRows), [buyerRows]);
 
   const deskLabel = (DESKS.find((d) => d.key === desk) || DESKS[0]).label;
   const basisLabel = (BASES.find((b) => b.key === basis) || BASES[0]).label.toLowerCase();
   const cutLabel = (CUTS.find((c) => c.key === cut) || CUTS[0]).label;
   const show = (v) => fmtMoney(v, money);
+  const avgOrder = sum.docs ? sum.value / sum.docs : 0;
 
   return (
     <div>
       <PageHead title="Analytics"
-        blurb={`${deskLabel} · ${basisLabel} · ${range.label}. Every figure is the goods value — rate times boxes — with freight, discounts and other charges left out, so what you see is the FOB price.`} />
+        blurb={`${deskLabel} · ${basisLabel} · ${range.label}${view === "doc" ? "" : ` · read in ${view}`}. Every figure is the goods value — rate times boxes — with freight, discounts and other charges left out, so what you see is the FOB price.`} />
 
       <PageNote name="How these figures are counted" text={
         "The export desk and private-label India are counted apart and never added together, because one sells abroad and one sells in India. "
-        + "Within a desk only one currency is ever totalled: dollars and rupees do not add up, so if a desk holds both you pick which one you are reading. "
         + "Value means the goods value — rate times boxes. Freight, discounts and other charges are left out, which is the FOB price you asked to see. "
+        + "A document never changes currency: reading the desk in dollars converts at the rate typed on each document, which is the rate the bank and customs used. Rates come from the paperwork and never from the internet, so last March reads the same next March and every figure here can be tied back to a shipping bill. "
+        + "Where a document carries no rate the standing rate from Company details is used, and the page says how many figures that touched. "
         + "Brand, category and sub-category come from the buyer's product file, not from the wording on the paper, so correcting one party file corrects every chart."} />
 
       <div className="mb-6 flex flex-wrap items-center gap-3">
-        <Toggle name="Which desk" options={DESKS} value={desk} onChange={(v) => { setDesk(v); setBuyerId(""); }} />
+        <Toggle name="Which desk" options={DESKS} value={desk}
+          onChange={(v) => { setDesk(v); setBuyerId(""); setView(v === "india" ? "INR" : "USD"); }} />
         <Toggle name="What to count" options={BASES} value={basis} onChange={setBasis} />
-        <select className={input + " w-auto"} aria-label="Over what period"
+        <select className={input + " w-auto flex-none"} aria-label="Over what period"
           value={rangeKey} onChange={(e) => setRangeKey(e.target.value)}>
           {ranges.map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}
         </select>
-        {moneys.length > 1 && (
-          <select className={input + " w-auto"} aria-label="Which currency"
-            value={money} onChange={(e) => setCurrency(e.target.value)}>
+        <select className={input + " w-auto flex-none"} aria-label="Which currency to read in"
+          value={view} onChange={(e) => setView(e.target.value)}>
+          {MONEY_VIEWS.map((v) => <option key={v.key} value={v.key}>{v.label}</option>)}
+        </select>
+        {view === "doc" && moneys.length > 1 && (
+          <select className={input + " w-auto flex-none"} aria-label="Which currency"
+            value={money} onChange={(e) => setPick(e.target.value)}>
             {moneys.map((c) => <option key={c} value={c}>{c} only</option>)}
           </select>
         )}
       </div>
 
-      {moneys.length > 1 && (
-        <p className="mb-5 text-sm text-[var(--muted)]">
-          This desk holds {moneys.length} currencies ({moneys.join(", ")}). Only {money} is counted below — the two are never added.
-        </p>
-      )}
+      <CurrencyNote read={read} view={view} money={money} moneys={moneys} standing={standing} />
       {found.freightInRate > 0 && basis === "invoices" && (
         <p className="mb-5 rounded-lg border border-[var(--accent-line)] bg-[var(--accent-soft)] px-4 py-3 text-sm">
           {found.freightInRate === 1 ? "One invoice has" : `${found.freightInRate} invoices have`} the freight folded into the rates,
@@ -4823,18 +4883,35 @@ function AnalyticsPage() {
       ) : (
         <>
           <Figures items={[
-            { label: `${basisLabel === "orders taken" ? "Ordered" : "Shipped"} value`, value: show(sum.value), note: `${money} · ${range.label}` },
+            { label: `${basis === "orders" ? "Ordered" : "Shipped"} value`, value: show(sum.value), note: `${money} · ${range.label}` },
+            { label: "Average order", value: show(avgOrder), note: `across ${sum.docs} ${basis === "orders" ? "proformas" : "invoices"}` },
             { label: "Boxes", value: Math.round(sum.boxes).toLocaleString("en-IN"), note: basis === "invoices" ? "Shipped" : "On order" },
             { label: "Buyers", value: String(sum.buyers), note: `of ${buyers.length} on this desk` },
-            { label: basis === "invoices" ? "Invoices" : "Proformas", value: String(sum.docs), note: "In this period" },
+            { label: "Open orders", value: String(ages.open), note: ages.oldest ? `oldest ${ages.oldest.days} days` : "none waiting" },
+            { label: "Pintola share", value: `${split.ownShare}%`, note: "rest is private label" },
           ]} />
 
-          <Section title="Month by month" note={`${deskLabel} · ${money} · goods value`} first>
+          <Section title="Orders against invoices" first
+            note={`Both in ${money}, on one axis — a second axis would let either line be slid until it told whatever story was wanted.`}>
             <div className={card + " p-5"}>
-              <MonthBars months={months} currency={money} money={fmtMoney} />
-              <MonthTable months={months} money={money} />
+              <TwoSeriesTrend months={trend} names={["Ordered", "Invoiced"]} money={fmtMoney} currency={money} />
+              <TrendTable months={trend} money={money} names={["Ordered", "Invoiced"]} />
             </div>
           </Section>
+
+          <div className="mb-8 grid gap-5 lg:grid-cols-2">
+            <div className={card + " p-5"}>
+              <PanelHead title="The order pipeline"
+                note="Quoted, ordered, invoiced — and what share of each stage survived to the next." />
+              <Pipeline stages={stages} money={fmtMoney} currency={money} />
+            </div>
+            <div className={card + " p-5"}>
+              <PanelHead title="Where the range sits"
+                note={`${categories.length > 3 ? "Top three categories; the rest together." : "By category."}`} />
+              <Donut parts={categories} total={sum.value} totalLabel={money}
+                money={fmtMoney} currency={money} />
+            </div>
+          </div>
 
           <Section title="Where it came from"
             note={`By ${cutLabel.toLowerCase()}, biggest first. Past the tenth, the rest are one row, so the bars still add up to the figure above.`}
@@ -4845,23 +4922,64 @@ function AnalyticsPage() {
             </div>
           </Section>
 
-          <Section title="Pintola against private label"
-            note="Our own brand beside everything we pack under a buyer's label.">
+          <div className="mb-8 grid gap-5 lg:grid-cols-2">
             <div className={card + " p-5"}>
+              <PanelHead title="Pintola against private label"
+                note="Our own brand beside everything we pack under a buyer's label." />
               <SplitBar money={fmtMoney} currency={money}
                 left={{ label: "Pintola", value: split.own, note: "our own brand" }}
                 right={{ label: "Private label", value: split.other,
                   note: split.otherBrands.length ? `${split.otherBrands.length} brands` : "" }} />
               {split.otherBrands.length > 0 && (
-                <p className="mt-4 text-xs text-[var(--muted)]">
-                  Packed under: {split.otherBrands.join(", ")}.
-                </p>
+                <p className="mt-4 text-xs text-[var(--muted)]">Packed under: {split.otherBrands.join(", ")}.</p>
               )}
             </div>
-          </Section>
+            <div className={card + " p-5"}>
+              <PanelHead title="Where the goods went" note="By the buyer's country, biggest first." />
+              <RankedBars rows={countries} money={fmtMoney} currency={money} max={6} nameWidth={180} width={540} />
+            </div>
+          </div>
+
+          <div className="mb-8 grid gap-5 lg:grid-cols-5">
+            <div className={card + " p-5 lg:col-span-3"}>
+              <PanelHead title="Orders still waiting"
+                note="Taken but not shipped, by how long they have been open." />
+              {ages.open === 0 ? (
+                <p className="py-8 text-center text-sm text-[var(--muted)]">Nothing is waiting — every order on this desk has shipped.</p>
+              ) : (
+                <>
+                  <AgeBars buckets={ages.buckets} money={fmtMoney} currency={money} />
+                  {ages.oldest && (
+                    <p className="mt-4 text-xs text-[var(--muted)]">
+                      {`Oldest: ${ages.oldest.docNo} for ${ages.oldest.buyer}, open ${ages.oldest.days} days.`}
+                    </p>
+                  )}
+                </>
+              )}
+            </div>
+            <div className={card + " p-5 lg:col-span-2"}>
+              <PanelHead title="Worth a look" note="Facts already on file, not guesses." />
+              {alerts.length === 0 ? (
+                <p className="py-8 text-center text-sm text-[var(--muted)]">Nothing needs chasing on this desk.</p>
+              ) : (
+                <ul className="space-y-4">
+                  {alerts.map((a) => (
+                    <li key={a.key} className="flex gap-3">
+                      <span className={"mt-1.5 h-2 w-2 shrink-0 rounded-full "
+                        + (a.tone === "warn" ? "bg-[var(--status-warn)]" : "bg-[var(--series-2)]")} />
+                      <div>
+                        <p className="text-sm text-[var(--text)]">{a.title}</p>
+                        <p className="mt-0.5 text-xs text-[var(--muted)]">{a.body}</p>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
 
           <Section title="One buyer in detail"
-            note="Pick a buyer to see their months and what they actually buy."
+            note="Pick a buyer to see their months, their range and what they actually buy."
             action={
               <select className={input + " w-auto max-w-[18rem]"} aria-label="Which buyer"
                 value={buyerId} onChange={(e) => setBuyerId(e.target.value)}>
@@ -4880,14 +4998,54 @@ function AnalyticsPage() {
                   { label: basis === "invoices" ? "Invoices" : "Proformas", value: String(buyerSum.docs), note: "In this period" },
                 ]} />
                 <MonthBars months={buyerMonths} currency={money} money={fmtMoney} />
-                <h4 className="mb-3 mt-6 text-sm font-medium">What they buy</h4>
-                <RankedBars rows={buyerProducts} money={fmtMoney} currency={money} max={8} />
+                <div className="mt-6 grid gap-6 lg:grid-cols-2">
+                  <div>
+                    <h4 className="mb-3 text-sm font-medium">What they buy</h4>
+                    <RankedBars rows={buyerProducts} money={fmtMoney} currency={money} max={8} nameWidth={200} width={540} />
+                  </div>
+                  <div>
+                    <h4 className="mb-3 text-sm font-medium">Their range</h4>
+                    <Donut parts={buyerCats} total={buyerSum.value} totalLabel={money}
+                      money={fmtMoney} currency={money} size={160} />
+                  </div>
+                </div>
                 <RankTable rows={buyerProducts} money={money} total={buyerSum.value} what="Product" />
               </div>
             )}
           </Section>
         </>
       )}
+    </div>
+  );
+}
+
+/* What reading the desk in one currency cost, said plainly. A converted
+   figure that does not admit it was converted is the thing that makes a
+   person stop trusting a dashboard. */
+function CurrencyNote({ read, view, money, moneys, standing }) {
+  if (view === "doc") {
+    if (moneys.length <= 1) return null;
+    return (
+      <p className="mb-5 text-sm text-[var(--muted)]">
+        {`This desk holds ${moneys.length} currencies (${moneys.join(", ")}). Only ${money} is counted below — the two are never added. Switch to “All in USD” above to see the whole desk at once.`}
+      </p>
+    );
+  }
+  if (read.converted === 0 && read.dropped === 0) return null;
+  return (
+    <div className="mb-5 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-4 py-3 text-sm">
+      <p className="text-[var(--text)]">
+        {`${read.converted} of ${read.converted + (read.rows.length - read.converted)} product lines were converted into ${view}.`}
+      </p>
+      <ul className="mt-1.5 space-y-1 text-xs text-[var(--muted)]">
+        {read.estimated > 0 && (
+          <li>{`${read.estimated} used the standing rate of ₹${fmtNum(standing)} per USD from Company details, not a rate on their own paper — treat those as an estimate.`}</li>
+        )}
+        {read.dropped > 0 && (
+          <li>{`${read.dropped} lines could not be converted at all and are left out. Type the exchange rate on those documents, or set a standing rate in Company details.`}</li>
+        )}
+        <li>Rates come from the paperwork, never from the internet, so these figures read the same next year as they do today.</li>
+      </ul>
     </div>
   );
 }
@@ -4908,6 +5066,35 @@ function MonthTable({ months, money }) {
               <tr key={m.key} className="border-t border-[var(--line)]">
                 <td className={td}>{m.label} {m.year}</td>
                 <td className={tdNum}>{fmtMoney(m.value, money)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </details>
+  );
+}
+
+function TrendTable({ months, money, names }) {
+  if (!months.length) return null;
+  return (
+    <details className="mt-4">
+      <summary className="cursor-pointer text-xs text-[var(--muted)] hover:text-[var(--text)]">Show these figures as a table</summary>
+      <div className="mt-3 overflow-x-auto">
+        <table className="w-full min-w-[520px] border-collapse">
+          <thead><tr>
+            <th className={th}>Month</th>
+            <th className={th + " text-right"}>{names[0]}</th>
+            <th className={th + " text-right"}>{names[1]}</th>
+            <th className={th + " text-right"}>Still to ship</th>
+          </tr></thead>
+          <tbody>
+            {months.map((m) => (
+              <tr key={m.key} className="border-t border-[var(--line)]">
+                <td className={td}>{m.label} {m.year}</td>
+                <td className={tdNum}>{fmtMoney(m.a, money)}</td>
+                <td className={tdNum}>{fmtMoney(m.b, money)}</td>
+                <td className={tdNum + " text-[var(--muted)]"}>{fmtMoney(Math.max(0, m.a - m.b), money)}</td>
               </tr>
             ))}
           </tbody>
@@ -5164,6 +5351,14 @@ function CompanyPage() {
           <Field label="Registered address" className="md:col-span-2"><input className={input} value={draft.address} onChange={(e) => set("address", e.target.value)} /></Field>
           <Field label="GST no."><input className={input} value={draft.gstNo} onChange={(e) => set("gstNo", e.target.value)} /></Field>
           <Field label="IEC code"><input className={input} value={draft.iecCode} onChange={(e) => set("iecCode", e.target.value)} /></Field>
+          {/* db/056. Used only where a document carries no rate of its own,
+              and Analytics marks every figure it touched as an estimate. It
+              never appears on a document and never changes a total. */}
+          <Field label="Standing rate (₹ per USD)" className="md:col-span-2"
+            hint="A working rate for reading the sales in one currency. It is not printed on anything and does not change a single invoice — Analytics falls back to it only where a document has no rate of its own, and says so when it does.">
+            <input type="number" step="0.01" min="0" className={input} value={draft.usdRate || ""}
+              placeholder="e.g. 84.50" onChange={(e) => set("usdRate", e.target.value)} />
+          </Field>
         </div>
 
         <PanelHead title="Bank details for transfer" className="mb-4 mt-7"
