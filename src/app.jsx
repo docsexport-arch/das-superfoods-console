@@ -45,10 +45,11 @@ import { invoiceBrief, proformaBrief, partyBrief, quotationBrief } from "./lib/b
 import { findParties, partyFile, daysOpen } from "./lib/party-file.js";
 import { searchKey } from "./lib/list-keys.js";
 import { brandsInUse } from "./lib/brand.js";
+import { mapCountries } from "./lib/world-map.js";
 import { DESKS, BASES, MONEY_VIEWS, rangesFor, financialYear, salesLines, totals, currenciesIn, rankBy, byMonth, monthLabel, pintolaSplit, readIn, pipeline, openOrderAges, attention } from "./lib/analytics.js";
 import {
   card, panel, input, btn, btnGhost, th, td, tdNum, label, errText,
-  Field, Band, Chip, PageHead, PageNote, PanelHead, Figures, MonthBars, RankedBars, SplitBar, Donut, Pipeline, TwoSeriesTrend, AgeBars, Picker, Section, ErrorPanel, ExcelButton, Dialog, ToolMenu, ListTools,
+  Field, Band, Chip, PageHead, PageNote, PanelHead, Figures, MonthBars, RankedBars, SplitBar, Donut, Pipeline, TwoSeriesTrend, AgeBars, WorldMap, MapKey, Picker, Section, ErrorPanel, ExcelButton, Dialog, ToolMenu, ListTools,
 } from "./ui.jsx";
 
 const THEME_KEY = "das-superfoods-erp/theme";
@@ -4794,8 +4795,9 @@ function AnalyticsPage() {
   const months = useMemo(() => byMonth(rows, { from: range.from, to: range.to }), [rows, range]);
   const ranked = useMemo(() => rankBy(rows, cut, 10), [rows, cut]);
   const split = useMemo(() => pintolaSplit(rows), [rows]);
-  const countries = useMemo(() => rankBy(rows, "country", 6), [rows]);
+  const atlas = useMemo(() => mapCountries(rows), [rows]);
   const categories = useMemo(() => rankBy(rows, "category", 3), [rows]);
+  const subCats = useMemo(() => rankBy(rows, "subCategory", 6), [rows]);
 
   /* Orders against invoices on one axis — both are money in the same
      currency, so a second axis is never needed and never drawn. */
@@ -4943,6 +4945,21 @@ function AnalyticsPage() {
             </div>
           </Section>
 
+          <Section title="Where the goods went"
+            note="Shaded by what each country bought. Point at one — or tab to it — for its name and its figure. The map says where; the shade says how much.">
+            <div className={card + " p-5"}>
+              <WorldMap countries={atlas.placed} money={fmtMoney} currency={money} />
+              <MapKey scale={atlas.scale} money={fmtMoney} currency={money} />
+              {atlas.missing.length > 0 && (
+                <p className="mt-4 rounded-lg border border-[var(--accent-line)] bg-[var(--accent-soft)] px-4 py-3 text-sm">
+                  {`${atlas.missing.length === 1 ? "One country is" : `${atlas.missing.length} countries are`} not on the map: ${atlas.missing.map((c) => `${c.name} (${fmtMoney(c.value, money)})`).join(", ")}. `}
+                  {"Its spelling does not match any country, so it is counted in every figure above but cannot be placed. Correct it on the party and it appears here."}
+                </p>
+              )}
+              <CountryTable rows={atlas.all} money={money} />
+            </div>
+          </Section>
+
           <div className="mb-8 grid gap-5 lg:grid-cols-2">
             <div className={card + " p-5"}>
               <PanelHead title="Pintola against private label"
@@ -4956,8 +4973,8 @@ function AnalyticsPage() {
               )}
             </div>
             <div className={card + " p-5"}>
-              <PanelHead title="Where the goods went" note="By the buyer's country, biggest first." />
-              <RankedBars rows={countries} money={fmtMoney} currency={money} max={6} nameWidth={180} width={540} />
+              <PanelHead title="Where the range sits by sub-category" note="Biggest first." />
+              <RankedBars rows={subCats} money={fmtMoney} currency={money} max={6} nameWidth={180} width={540} />
             </div>
           </div>
 
@@ -5087,6 +5104,44 @@ function MonthTable({ months, money }) {
               <tr key={m.key} className="border-t border-[var(--line)]">
                 <td className={td}>{m.label} {m.year}</td>
                 <td className={tdNum}>{fmtMoney(m.value, money)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </details>
+  );
+}
+
+function CountryTable({ rows, money }) {
+  if (!rows.length) return null;
+  return (
+    <details className="mt-4">
+      <summary className="cursor-pointer text-xs text-[var(--muted)] hover:text-[var(--text)]">Show these figures as a table</summary>
+      <div className="mt-3 overflow-x-auto">
+        <table className="w-full min-w-[560px] border-collapse">
+          <thead><tr>
+            <th className={th}>Country</th>
+            <th className={th + " text-right"}>Value</th>
+            <th className={th + " text-right"}>Share</th>
+            <th className={th + " text-right"}>Buyers</th>
+            <th className={th + " text-right"}>Boxes</th>
+          </tr></thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.name} className="border-t border-[var(--line)]">
+                <td className={td}>
+                  <span className="inline-flex items-center gap-2">
+                    <span className="h-2.5 w-2.5 shrink-0 rounded-[2px]"
+                      style={{ background: r.step < 0 ? "var(--map-blank)" : `var(--map-${r.step})` }} />
+                    {r.name}
+                    {!r.place && <span className="text-xs text-[var(--muted)]">· not on the map</span>}
+                  </span>
+                </td>
+                <td className={tdNum}>{fmtMoney(r.value, money)}</td>
+                <td className={tdNum}>{`${r.share}%`}</td>
+                <td className={tdNum}>{r.buyers}</td>
+                <td className={tdNum}>{r.boxes.toLocaleString("en-IN")}</td>
               </tr>
             ))}
           </tbody>

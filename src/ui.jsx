@@ -2,6 +2,8 @@
 import React, { useEffect, useId, useRef, useState } from "react";
 import { FileSpreadsheet, TriangleAlert, RefreshCw, FileDown, Filter, Columns3, ChevronDown } from "lucide-react";
 import { exportExcel } from "./lib/excel.js";
+import { WORLD_SHAPES, WORLD_POINTS } from "./lib/world-map.js";
+import { MAP_WIDTH, MAP_HEIGHT } from "./lib/world-shapes.js";
 import { logExport } from "./lib/db.js";
 
 const press = "transition-transform duration-150 ease-emil active:scale-[0.97]";
@@ -575,6 +577,124 @@ export function Picker({ icon: Icon, label, value, onChange, children, tone = "q
       </select>
       <ChevronDown aria-hidden="true"
         className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-[var(--muted)] peer-hover:text-[var(--text)]" />
+    </div>
+  );
+}
+
+/* The sales map (2026-12-23).
+   The owner: "i want to add an world map graph, and it shows country wise
+   sales, also base on sales it shows color effect, more sale more dark...
+   if i put arrow on any country on map showing their sales with country
+   name".
+
+   A choropleth: one hue, five steps, dark means more. The projection is
+   equirectangular, so it answers WHERE and the colour answers HOW MUCH —
+   it is not equal-area and the shapes must never be read as sizes. The
+   figures also sit in a table underneath, which is what anyone comparing
+   two countries should read.
+
+   Pointing at a country shows its name and its sales. Because a hover is
+   no use on a phone or to a keyboard, every country we sell to is also a
+   button: tab to it, and the same card appears. The card follows the
+   pointer but is kept inside the frame, so it never falls off the edge. */
+export function WorldMap({ countries, money, currency, height = 460 }) {
+  const [at, setAt] = useState(null);
+  const boxRef = useRef(null);
+  const shown = (countries || []).filter((c) => c.place && c.value > 0);
+  const byName = new Map(shown.map((c) => [c.place.name, c]));
+  const fill = (step) => (step < 0 ? "var(--map-blank)" : `var(--map-${step})`);
+
+  const show = (c, e) => {
+    const box = boxRef.current && boxRef.current.getBoundingClientRect();
+    if (!box) { setAt({ c, x: 0, y: 0 }); return; }
+    const x = e && e.clientX !== undefined ? e.clientX - box.left : box.width / 2;
+    const y = e && e.clientY !== undefined ? e.clientY - box.top : box.height / 2;
+    setAt({ c, x: Math.min(Math.max(x, 8), Math.max(8, box.width - 8)), y });
+  };
+
+  return (
+    <div className="relative" ref={boxRef} onMouseLeave={() => setAt(null)}>
+      <svg viewBox={`0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`} style={{ height }}
+        className="w-full rounded-lg bg-[var(--map-sea)]" role="img"
+        aria-label={shown.length === 0 ? "No sales to place on the map"
+          : `Sales by country. ${shown.slice(0, 3).map((c) => `${c.name} ${money(c.value, currency)}`).join(", ")}${shown.length > 3 ? `, and ${shown.length - 3} more` : ""}.`}>
+        {WORLD_SHAPES.map((s) => {
+          const c = byName.get(s.name);
+          return (
+            <path key={s.id || s.name} d={s.d} fill={fill(c ? c.step : -1)}
+              stroke="var(--map-edge)" strokeWidth="0.5" strokeLinejoin="round"
+              className={c ? "cursor-pointer outline-none focus-visible:stroke-[var(--accent)] focus-visible:[stroke-width:2]" : ""}
+              tabIndex={c ? 0 : undefined} role={c ? "button" : undefined}
+              aria-label={c ? `${c.name}: ${money(c.value, currency)}` : undefined}
+              onMouseMove={c ? (e) => show(c, e) : undefined}
+              onFocus={c ? () => show(c, null) : undefined}
+              onBlur={c ? () => setAt(null) : undefined} />
+          );
+        })}
+        {/* Countries too small to outline at this scale. A ring rather than
+            a filled dot, so a tiny country is not mistaken for a big one. */}
+        {WORLD_POINTS.map((p) => {
+          const c = byName.get(p.name);
+          if (!c) return null;
+          return (
+            <g key={p.name} tabIndex={0} role="button"
+              aria-label={`${c.name}: ${money(c.value, currency)}`}
+              className="cursor-pointer outline-none"
+              onMouseMove={(e) => show(c, e)} onFocus={() => show(c, null)} onBlur={() => setAt(null)}>
+              <circle cx={p.x} cy={p.y} r="7" fill={fill(c.step)} stroke="var(--map-edge)" strokeWidth="1.5" />
+              <circle cx={p.x} cy={p.y} r="13" fill="none" stroke={fill(c.step)} strokeWidth="1" opacity="0.5" />
+            </g>
+          );
+        })}
+      </svg>
+
+      {at && (
+        <div className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-[130%] whitespace-nowrap rounded-lg border border-[var(--line)] bg-[var(--card)] px-3 py-2 shadow-[var(--shadow-md)]"
+          style={{ left: at.x, top: at.y }}>
+          <p className="text-sm font-medium text-[var(--text)]">{at.c.name}</p>
+          <p className="font-num tabular-nums text-sm text-[var(--text)]">{money(at.c.value, currency)}</p>
+          <p className="text-xs text-[var(--muted)]">
+            {`${at.c.share}% of the desk · ${at.c.buyers === 1 ? "1 buyer" : `${at.c.buyers} buyers`} · ${at.c.boxes.toLocaleString("en-IN")} boxes`}
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* The key. Each step prints the money behind it, so the shading is honest
+   without the steps pretending to be evenly spaced in value.
+
+   It says "Less … More", not "darker is more". On paper the ramp runs
+   light to dark; on the dark theme it runs dark to bright, because a
+   darker fill on a dark page recedes and the biggest market would be the
+   hardest thing to see. "Less" and "More" are true of both. */
+export function MapKey({ scale, money, currency, blank = "No sales" }) {
+  const bands = (scale && scale.bands) || [];
+  if (bands.length === 0) return null;
+  const short = (v) => {
+    if (v >= 1e6) return `${Math.round(v / 1e5) / 10}M`;
+    if (v >= 1e3) return `${Math.round(v / 1e2) / 10}K`;
+    return String(Math.round(v));
+  };
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+      <span className="flex items-center gap-1.5 text-xs text-[var(--muted)]">
+        <span className="h-3 w-5 rounded-[3px] border border-[var(--map-edge)] bg-[var(--map-blank)]" />{blank}
+      </span>
+      <span className="flex items-center gap-1.5">
+        <span className="text-xs text-[var(--muted)]">Less</span>
+        {bands.map((b) => (
+          <span key={b.step} className="flex flex-col items-center gap-1">
+            <span className="h-3 w-10 rounded-[3px]" style={{ background: `var(--map-${b.step})` }} />
+            <span className="font-num tabular-nums text-[10px] text-[var(--muted)]">
+              {b.last ? `${short(b.from)}+` : `${short(b.from)}–${short(b.to)}`}
+            </span>
+          </span>
+        ))}
+        <span className="text-xs text-[var(--muted)]">More</span>
+      </span>
+      <span className="text-xs text-[var(--faint)]">{`Figures in ${currency}`}</span>
     </div>
   );
 }

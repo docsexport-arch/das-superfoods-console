@@ -52,6 +52,23 @@
   --series-rest: #6F6862;
   --series-grid: rgb(240 236 230 / 0.10);
 
+  /* The sales map. A SEQUENTIAL ramp — one hue, dark means more — and
+     deliberately not the house terracotta: the accent means "this is ours,
+     act on it" everywhere else in the console, and a map where eighty
+     countries wear it would drain that meaning. Lightness climbs at every
+     step (0.058 → 0.114 → 0.207 → 0.344 → 0.525), which is what makes the
+     order readable in grey, in print, and to a colour-blind reader. */
+  --map-0: #2B4A41;
+  --map-1: #36685A;
+  --map-2: #448A74;
+  --map-3: #57AE92;
+  --map-4: #74D1B1;
+  /* A country we do not sell to: present, plainly not part of the story. */
+  --map-blank: #32302C;
+  --map-sea: #1B1917;
+  --map-edge: #45413C;
+  --map-ink: #0E1A16;
+
   /* Depth. Two steps only: a card rests on the page, a thing that floats
      over it (a menu, a dialog) sits higher. More than two reads as fussy. */
   --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.32);
@@ -91,6 +108,18 @@
   --series-3: #A3327D;
   --series-rest: #9A938A;
   --series-grid: rgb(26 24 21 / 0.07);
+
+  /* The same ramp on paper, lightness falling 0.784 → 0.115. The darkest
+     step carries white text at 6.4:1. */
+  --map-0: #DCE8E1;
+  --map-1: #AECFC0;
+  --map-2: #7CB09A;
+  --map-3: #4E8E76;
+  --map-4: #2A6A55;
+  --map-blank: #E8E4DD;
+  --map-sea: #F2EFE9;
+  --map-edge: #FFFFFF;
+  --map-ink: #FFFFFF;
 
   --shadow-sm: 0 1px 2px rgb(26 24 21 / 0.05), 0 1px 1px rgb(26 24 21 / 0.04);
   --shadow-md: 0 12px 30px -12px rgb(26 24 21 / 0.22);
