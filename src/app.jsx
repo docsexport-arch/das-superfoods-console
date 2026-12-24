@@ -4946,7 +4946,7 @@ function AnalyticsPage() {
           </Section>
 
           <Section title="Where the goods went"
-            note="Shaded by what each country bought. Point at one — or tab to it — for its name and its figure. The map says where; the shade says how much.">
+            note="Shaded by what each country bought. Point at one — or tab to it — for its figures. Zoom with the buttons, the wheel or a double-click, and drag to move around; country names fill in as there is room for them.">
             <div className={card + " p-5"}>
               <WorldMap countries={atlas.placed} money={fmtMoney} currency={money} />
               <MapKey scale={atlas.scale} money={fmtMoney} currency={money} />

@@ -67,6 +67,44 @@ function ring(coords, shift) {
   return n >= 3 ? `${out}Z` : "";
 }
 
+/* Where to write a country's name once the map is zoomed in far enough
+   to hold it, and how much room there is to write it in.
+
+   The anchor is the centroid of the country's BIGGEST piece, not the
+   average of all its points: Norway's average falls in the sea between
+   its islands, and Indonesia's lands in the ocean. The biggest piece is
+   also the one a reader is looking at. The width is that piece's bounding
+   box, which is what decides whether a name fits. */
+function anchorOf(geometry) {
+  const polys = geometry.type === "Polygon" ? [geometry.coordinates]
+    : geometry.type === "MultiPolygon" ? geometry.coordinates : [];
+  let best = null;
+  for (const poly of polys) {
+    const pts = unwrap(poly[0] || []).map(([lon, lat]) => [x(lon), y(lat)]);
+    if (pts.length < 3) continue;
+    let a2 = 0, cx = 0, cy = 0;
+    let lo = Infinity, hi = -Infinity, top = Infinity, bot = -Infinity;
+    for (let i = 0; i < pts.length; i += 1) {
+      const [x1, y1] = pts[i], [x2, y2] = pts[(i + 1) % pts.length];
+      const cross = x1 * y2 - x2 * y1;
+      a2 += cross; cx += (x1 + x2) * cross; cy += (y1 + y2) * cross;
+      if (x1 < lo) lo = x1; if (x1 > hi) hi = x1;
+      if (y1 < top) top = y1; if (y1 > bot) bot = y1;
+    }
+    const area = Math.abs(a2 / 2);
+    if (!area || !best || area > best.area) {
+      best = { area, cx: cx / (3 * a2), cy: cy / (3 * a2), w: hi - lo, h: bot - top };
+    }
+  }
+  if (!best) return null;
+  // Russia's main piece is unwrapped past the edge; bring it back on.
+  let cx = best.cx;
+  while (cx < 0) cx += W;
+  while (cx > W) cx -= W;
+  return { cx: Math.round(cx * 10) / 10, cy: Math.round(best.cy * 10) / 10,
+    w: Math.round(best.w * 10) / 10, h: Math.round(best.h * 10) / 10 };
+}
+
 function pathOf(geometry) {
   const polys = geometry.type === "Polygon" ? [geometry.coordinates]
     : geometry.type === "MultiPolygon" ? geometry.coordinates : [];
@@ -88,7 +126,9 @@ for (const f of geo.features) {
   if (!name || name === "Antarctica") continue;
   const d = pathOf(f.geometry);
   if (!d) continue;
-  shapes.push({ id: String(f.id || ""), name, d });
+  const at = anchorOf(f.geometry);
+  if (!at) continue;
+  shapes.push({ id: String(f.id || ""), name, d, ...at });
 }
 shapes.sort((a, b) => a.name.localeCompare(b.name));
 
@@ -114,7 +154,7 @@ for (const f2 of fineGeo.features) {
 points.sort((a, b) => a.name.localeCompare(b.name));
 
 const body = shapes.map((s) =>
-  `  { id: ${JSON.stringify(s.id)}, name: ${JSON.stringify(s.name)}, d: ${JSON.stringify(s.d)} },`).join("\n");
+  `  { id: ${JSON.stringify(s.id)}, name: ${JSON.stringify(s.name)}, cx: ${s.cx}, cy: ${s.cy}, w: ${s.w}, h: ${s.h}, d: ${JSON.stringify(s.d)} },`).join("\n");
 
 writeFileSync("src/lib/world-shapes.js", `/* Country outlines, generated — do not edit by hand.
    Built by scripts/build-world-map.mjs from Natural Earth 110m via the
@@ -124,7 +164,11 @@ writeFileSync("src/lib/world-shapes.js", `/* Country outlines, generated — do 
 
    Committed rather than fetched so the map works on a bad line and the
    shapes never change under us. The projection is not equal-area: it says
-   WHERE a country is, never how big it is. Colour carries the value. */
+   WHERE a country is, never how big it is. Colour carries the value.
+
+   cx/cy is where to write the country's name, and w/h is how much room
+   there is to write it in — both taken from the country's biggest piece,
+   so the label never lands in the sea between a country's islands. */
 export const MAP_WIDTH = ${W};
 export const MAP_HEIGHT = ${H};
 export const WORLD_SHAPES = [

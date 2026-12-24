@@ -1,6 +1,6 @@
 // Shared building blocks. Every class here resolves to a token in tokens.css.
-import React, { useEffect, useId, useRef, useState } from "react";
-import { FileSpreadsheet, TriangleAlert, RefreshCw, FileDown, Filter, Columns3, ChevronDown } from "lucide-react";
+import React, { useEffect, useId, useMemo, useRef, useState } from "react";
+import { FileSpreadsheet, TriangleAlert, RefreshCw, FileDown, Filter, Columns3, ChevronDown, Plus, Minus, Shrink } from "lucide-react";
 import { exportExcel } from "./lib/excel.js";
 import { WORLD_SHAPES, WORLD_POINTS } from "./lib/world-map.js";
 import { MAP_WIDTH, MAP_HEIGHT } from "./lib/world-shapes.js";
@@ -581,28 +581,59 @@ export function Picker({ icon: Icon, label, value, onChange, children, tone = "q
   );
 }
 
-/* The sales map (2026-12-23).
+/* The sales map (2026-12-23, zoom and labels 2026-12-24).
    The owner: "i want to add an world map graph, and it shows country wise
    sales, also base on sales it shows color effect, more sale more dark...
    if i put arrow on any country on map showing their sales with country
-   name".
+   name"; then "this draft is not zoomable and zoom out, i want to add this
+   thing, and upon zoom, on the bases of space, showing country name in the
+   map and all maping other details".
 
-   A choropleth: one hue, five steps, dark means more. The projection is
-   equirectangular, so it answers WHERE and the colour answers HOW MUCH —
-   it is not equal-area and the shapes must never be read as sizes. The
-   figures also sit in a table underneath, which is what anyone comparing
-   two countries should read.
+   A choropleth: one hue, five steps. The projection is equirectangular, so
+   it answers WHERE and the colour answers HOW MUCH — it is not equal-area
+   and the shapes must never be read as sizes. The figures also sit in a
+   table underneath, which is what anyone comparing two countries reads.
 
-   Pointing at a country shows its name and its sales. Because a hover is
-   no use on a phone or to a keyboard, every country we sell to is also a
-   button: tab to it, and the same card appears. The card follows the
-   pointer but is kept inside the frame, so it never falls off the edge. */
+   ZOOM. Wheel, drag, the buttons, or a double-click. The buttons exist
+   because a wheel is not obvious and a trackpad is not everyone's: a
+   control nobody can find is not a feature. Everything that must stay
+   legible — the borders, the markers, the labels — is divided by the zoom
+   so it keeps its size on screen while the countries grow.
+
+   LABELS. A name appears once its country is wide enough on screen to
+   hold it, so the map fills in as you go instead of being a wall of text
+   at the top. The anchor is the centroid of the country's biggest piece,
+   so Norway's name does not land in the sea between its islands.
+
+   POINTING. Because a hover is no use on a phone or to a keyboard, every
+   country we sell to is also a button: tab to it and the same card
+   appears. The card is cleared by the country's own mouseleave, not the
+   frame's — the frame includes the ocean, so hanging it there left the
+   last country's figures on screen after the pointer had gone. */
+const ZOOM_MIN = 1, ZOOM_MAX = 12;
+const atRest = { k: 1, tx: 0, ty: 0 };
+
+/* Keep the map covering its frame: panning may not drag the world off and
+   leave a band of empty beside it. */
+function settle(v) {
+  const k = Math.min(Math.max(v.k, ZOOM_MIN), ZOOM_MAX);
+  return {
+    k,
+    tx: Math.min(0, Math.max(MAP_WIDTH - MAP_WIDTH * k, v.tx)),
+    ty: Math.min(0, Math.max(MAP_HEIGHT - MAP_HEIGHT * k, v.ty)),
+  };
+}
+
 export function WorldMap({ countries, money, currency, height = 460 }) {
   const [at, setAt] = useState(null);
+  const [view, setView] = useState(atRest);
   const boxRef = useRef(null);
+  const svgRef = useRef(null);
+  const drag = useRef(null);
   const shown = (countries || []).filter((c) => c.place && c.value > 0);
   const byName = new Map(shown.map((c) => [c.place.name, c]));
   const fill = (step) => (step < 0 ? "var(--map-blank)" : `var(--map-${step})`);
+  const k = view.k;
 
   const show = (c, e) => {
     const box = boxRef.current && boxRef.current.getBoundingClientRect();
@@ -612,41 +643,160 @@ export function WorldMap({ countries, money, currency, height = 460 }) {
     setAt({ c, x: Math.min(Math.max(x, 8), Math.max(8, box.width - 8)), y });
   };
 
+  /* Where the pointer is in the map's own units, so a zoom can hold that
+     spot still instead of flying off to the corner. */
+  const spotAt = (e) => {
+    const box = svgRef.current && svgRef.current.getBoundingClientRect();
+    if (!box) return null;
+    return { x: ((e.clientX - box.left) / box.width) * MAP_WIDTH,
+      y: ((e.clientY - box.top) / box.height) * MAP_HEIGHT };
+  };
+
+  const zoomAbout = (spot, next) => setView((v) => {
+    const kk = Math.min(Math.max(next, ZOOM_MIN), ZOOM_MAX);
+    const p = spot || { x: MAP_WIDTH / 2, y: MAP_HEIGHT / 2 };
+    return settle({ k: kk, tx: p.x - (p.x - v.tx) * (kk / v.k), ty: p.y - (p.y - v.ty) * (kk / v.k) });
+  });
+
+  const onWheel = (e) => {
+    if (!e.deltaY) return;
+    e.preventDefault();
+    zoomAbout(spotAt(e), view.k * (e.deltaY < 0 ? 1.18 : 1 / 1.18));
+  };
+
+  const onDown = (e) => {
+    if (e.button !== undefined && e.button !== 0) return;
+    const box = svgRef.current && svgRef.current.getBoundingClientRect();
+    if (!box) return;
+    drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, scale: MAP_WIDTH / box.width, moved: false };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+  const onMove = (e) => {
+    const d = drag.current;
+    if (!d || d.id !== e.pointerId) return;
+    const dx = (e.clientX - d.x) * d.scale, dy = (e.clientY - d.y) * d.scale;
+    if (!d.moved && Math.abs(dx) + Math.abs(dy) < 2) return;
+    d.moved = true;
+    setAt(null);
+    d.x = e.clientX; d.y = e.clientY;
+    setView((v) => settle({ ...v, tx: v.tx + dx, ty: v.ty + dy }));
+  };
+  const onUp = (e) => {
+    if (drag.current && drag.current.id === e.pointerId) {
+      try { e.currentTarget.releasePointerCapture(e.pointerId); } catch { /* already gone */ }
+      drag.current = null;
+    }
+  };
+
+  /* Which names to draw, and where.
+
+     A name appears once its country is wide enough on screen to hold it,
+     so the map fills in as you zoom instead of opening as a wall of text.
+     Sizes are divided by the zoom, so the type stays put on screen while
+     the country grows underneath it.
+
+     Then the ones that would collide are dropped. Two names printed over
+     each other are worse than one name and a gap — "GabonCongo" is not a
+     place. A country we SELL TO always wins the space, whatever its size,
+     because that is the name the reader came for; among the rest the
+     bigger country keeps it, since the smaller one is the easier of the
+     two to find by its neighbours. */
+  const labels = useMemo(() => {
+    const size = 11 / k, pad = 8 / k;
+    const want = [];
+    for (const s of WORLD_SHAPES) {
+      const c = byName.get(s.name);
+      const need = s.name.length * 0.54 * size + pad;
+      if (s.w < need) continue;
+      const value = c && s.h > size * 2.6 && s.w > need * 1.25 ? money(c.value, currency) : "";
+      const textW = Math.max(need, value ? value.length * 0.58 * size : 0);
+      want.push({
+        name: s.name, cx: s.cx, cy: s.cy, size, value, lit: Boolean(c),
+        room: s.w * s.h,
+        box: [s.cx - textW / 2, s.cy - size * 0.9, s.cx + textW / 2, s.cy + size * (value ? 1.6 : 0.5)],
+      });
+    }
+    want.sort((a, b) => (b.lit ? 1 : 0) - (a.lit ? 1 : 0) || b.room - a.room);
+    const kept = [];
+    for (const l of want) {
+      const [x1, y1, x2, y2] = l.box;
+      const clash = kept.some((o) => x1 < o.box[2] && x2 > o.box[0] && y1 < o.box[3] && y2 > o.box[1]);
+      if (!clash) kept.push(l);
+    }
+    return kept;
+  }, [k, countries, currency]);
+
+  const btn = "flex h-7 w-7 items-center justify-center rounded-md border border-[var(--line)] "
+    + "bg-[var(--card)] text-[var(--muted)] hover:border-[var(--accent-line)] hover:text-[var(--text)] "
+    + "disabled:cursor-not-allowed disabled:opacity-40";
+
   return (
-    <div className="relative" ref={boxRef} onMouseLeave={() => setAt(null)}>
-      <svg viewBox={`0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`} style={{ height }}
-        className="w-full rounded-lg bg-[var(--map-sea)]" role="img"
+    <div className="relative" ref={boxRef}>
+      <svg ref={svgRef} viewBox={`0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`} style={{ height, touchAction: "none" }}
+        className={"w-full rounded-lg bg-[var(--map-sea)] " + (k > 1 ? "cursor-grab" : "")}
+        role="img" onWheel={onWheel}
+        onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
+        onDoubleClick={(e) => zoomAbout(spotAt(e), view.k * 1.8)}
         aria-label={shown.length === 0 ? "No sales to place on the map"
           : `Sales by country. ${shown.slice(0, 3).map((c) => `${c.name} ${money(c.value, currency)}`).join(", ")}${shown.length > 3 ? `, and ${shown.length - 3} more` : ""}.`}>
-        {WORLD_SHAPES.map((s) => {
-          const c = byName.get(s.name);
-          return (
-            <path key={s.id || s.name} d={s.d} fill={fill(c ? c.step : -1)}
-              stroke="var(--map-edge)" strokeWidth="0.5" strokeLinejoin="round"
-              className={c ? "cursor-pointer outline-none focus-visible:stroke-[var(--accent)] focus-visible:[stroke-width:2]" : ""}
-              tabIndex={c ? 0 : undefined} role={c ? "button" : undefined}
-              aria-label={c ? `${c.name}: ${money(c.value, currency)}` : undefined}
-              onMouseMove={c ? (e) => show(c, e) : undefined}
-              onFocus={c ? () => show(c, null) : undefined}
-              onBlur={c ? () => setAt(null) : undefined} />
-          );
-        })}
-        {/* Countries too small to outline at this scale. A ring rather than
-            a filled dot, so a tiny country is not mistaken for a big one. */}
-        {WORLD_POINTS.map((p) => {
-          const c = byName.get(p.name);
-          if (!c) return null;
-          return (
-            <g key={p.name} tabIndex={0} role="button"
-              aria-label={`${c.name}: ${money(c.value, currency)}`}
-              className="cursor-pointer outline-none"
-              onMouseMove={(e) => show(c, e)} onFocus={() => show(c, null)} onBlur={() => setAt(null)}>
-              <circle cx={p.x} cy={p.y} r="7" fill={fill(c.step)} stroke="var(--map-edge)" strokeWidth="1.5" />
-              <circle cx={p.x} cy={p.y} r="13" fill="none" stroke={fill(c.step)} strokeWidth="1" opacity="0.5" />
-            </g>
-          );
-        })}
+        <g transform={`translate(${view.tx} ${view.ty}) scale(${k})`}>
+          {WORLD_SHAPES.map((s) => {
+            const c = byName.get(s.name);
+            return (
+              <path key={s.id || s.name} d={s.d} fill={fill(c ? c.step : -1)}
+                stroke="var(--map-edge)" strokeWidth={0.5 / k} strokeLinejoin="round"
+                className={c ? "cursor-pointer outline-none focus-visible:stroke-[var(--accent)]" : ""}
+                tabIndex={c ? 0 : undefined} role={c ? "button" : undefined}
+                aria-label={c ? `${c.name}: ${money(c.value, currency)}` : undefined}
+                onMouseMove={c ? (e) => show(c, e) : undefined}
+                onMouseLeave={c ? () => setAt(null) : undefined}
+                onFocus={c ? () => show(c, null) : undefined}
+                onBlur={c ? () => setAt(null) : undefined} />
+            );
+          })}
+          {/* Countries too small to outline at this scale. A ring rather
+              than a filled dot, so a tiny country is not mistaken for a
+              big one. */}
+          {WORLD_POINTS.map((p) => {
+            const c = byName.get(p.name);
+            if (!c) return null;
+            return (
+              <g key={p.name} tabIndex={0} role="button"
+                aria-label={`${c.name}: ${money(c.value, currency)}`}
+                className="cursor-pointer outline-none"
+                onMouseMove={(e) => show(c, e)} onMouseLeave={() => setAt(null)}
+                onFocus={() => show(c, null)} onBlur={() => setAt(null)}>
+                <circle cx={p.x} cy={p.y} r={7 / k} fill={fill(c.step)}
+                  stroke="var(--map-edge)" strokeWidth={1.5 / k} />
+                <circle cx={p.x} cy={p.y} r={13 / k} fill="none" stroke={fill(c.step)}
+                  strokeWidth={1 / k} opacity="0.5" />
+              </g>
+            );
+          })}
+          {/* Names, drawn last so nothing is painted over them. The halo is
+              the sea colour, which reads on any shade in either theme. */}
+          {labels.map((l) => (
+            <text key={"t" + l.name} x={l.cx} y={l.cy} textAnchor="middle"
+              className="pointer-events-none select-none"
+              fill="var(--text)" stroke="var(--map-sea)" strokeWidth={3 / k}
+              paintOrder="stroke" fontSize={l.size} fontWeight={l.lit ? 600 : 400}>
+              <tspan x={l.cx} dy={l.value ? -l.size * 0.2 : 0}>{l.name}</tspan>
+              {l.value && <tspan x={l.cx} dy={l.size * 1.15} className="font-num">{l.value}</tspan>}
+            </text>
+          ))}
+        </g>
       </svg>
+
+      {/* Zoom controls. A wheel is not obvious and a trackpad is not
+          everyone's, so the same thing is always available as a button. */}
+      <div className="absolute right-3 top-3 flex flex-col gap-1.5">
+        <button type="button" className={btn} aria-label="Zoom in" disabled={k >= ZOOM_MAX}
+          onClick={() => zoomAbout(null, view.k * 1.5)}><Plus className="h-3.5 w-3.5" /></button>
+        <button type="button" className={btn} aria-label="Zoom out" disabled={k <= ZOOM_MIN}
+          onClick={() => zoomAbout(null, view.k / 1.5)}><Minus className="h-3.5 w-3.5" /></button>
+        <button type="button" className={btn} aria-label="Whole world" disabled={k <= ZOOM_MIN}
+          onClick={() => { setAt(null); setView(atRest); }}><Shrink className="h-3.5 w-3.5" /></button>
+      </div>
 
       {at && (
         <div className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-[130%] whitespace-nowrap rounded-lg border border-[var(--line)] bg-[var(--card)] px-3 py-2 shadow-[var(--shadow-md)]"

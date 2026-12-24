@@ -207,10 +207,69 @@ describe("drawing it", () => {
   ]).placed;
   const map = <WorldMap countries={countries} money={fmtMoney} currency="USD" />;
 
+  // Counted by their fill, not by <path>: the zoom buttons are icons, and
+  // icons are paths too.
+  const outlines = (html) => (html.match(/fill="var\(--map-[0-4b]/g) || []).length;
+
   it("draws every country, shaded or plain", () => {
     const html = draw(map);
-    expect((html.match(/<path /g) || []).length).toBe(WORLD_SHAPES.length);
+    expect(outlines(html)).toBeGreaterThanOrEqual(WORLD_SHAPES.length);
     expect(html).toContain("var(--map-blank)");
+  });
+
+  /* The card used to be cleared by the FRAME's mouseleave. The frame
+     includes the ocean, so moving the pointer off a country and into the
+     sea left the last country's figures sitting on screen — which is what
+     the owner saw: "my arrow is any where and still showing canada data".
+
+     Handlers do not survive renderToString, so this reads the source: the
+     shape of the fix is the fix. Anything that can put the card up must be
+     able to take it down, and the frame must not be the one doing it. */
+  it("every country that shows a card also takes it away", () => {
+    const src = readFileSync(new URL("../src/ui.jsx", import.meta.url), "utf8");
+    const from = src.indexOf("export function WorldMap");
+    const to = src.indexOf("export function MapKey");
+    expect(from).toBeGreaterThan(0);
+    expect(to).toBeGreaterThan(from);
+    const body = src.slice(from, to);
+    const puts = (body.match(/onMouseMove=/g) || []).length;
+    const takes = (body.match(/onMouseLeave=/g) || []).length;
+    expect(puts).toBeGreaterThan(0);
+    expect(takes).toBe(puts);
+    // The frame is the ocean too, so it is never the one clearing it.
+    expect(body).not.toMatch(/<div className="relative" ref=\{boxRef\}[^>]*onMouseLeave/);
+  });
+
+  /* Focus is the keyboard's pointer: it must put the card up and take it
+     down just the same. */
+  it("the keyboard puts the card up and takes it down too", () => {
+    const src = readFileSync(new URL("../src/ui.jsx", import.meta.url), "utf8");
+    const body = src.slice(src.indexOf("export function WorldMap"), src.indexOf("export function MapKey"));
+    expect((body.match(/onBlur=/g) || []).length).toBe((body.match(/onFocus=/g) || []).length);
+  });
+
+  it("the map can be zoomed without a wheel or a trackpad", () => {
+    const html = draw(map);
+    expect(html).toContain('aria-label="Zoom in"');
+    expect(html).toContain('aria-label="Zoom out"');
+    expect(html).toContain('aria-label="Whole world"');
+  });
+
+  /* Zoomed out, the buttons that would do nothing are plainly disabled
+     rather than quietly doing nothing. */
+  it("zoom out is disabled at the whole world", () => {
+    const html = draw(map);
+    expect(html).toMatch(/aria-label="Zoom out"[^>]*disabled/);
+    expect(html).toMatch(/aria-label="Whole world"[^>]*disabled/);
+    expect(html).not.toMatch(/aria-label="Zoom in"[^>]*disabled/);
+  });
+
+  /* At the whole world almost nothing has room for its name; the map must
+     not open as a wall of text. The names arrive as you zoom in. */
+  it("holds its names back until there is room for them", () => {
+    const html = draw(map);
+    expect(html).not.toContain(">Belize<");
+    expect(html).not.toContain(">Qatar<");
   });
 
   it("an island too small to outline gets a marker", () => {
@@ -228,7 +287,8 @@ describe("drawing it", () => {
 
   it("a country with no sales is not a button", () => {
     const html = draw(map);
-    // One button per selling country (USA) plus the island marker.
+    // One button per selling country (USA) plus the island marker. The
+    // zoom controls are real <button>s, so they carry no role.
     expect((html.match(/role="button"/g) || []).length).toBe(2);
   });
 
