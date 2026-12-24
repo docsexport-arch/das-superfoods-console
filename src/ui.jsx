@@ -2,7 +2,7 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { FileSpreadsheet, TriangleAlert, RefreshCw, FileDown, Filter, Columns3, ChevronDown, Plus, Minus, Shrink } from "lucide-react";
 import { exportExcel } from "./lib/excel.js";
-import { WORLD_SHAPES, WORLD_POINTS } from "./lib/world-map.js";
+import { WORLD_SHAPES, WORLD_POINTS, ZOOM_MIN, ZOOM_MAX, AT_REST, settle, zoomedTo, wheelFactor, takesWheel } from "./lib/world-map.js";
 import { MAP_WIDTH, MAP_HEIGHT } from "./lib/world-shapes.js";
 import { logExport } from "./lib/db.js";
 
@@ -610,23 +610,13 @@ export function Picker({ icon: Icon, label, value, onChange, children, tone = "q
    appears. The card is cleared by the country's own mouseleave, not the
    frame's — the frame includes the ocean, so hanging it there left the
    last country's figures on screen after the pointer had gone. */
-const ZOOM_MIN = 1, ZOOM_MAX = 12;
-const atRest = { k: 1, tx: 0, ty: 0 };
-
-/* Keep the map covering its frame: panning may not drag the world off and
-   leave a band of empty beside it. */
-function settle(v) {
-  const k = Math.min(Math.max(v.k, ZOOM_MIN), ZOOM_MAX);
-  return {
-    k,
-    tx: Math.min(0, Math.max(MAP_WIDTH - MAP_WIDTH * k, v.tx)),
-    ty: Math.min(0, Math.max(MAP_HEIGHT - MAP_HEIGHT * k, v.ty)),
-  };
-}
-
 export function WorldMap({ countries, money, currency, height = 460 }) {
   const [at, setAt] = useState(null);
-  const [view, setView] = useState(atRest);
+  const [view, setView] = useState(AT_REST);
+  /* The wheel listener below is bound once and would otherwise read the
+     zoom as it was on that first render. */
+  const viewRef = useRef(view);
+  viewRef.current = view;
   const boxRef = useRef(null);
   const svgRef = useRef(null);
   const drag = useRef(null);
@@ -652,17 +642,25 @@ export function WorldMap({ countries, money, currency, height = 460 }) {
       y: ((e.clientY - box.top) / box.height) * MAP_HEIGHT };
   };
 
-  const zoomAbout = (spot, next) => setView((v) => {
-    const kk = Math.min(Math.max(next, ZOOM_MIN), ZOOM_MAX);
-    const p = spot || { x: MAP_WIDTH / 2, y: MAP_HEIGHT / 2 };
-    return settle({ k: kk, tx: p.x - (p.x - v.tx) * (kk / v.k), ty: p.y - (p.y - v.ty) * (kk / v.k) });
-  });
+  const zoomBy = (factor, spot) => setView((v) => zoomedTo(v, factor, spot));
 
-  const onWheel = (e) => {
-    if (!e.deltaY) return;
-    e.preventDefault();
-    zoomAbout(spotAt(e), view.k * (e.deltaY < 0 ? 1.18 : 1 / 1.18));
-  };
+  /* The wheel is bound by hand, with passive: false, instead of React's
+     onWheel. React attaches wheel at the page root as a PASSIVE listener,
+     where preventDefault() is ignored — which is why zooming the map used
+     to scroll the whole page away underneath it. Bound to the <svg>, it is
+     the map's alone: a wheel anywhere else on the page scrolls as before.
+     takesWheel decides whether to claim the turn at all. */
+  useEffect(() => {
+    const el = svgRef.current;
+    if (!el) return undefined;
+    const onWheel = (e) => {
+      if (!takesWheel(viewRef.current, e.deltaY)) return;
+      e.preventDefault();
+      zoomBy(wheelFactor(e.deltaY), spotAt(e));
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, []);
 
   const onDown = (e) => {
     if (e.button !== undefined && e.button !== 0) return;
@@ -734,9 +732,9 @@ export function WorldMap({ countries, money, currency, height = 460 }) {
     <div className="relative" ref={boxRef}>
       <svg ref={svgRef} viewBox={`0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`} style={{ height, touchAction: "none" }}
         className={"w-full rounded-lg bg-[var(--map-sea)] " + (k > 1 ? "cursor-grab" : "")}
-        role="img" onWheel={onWheel}
+        role="img"
         onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
-        onDoubleClick={(e) => zoomAbout(spotAt(e), view.k * 1.8)}
+        onDoubleClick={(e) => zoomBy(1.8, spotAt(e))}
         aria-label={shown.length === 0 ? "No sales to place on the map"
           : `Sales by country. ${shown.slice(0, 3).map((c) => `${c.name} ${money(c.value, currency)}`).join(", ")}${shown.length > 3 ? `, and ${shown.length - 3} more` : ""}.`}>
         <g transform={`translate(${view.tx} ${view.ty}) scale(${k})`}>
@@ -791,11 +789,11 @@ export function WorldMap({ countries, money, currency, height = 460 }) {
           everyone's, so the same thing is always available as a button. */}
       <div className="absolute right-3 top-3 flex flex-col gap-1.5">
         <button type="button" className={btn} aria-label="Zoom in" disabled={k >= ZOOM_MAX}
-          onClick={() => zoomAbout(null, view.k * 1.5)}><Plus className="h-3.5 w-3.5" /></button>
+          onClick={() => zoomBy(1.5)}><Plus className="h-3.5 w-3.5" /></button>
         <button type="button" className={btn} aria-label="Zoom out" disabled={k <= ZOOM_MIN}
-          onClick={() => zoomAbout(null, view.k / 1.5)}><Minus className="h-3.5 w-3.5" /></button>
+          onClick={() => zoomBy(1 / 1.5)}><Minus className="h-3.5 w-3.5" /></button>
         <button type="button" className={btn} aria-label="Whole world" disabled={k <= ZOOM_MIN}
-          onClick={() => { setAt(null); setView(atRest); }}><Shrink className="h-3.5 w-3.5" /></button>
+          onClick={() => { setAt(null); setView(AT_REST); }}><Shrink className="h-3.5 w-3.5" /></button>
       </div>
 
       {at && (

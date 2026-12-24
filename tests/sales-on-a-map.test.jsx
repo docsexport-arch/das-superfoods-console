@@ -14,7 +14,7 @@ import React from "react";
 import { describe, it, expect } from "vitest";
 import { renderToString } from "react-dom/server";
 import { readFileSync } from "node:fs";
-import { findCountry, shadeScale, mapCountries, COUNTRY_ALIASES } from "../src/lib/world-map.js";
+import { findCountry, shadeScale, mapCountries, COUNTRY_ALIASES, ZOOM_MIN, ZOOM_MAX, AT_REST, settle, zoomedTo, wheelFactor, takesWheel } from "../src/lib/world-map.js";
 import { WORLD_SHAPES, WORLD_POINTS, MAP_WIDTH, MAP_HEIGHT } from "../src/lib/world-shapes.js";
 import { WorldMap, MapKey } from "../src/ui.jsx";
 import { fmtMoney } from "../src/lib/format.js";
@@ -246,6 +246,85 @@ describe("drawing it", () => {
     const src = readFileSync(new URL("../src/ui.jsx", import.meta.url), "utf8");
     const body = src.slice(src.indexOf("export function WorldMap"), src.indexOf("export function MapKey"));
     expect((body.match(/onBlur=/g) || []).length).toBe((body.match(/onFocus=/g) || []).length);
+  });
+
+  /* 2026-12-24. The owner: "when i zoom in and zoom out map that time, over
+     all page is scroling". React attaches wheel at the page root as a
+     PASSIVE listener, so the preventDefault() in a React onWheel handler is
+     ignored and the page scrolls away underneath the zoom. The only cure is
+     a listener of our own with passive: false — so the test is that the
+     React prop is gone and the hand-bound listener is there. */
+  it("claims the wheel with a listener of its own, not React's passive one", () => {
+    const src = readFileSync(new URL("../src/ui.jsx", import.meta.url), "utf8");
+    const body = src.slice(src.indexOf("export function WorldMap"), src.indexOf("export function MapKey"));
+    expect(body).not.toMatch(/onWheel=\{/);
+    expect(body).toMatch(/addEventListener\("wheel", onWheel, \{ passive: false \}\)/);
+    expect(body).toMatch(/removeEventListener\("wheel", onWheel\)/);
+    // Bound to the map itself, so the wheel elsewhere on the page is untouched.
+    expect(body).toMatch(/const el = svgRef\.current;/);
+  });
+
+  /* The wheel must not be swallowed when the map cannot act on it, or the
+     map becomes a trap: the reader scrolls down a long page, the pointer
+     crosses the map, and the page stops dead. */
+  describe("the wheel is claimed only while there is somewhere to go", () => {
+    it("zooms in while there is room to zoom in", () => {
+      expect(takesWheel({ k: 1, tx: 0, ty: 0 }, -120)).toBe(true);
+      expect(takesWheel({ k: 6, tx: 0, ty: 0 }, -120)).toBe(true);
+    });
+
+    it("lets the page scroll up once the map is as close as it goes", () => {
+      expect(takesWheel({ k: ZOOM_MAX, tx: 0, ty: 0 }, -120)).toBe(false);
+    });
+
+    it("lets the page scroll down at the whole world", () => {
+      expect(takesWheel(AT_REST, 120)).toBe(false);
+    });
+
+    it("zooms out while the map is still zoomed in", () => {
+      expect(takesWheel({ k: 2, tx: 0, ty: 0 }, 120)).toBe(true);
+    });
+
+    it("ignores a turn of nothing, as a sideways trackpad swipe reports", () => {
+      expect(takesWheel({ k: 4, tx: 0, ty: 0 }, 0)).toBe(false);
+    });
+  });
+
+  describe("the zoom maths", () => {
+    it("reads the wheel direction the way every other map does", () => {
+      expect(wheelFactor(-120)).toBeGreaterThan(1);   // away from you: closer in
+      expect(wheelFactor(120)).toBeLessThan(1);
+    });
+
+    it("never goes past its limits however hard the wheel is turned", () => {
+      let v = AT_REST;
+      for (let i = 0; i < 80; i += 1) v = zoomedTo(v, wheelFactor(-120), null);
+      expect(v.k).toBe(ZOOM_MAX);
+      for (let i = 0; i < 200; i += 1) v = zoomedTo(v, wheelFactor(120), null);
+      expect(v.k).toBe(ZOOM_MIN);
+    });
+
+    it("holds the pointed-at spot still while the zoom changes", () => {
+      const spot = { x: 300, y: 120 };
+      const v = zoomedTo(AT_REST, 2, spot);
+      // The map unit under the pointer must still be under the pointer.
+      expect(spot.x * v.k + v.tx).toBeCloseTo(spot.x, 6);
+      expect(spot.y * v.k + v.ty).toBeCloseTo(spot.y, 6);
+    });
+
+    it("comes back to the whole world square in its frame", () => {
+      const v = zoomedTo(zoomedTo(AT_REST, 4, { x: 900, y: 40 }), 1 / 4, null);
+      expect(v).toEqual(AT_REST);
+    });
+
+    it("never leaves a band of empty beside the world", () => {
+      const v = settle({ k: 3, tx: 500, ty: 500 });
+      expect(v.tx).toBe(0);
+      expect(v.ty).toBe(0);
+      const far = settle({ k: 3, tx: -99999, ty: -99999 });
+      expect(far.tx).toBe(MAP_WIDTH - MAP_WIDTH * 3);
+      expect(far.ty).toBe(MAP_HEIGHT - MAP_HEIGHT * 3);
+    });
   });
 
   it("the map can be zoomed without a wheel or a trackpad", () => {

@@ -20,7 +20,7 @@
       guessed at. "Balize" on a party today is a typo for Belize, and the
       map saying so out loud is how it gets fixed. */
 
-import { WORLD_SHAPES, WORLD_POINTS } from "./world-shapes.js";
+import { WORLD_SHAPES, WORLD_POINTS, MAP_WIDTH, MAP_HEIGHT } from "./world-shapes.js";
 
 const clean = (v) => String(v == null ? "" : v).trim();
 const key = (v) => clean(v).toLowerCase().replace(/[.']/g, "").replace(/\s+/g, " ");
@@ -134,4 +134,56 @@ export function mapCountries(rows = []) {
     placed, missing, total: Math.round(total * 100) / 100, scale };
 }
 
-export { WORLD_SHAPES, WORLD_POINTS };
+/* ZOOM (2026-12-24).
+
+   The owner: "when i zoom in and zoom out map that time, over all page is
+   scroling... if i have to zoom and zoom out the map then i put my arrow
+   on map area only and able to zoom in and out, in other area beyon map if
+   i scroling mouse then over all page is going up and down."
+
+   So the wheel belongs to the map while the pointer is on it, and to the
+   page everywhere else. The maths lives here, away from the browser, so
+   the limits can be tested without one. */
+export const ZOOM_MIN = 1;
+export const ZOOM_MAX = 12;
+export const WHEEL_STEP = 1.18;
+export const AT_REST = { k: 1, tx: 0, ty: 0 };
+
+/* Keep the map covering its frame: panning may not drag the world off and
+   leave a band of empty beside it. */
+export function settle(v) {
+  const k = Math.min(Math.max(v.k, ZOOM_MIN), ZOOM_MAX);
+  return {
+    k,
+    tx: Math.min(0, Math.max(MAP_WIDTH - MAP_WIDTH * k, v.tx)),
+    ty: Math.min(0, Math.max(MAP_HEIGHT - MAP_HEIGHT * k, v.ty)),
+  };
+}
+
+/* Multiply the zoom, holding one spot of the map still underneath it. With
+   no spot — the buttons — the middle of the frame stays put. */
+export function zoomedTo(view, factor, spot) {
+  const kk = Math.min(Math.max(view.k * factor, ZOOM_MIN), ZOOM_MAX);
+  const p = spot || { x: MAP_WIDTH / 2, y: MAP_HEIGHT / 2 };
+  return settle({
+    k: kk,
+    tx: p.x - (p.x - view.tx) * (kk / view.k),
+    ty: p.y - (p.y - view.ty) * (kk / view.k),
+  });
+}
+
+export function wheelFactor(deltaY) {
+  return deltaY < 0 ? WHEEL_STEP : 1 / WHEEL_STEP;
+}
+
+/* Whether the map should claim this wheel turn. It claims it only while
+   there is somewhere to go: at the whole world a further zoom-out does
+   nothing, and at the limit a further zoom-in does nothing, so the turn is
+   left to the page. Otherwise the map is a trap halfway down a long page —
+   the reader scrolls, the pointer crosses the map, and everything stops. */
+export function takesWheel(view, deltaY) {
+  if (!deltaY) return false;
+  return deltaY < 0 ? view.k < ZOOM_MAX : view.k > ZOOM_MIN;
+}
+
+export { WORLD_SHAPES, WORLD_POINTS, MAP_WIDTH, MAP_HEIGHT };
