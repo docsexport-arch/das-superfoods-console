@@ -70,9 +70,15 @@ describe("the column of sections", () => {
   });
 
   it("the console is named large at the head of the column, and in the top bar while the column is away", () => {
-    expect(shell).toContain('<p className="font-display text-2xl font-semibold leading-none tracking-tight">Das Superfoods</p>');
-    expect(shell).toContain('<p className="mt-2 text-[11px] uppercase tracking-[0.22em] text-[var(--muted)]">Export console</p>');
-    expect(shell).toContain('<span className="font-display text-xl font-semibold tracking-tight">Das Superfoods</span>');
+    /* The name is drawn by BrandHome in both places since 2026-12-25, when
+       it became the way back to the overview. The sizes it keeps are pinned
+       there; what matters here is that the head of the column and the top bar
+       both use it, and that the small-caps line still sits under the name. */
+    expect(shell).toContain('<BrandHome onGo={goToSection} canGo={allowed("overview")} />');
+    expect(shell).toContain('<BrandHome onGo={goToSection} canGo={allowed("overview")} variant="bar" />');
+    expect(app).toContain('"font-display text-2xl font-semibold leading-none tracking-tight"');
+    expect(app).toContain('"font-display text-xl font-semibold tracking-tight"');
+    expect(app).toContain('text-[11px] uppercase tracking-[0.22em] text-[var(--muted)]">Export console');
   });
 });
 

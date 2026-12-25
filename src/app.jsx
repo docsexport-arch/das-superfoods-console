@@ -98,6 +98,38 @@ function SectionButton({ section, here, onGo }) {
     </button>
   );
 }
+/* The name of the console takes you home (2026-12-25). The owner: "if i
+   click on das superfoods in screen then i come recome to overview page
+   directly."
+
+   It is a button, not a decorated heading: the whole block is the target,
+   so the small-caps line under the name works as well as the name itself.
+   Where someone has no access to the overview it stays plain text, because
+   a control that cannot do anything is worse than no control. */
+function BrandHome({ onGo, canGo, variant = "column" }) {
+  const name = variant === "column"
+    ? "font-display text-2xl font-semibold leading-none tracking-tight"
+    : "font-display text-xl font-semibold tracking-tight";
+  if (!canGo) {
+    return variant === "column" ? (
+      <div>
+        <p className={name}>Das Superfoods</p>
+        <p className="mt-2 text-[11px] uppercase tracking-[0.22em] text-[var(--muted)]">Export console</p>
+      </div>
+    ) : <span className={name}>Das Superfoods</span>;
+  }
+  return (
+    <button type="button" onClick={() => onGo("overview")} title="Overview"
+      className="-m-1.5 rounded-lg p-1.5 text-left transition-colors hover:bg-[var(--accent-soft)]">
+      <span className={"block " + name}>Das Superfoods</span>
+      {variant === "column" && (
+        <span className="mt-2 block text-[11px] uppercase tracking-[0.22em] text-[var(--muted)]">Export console</span>
+      )}
+      <span className="sr-only"> — go to the overview</span>
+    </button>
+  );
+}
+
 const useApp = () => useContext(AppCtx);
 
 // Runs a write, reports a human sentence on failure, and reloads on success.
@@ -537,10 +569,7 @@ function App() {
         <aside id="sections" aria-label="Sections"
           className="fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-[var(--line)] bg-[var(--panel)]">
           <div className="flex items-start justify-between gap-3 border-b border-[var(--line)] px-5 py-6">
-            <div>
-              <p className="font-display text-2xl font-semibold leading-none tracking-tight">Das Superfoods</p>
-              <p className="mt-2 text-[11px] uppercase tracking-[0.22em] text-[var(--muted)]">Export console</p>
-            </div>
+            <BrandHome onGo={goToSection} canGo={allowed("overview")} />
             <button onClick={() => setNavOpen(false)} aria-expanded aria-controls="sections"
               aria-label="Hide the sections" title="Hide the sections"
               className="-mr-1.5 shrink-0 rounded-lg p-1.5 text-[var(--muted)] hover:bg-[var(--field)] hover:text-[var(--text)]">
@@ -589,7 +618,7 @@ function App() {
                     className="rounded-lg border border-[var(--line)] p-2 text-[var(--muted)] hover:text-[var(--text)]">
                     <PanelLeft className="h-4 w-4" />
                   </button>
-                  <span className="font-display text-xl font-semibold tracking-tight">Das Superfoods</span>
+                  <BrandHome onGo={goToSection} canGo={allowed("overview")} variant="bar" />
                 </React.Fragment>
               )}
             </div>
@@ -5786,5 +5815,5 @@ export default App;
 export {
   AppCtx, SignIn, Overview, PartiesPage, PartyForm, QuotationsPage, QuotationForm, QuotationDocument, ProformaDocument, WaitingBand,
   ProformaPage, ProformaForm, ShipmentsPage, ShipmentForm, ShipmentDocuments, AnalyticsPage, ReportsPage, CompanyPage, UsersPage,
-  ChangePasswordDialog, CommandPalette,
+  ChangePasswordDialog, CommandPalette, BrandHome,
 };
