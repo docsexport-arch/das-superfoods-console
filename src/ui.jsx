@@ -196,9 +196,23 @@ export function Figures({ items }) {
    and recessive. Only the biggest month and the newest carry a printed
    figure; every month carries its own on hover, and the invoice list under
    the chart is the table view, so no value is locked inside the picture. */
-export function MonthBars({ months, currency, money }) {
+/* BOTH CURRENCIES IN ONE COLUMN (2026-12-31). The owner: "in analytics
+   part can we show both INR and USD in single graph. I want to merge it,
+   no need to shows in different."
+
+   The merge happens before the chart: every line is read in one currency
+   first, so a column is a true total and the segments only say where it
+   came from. The alternative — a rupee scale on one side and a dollar
+   scale on the other — is the one chart mistake worth naming, because
+   either series can be slid until it tells whatever story was wanted.
+
+   With one currency on the desk nothing changes: one colour, no legend,
+   exactly the chart that was here before. */
+export function MonthBars({ months, currency, money, billed = [] }) {
   const data = months || [];
   if (data.length === 0) return null;
+  // Only a desk that bills in more than one currency gets stacked columns.
+  const kinds = billed.length > 1 ? billed : [];
   // Drawn at roughly the width it is shown at, so the 24px cap on a column
   // is 24 real pixels rather than 24 units stretched to twice that.
   const W = 1100, H = 300, padL = 56, padR = 8, padT = 26, padB = 30;
@@ -224,13 +238,46 @@ export function MonthBars({ months, currency, money }) {
       {data.map((m, i) => {
         const x = padL + i * band + (band - barW) / 2;
         const h = Math.max(0, padT + plotH - y(m.value));
+        /* Stacked from the baseline up, in the fixed order of the legend.
+           A 2px gap of the surface between segments keeps two colours from
+           reading as one block; only the topmost segment is rounded,
+           because the rounding marks where the column ENDS. */
+        const seg = [];
+        if (kinds.length > 0) {
+          let base = padT + plotH;
+          const live = kinds.filter((c) => (m.parts || {})[c] > 0);
+          live.forEach((c, n) => {
+            const v = m.parts[c];
+            const tall = (v / (top || 1)) * plotH;
+            const gap = n === live.length - 1 ? 0 : 2;
+            const hh = Math.max(0, tall - gap);
+            const topY = base - tall;
+            if (hh > 0) {
+              seg.push({ c, v, x, y: topY + gap, h: hh, last: n === live.length - 1 });
+            }
+            base = topY;
+          });
+        }
         return (
           <g key={m.key}>
-            {h > 0 && (
+            {kinds.length === 0 && h > 0 && (
               <path d={roundedTop(x, y(m.value), barW, h, 4)} fill="var(--accent)">
                 <title>{`${m.label} ${m.year}: ${money(m.value, currency)}`}</title>
               </path>
             )}
+            {seg.map((g, n) => (
+              g.last
+                ? (
+                  <path key={g.c} d={roundedTop(g.x, g.y, barW, g.h, 4)} fill={seriesColour(kinds.indexOf(g.c))}>
+                    <title>{`${m.label} ${m.year} · billed in ${g.c}: ${money(g.v, currency)}`}</title>
+                  </path>
+                )
+                : (
+                  <rect key={g.c} x={g.x} y={g.y} width={barW} height={g.h} fill={seriesColour(kinds.indexOf(g.c))}>
+                    <title>{`${m.label} ${m.year} · billed in ${g.c}: ${money(g.v, currency)}`}</title>
+                  </rect>
+                )
+            ))}
             {shown.has(i) && (
               <text x={x + barW / 2} y={y(m.value) - 8} textAnchor="middle" className="fill-[var(--text)] text-[11px]">{compact(m.value)}</text>
             )}
@@ -239,6 +286,24 @@ export function MonthBars({ months, currency, money }) {
         );
       })}
     </svg>
+  );
+}
+
+/* Which colour is which currency, in writing. Shown only where there are
+   two to tell apart — one series never needs a legend, and the figures are
+   all in the table underneath whatever the colours do. */
+export function BilledKey({ billed = [], reading = "" }) {
+  if (billed.length < 2) return null;
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2">
+      {billed.map((c, i) => (
+        <span key={c} className="flex items-center gap-2 text-xs text-[var(--muted)]">
+          <span className="h-2.5 w-2.5 rounded-[2px]" style={{ background: seriesColour(i) }} />
+          {c === reading ? `Billed in ${c}` : `Billed in ${c}, converted`}
+        </span>
+      ))}
+      <span className="text-xs text-[var(--faint)]">{`One column, one total, read in ${reading}`}</span>
+    </div>
   );
 }
 

@@ -46,10 +46,10 @@ import { findParties, partyFile, daysOpen } from "./lib/party-file.js";
 import { searchKey } from "./lib/list-keys.js";
 import { brandsInUse } from "./lib/brand.js";
 import { mapCountries } from "./lib/world-map.js";
-import { DESKS, BASES, MONEY_VIEWS, rangesFor, financialYear, salesLines, totals, currenciesIn, rankBy, byMonth, monthLabel, pintolaSplit, readIn, pipeline, openOrderAges, attention } from "./lib/analytics.js";
+import { DESKS, BASES, MONEY_VIEWS, rangesFor, financialYear, salesLines, totals, currenciesIn, rankBy, byMonth, billedIn, monthLabel, pintolaSplit, readIn, pipeline, openOrderAges, attention } from "./lib/analytics.js";
 import {
   card, panel, input, btn, btnGhost, th, td, tdNum, label, errText,
-  Field, Band, Chip, PageHead, PageNote, PanelHead, Figures, MonthBars, RankedBars, SplitBar, Donut, Pipeline, TwoSeriesTrend, AgeBars, WorldMap, MapKey, Picker, Section, ErrorPanel, ExcelButton, Dialog, ToolMenu, ListTools,
+  Field, Band, Chip, PageHead, PageNote, PanelHead, Figures, MonthBars, BilledKey, RankedBars, SplitBar, Donut, Pipeline, TwoSeriesTrend, AgeBars, WorldMap, MapKey, Picker, Section, ErrorPanel, ExcelButton, Dialog, ToolMenu, ListTools,
 } from "./ui.jsx";
 
 const THEME_KEY = "das-superfoods-erp/theme";
@@ -4822,6 +4822,10 @@ function AnalyticsPage() {
 
   const sum = useMemo(() => totals(rows), [rows]);
   const months = useMemo(() => byMonth(rows, { from: range.from, to: range.to }), [rows, range]);
+  /* Which currencies the months above were BILLED in. One, and the chart
+     is the single-colour chart it always was; two, and each column is
+     split so the merge can be seen rather than taken on trust. */
+  const billed = useMemo(() => billedIn(months, money), [months, money]);
   const ranked = useMemo(() => rankBy(rows, cut, 10), [rows, cut]);
   const split = useMemo(() => pintolaSplit(rows), [rows]);
   const atlas = useMemo(() => mapCountries(rows), [rows]);
@@ -4965,6 +4969,17 @@ function AnalyticsPage() {
             </div>
           </div>
 
+          <Section title="Month by month"
+            note={billed.length > 1
+              ? `Every sale in one column, whichever currency it was billed in, read in ${money}. The colours say where each month's figure came from; the total is the column.`
+              : `What was ${basis === "orders" ? "ordered" : "shipped"} each month, in ${money}.`}>
+            <div className={card + " p-5"}>
+              <MonthBars months={months} currency={money} money={fmtMoney} billed={billed} />
+              <BilledKey billed={billed} reading={money} />
+              <MonthTable months={months} money={money} billed={billed} />
+            </div>
+          </Section>
+
           <Section title="Where it came from"
             note={`By ${cutLabel.toLowerCase()}, biggest first. Past the tenth, the rest are one row, so the bars still add up to the figure above.`}
             action={<Toggle name="Cut the sales by" options={CUTS.slice(0, 4)} value={cut} onChange={setCut} />}>
@@ -5064,7 +5079,8 @@ function AnalyticsPage() {
                   { label: "Boxes", value: Math.round(buyerSum.boxes).toLocaleString("en-IN"), note: "" },
                   { label: basis === "invoices" ? "Invoices" : "Proformas", value: String(buyerSum.docs), note: "In this period" },
                 ]} />
-                <MonthBars months={buyerMonths} currency={money} money={fmtMoney} />
+                <MonthBars months={buyerMonths} currency={money} money={fmtMoney} billed={billedIn(buyerMonths, money)} />
+                <BilledKey billed={billedIn(buyerMonths, money)} reading={money} />
                 <div className="mt-6 grid gap-6 lg:grid-cols-2">
                   <div>
                     <h4 className="mb-3 text-sm font-medium">What they buy</h4>
@@ -5109,7 +5125,15 @@ function CurrencyNote({ read, view, money, moneys, standing }) {
           <li>{`${read.estimated} used the standing rate of ₹${fmtNum(standing)} per USD from Company details, not a rate on their own paper — treat those as an estimate.`}</li>
         )}
         {read.dropped > 0 && (
-          <li>{`${read.dropped} lines could not be converted at all and are left out. Type the exchange rate on those documents, or set a standing rate in Company details.`}</li>
+          <li>
+            {`${read.dropped} lines could not be converted and are left out of every figure above`}
+            {Object.keys(read.droppedBy || {}).length > 0
+              ? ` — ${Object.entries(read.droppedBy).map(([c, v]) => fmtMoney(v, c)).join(" and ")} of sales.`
+              : "."}
+            {standing > 0
+              ? " Type the exchange rate on those documents and they join the rest."
+              : " Type the standing rate — rupees per US dollar — into Company details and they join the rest, in one graph."}
+          </li>
         )}
         <li>Rates come from the paperwork, never from the internet, so these figures read the same next year as they do today.</li>
       </ul>
@@ -5120,18 +5144,28 @@ function CurrencyNote({ read, view, money, moneys, standing }) {
 /* Every chart on this page has the same figures underneath it in a table.
    A bar is read at a glance; a table is read for the number, printed, and
    reached by a screen reader — so both are always there. */
-function MonthTable({ months, money }) {
+function MonthTable({ months, money, billed = [] }) {
   if (!months.length) return null;
+  // The same split the columns are stacked by, in figures — a colour is
+  // never the only way to read which currency a month was billed in.
+  const cols = billed.length > 1 ? billed : [];
   return (
     <details className="mt-4">
       <summary className="cursor-pointer text-xs text-[var(--muted)] hover:text-[var(--text)]">Show these figures as a table</summary>
       <div className="mt-3 overflow-x-auto">
         <table className="w-full min-w-[420px] border-collapse">
-          <thead><tr><th className={th}>Month</th><th className={th + " text-right"}>Value</th></tr></thead>
+          <thead><tr>
+            <th className={th}>Month</th>
+            {cols.map((c) => <th key={c} className={th + " text-right"}>{`Billed in ${c}`}</th>)}
+            <th className={th + " text-right"}>Value</th>
+          </tr></thead>
           <tbody>
             {months.map((m) => (
               <tr key={m.key} className="border-t border-[var(--line)]">
                 <td className={td}>{m.label} {m.year}</td>
+                {cols.map((c) => (
+                  <td key={c} className={tdNum}>{(m.parts || {})[c] ? fmtMoney(m.parts[c], money) : "—"}</td>
+                ))}
                 <td className={tdNum}>{fmtMoney(m.value, money)}</td>
               </tr>
             ))}

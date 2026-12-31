@@ -260,24 +260,46 @@ export function valueIn(row, view, standingUsdRate = 0) {
   return null;
 }
 
+/* Whether reading this line in this currency leaned on the standing rate
+   rather than a rate on the line's own paperwork.
+
+   Reading a RUPEE line in dollars is the case worth naming. Its own rate
+   is 1 — a rupee is a rupee, which is a fact, not a guess — so the first
+   leg of the conversion is sound and the second is not: turning those
+   rupees into dollars needs a rupees-per-dollar rate the document never
+   carried. Counting that as exact would have let the standing rate pass
+   unreported through the figure a reader trusts most. */
+export function usedStandingRate(row, view, standingUsdRate = 0) {
+  if (view === "doc" || view === row.currency) return false;
+  if (rupeesPerUnit({ currency: row.currency, exchangeRate: row.exchangeRate }, standingUsdRate).source === "standing") return true;
+  return view === "USD" && clean(row.currency) !== "USD" && toNumber(standingUsdRate) > 0;
+}
+
 /* Rewrites a set of lines into one currency, and reports what that cost:
    how many were converted, how many leaned on the standing rate rather
    than their own, and how many could not be converted at all. */
 export function readIn(rows = [], view = "doc", standingUsdRate = 0) {
-  if (view === "doc") return { rows, view, converted: 0, estimated: 0, dropped: 0, droppedValue: 0 };
+  if (view === "doc") return { rows, view, converted: 0, estimated: 0, dropped: 0, droppedValue: 0, droppedBy: {} };
   const out = [];
   let converted = 0, estimated = 0, dropped = 0, droppedValue = 0;
+  /* What was left out, kept in the currency it was billed in. Adding a
+     rupee figure to a dollar one to report what could not be converted
+     would be the very sum this function refuses to make. */
+  const droppedBy = new Map();
   for (const r of rows) {
     const v = valueIn(r, view, standingUsdRate);
-    if (v === null) { dropped += 1; droppedValue += r.value; continue; }
+    if (v === null) {
+      dropped += 1; droppedValue += r.value;
+      droppedBy.set(r.currency, round2((droppedBy.get(r.currency) || 0) + r.value));
+      continue;
+    }
     if (r.currency !== view) {
       converted += 1;
-      const { source } = rupeesPerUnit({ currency: r.currency, exchangeRate: r.exchangeRate }, standingUsdRate);
-      if (source === "standing") estimated += 1;
+      if (usedStandingRate(r, view, standingUsdRate)) estimated += 1;
     }
     out.push({ ...r, value: v, currency: view, asInvoiced: r.value, invoicedIn: r.currency });
   }
-  return { rows: out, view, converted, estimated, dropped, droppedValue };
+  return { rows: out, view, converted, estimated, dropped, droppedValue, droppedBy: Object.fromEntries(droppedBy) };
 }
 
 /* ------------------------------------------------------- adding it up */
@@ -331,9 +353,28 @@ export function rankBy(rows = [], field, limit = 0) {
 /* Month by month across the range asked for, including the quiet months —
    a month with nothing in it is the point of the chart, not a gap to drop.
    Leading empties are trimmed so a buyer's first shipment opens the chart. */
+/* A month holds ONE figure, and under it the currencies that figure was
+   billed in (2026-12-31). The owner: "in analytics part can we show both
+   INR and USD in single graph. I want to merge it, no need to shows in
+   different."
+
+   The merge is the conversion: every line is already read in one currency
+   before it gets here, so the figure is a true total and the parts are
+   only where it came from. Two scales on one chart would be the other way
+   of "showing both", and it is the one that lets either currency be slid
+   until it tells whatever story was wanted. */
 export function byMonth(rows = [], { from = "", to = "" } = {}) {
   const by = new Map();
-  for (const r of rows) by.set(r.month, round2((by.get(r.month) || 0) + r.value));
+  const parts = new Map();
+  for (const r of rows) {
+    by.set(r.month, round2((by.get(r.month) || 0) + r.value));
+    // invoicedIn is set by readIn; without it the row was never converted.
+    const billed = clean(r.invoicedIn) || clean(r.currency) || "";
+    if (!billed) continue;
+    const at = parts.get(r.month) || new Map();
+    at.set(billed, round2((at.get(billed) || 0) + r.value));
+    parts.set(r.month, at);
+  }
   const months = [...by.keys()].sort();
   if (!months.length) return [];
   const first = from ? from.slice(0, 7) : months[0];
@@ -342,12 +383,23 @@ export function byMonth(rows = [], { from = "", to = "" } = {}) {
   let [y, m] = first.split("-").map(Number);
   for (let guard = 0; guard < 120; guard += 1) {
     const key = `${y}-${String(m).padStart(2, "0")}`;
-    out.push({ key, label: monthLabel(key), year: key.slice(2, 4), value: by.get(key) || 0 });
+    out.push({ key, label: monthLabel(key), year: key.slice(2, 4), value: by.get(key) || 0,
+      parts: Object.fromEntries(parts.get(key) || []) });
     if (key >= last) break;
     m += 1; if (m > 12) { m = 1; y += 1; }
   }
   while (out.length > 1 && out[0].value === 0) out.shift();
   return out.some((e) => e.value !== 0) ? out : [];
+}
+
+/* The currencies a set of months was billed in, the one being read in
+   first and the rest beside it. Order is fixed by this, never by size, so
+   a filter that drops a currency cannot repaint the one that is left. */
+export function billedIn(months = [], reading = "") {
+  const seen = new Set();
+  for (const m of months) for (const k of Object.keys(m.parts || {})) seen.add(k);
+  const rest = [...seen].filter((c) => c !== reading).sort();
+  return seen.has(reading) ? [reading, ...rest] : rest;
 }
 
 export function monthLabel(key) {

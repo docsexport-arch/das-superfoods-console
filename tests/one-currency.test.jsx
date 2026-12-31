@@ -104,7 +104,12 @@ describe("a converted figure admits it was converted", () => {
       row({ currency: "USD", exchangeRate: 84 }),
     ], "USD", RATE);
     expect(read.converted).toBe(1);   // only the rupee line changed currency
-    expect(read.estimated).toBe(0);
+    /* Corrected 2026-12-31. This used to expect 0, which said the figure was
+       exact. It is not: a rupee line's own rate is 1 — a rupee is a rupee —
+       so turning those rupees into DOLLARS needs a rupees-per-dollar rate
+       the document never carried, and the only one there is is the standing
+       rate from Company details. It is an estimate and the page now says so. */
+    expect(read.estimated).toBe(1);
     expect(read.dropped).toBe(0);
     expect(read.rows).toHaveLength(4);
   });
