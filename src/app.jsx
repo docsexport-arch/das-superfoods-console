@@ -4945,7 +4945,7 @@ function AnalyticsPage() {
                it, so the tile answers "how much", not only "how big". */
             { label: "Pintola · private label", note: `${show(split.own)} and ${show(split.other)}`,
               value: (
-                <span className="flex items-baseline gap-3">
+                <span className="flex items-baseline gap-5">
                   <span>{`${split.ownShare}%`}</span>
                   {/* A rule, not a dot: the owner asked for a separation line.
                       It is a drawn box rather than a character so it keeps the
