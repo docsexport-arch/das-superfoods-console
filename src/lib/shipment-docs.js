@@ -278,7 +278,22 @@ export function shipmentDocModel(s, pi, company = {}) {
 
   const goodsCells = (l, cellMarks) => [
     ...(hides(fmt, "marks") ? [] : [cellMarks]),
-    ...(hides(fmt, "batch") ? [] : [filled([l.batchNo, l.mfgDate ? `MFG ${fmtDate(l.mfgDate)}` : "", l.expDate ? `Best before ${fmtDate(l.expDate)}` : ""])]),
+    /* The batch cell carries no labels of its own (the owner, 2026-12-31:
+       "as marked MFG and best before no need to mention in the Invoice and
+       packing list, we have already set header over there"). The column
+       head already reads Batch No. / MFG / Best before, and the three lines
+       sit under it in that order, so printing the words again in every row
+       says the same thing twice down the length of the page.
+
+       One exception, which the desk's figures have never yet produced: a
+       line with a best-before date and NO manufacturing date would leave a
+       lone date sitting on the MFG line and be read as the wrong date on a
+       shipping document. There, and only there, the words stay. */
+    ...(hides(fmt, "batch") ? [] : [filled([
+      l.batchNo,
+      l.mfgDate ? fmtDate(l.mfgDate) : "",
+      l.expDate ? (l.mfgDate ? fmtDate(l.expDate) : `Best before ${fmtDate(l.expDate)}`) : "",
+    ])]),
     ...(hides(fmt, "hsn") ? [] : [l.hsn]),
     filled([
       l.name,

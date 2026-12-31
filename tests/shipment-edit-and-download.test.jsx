@@ -197,7 +197,7 @@ describe("the Excel workbook — one sheet per document", () => {
       "Description of Goods", "Packing", "Qty (Box)", "Rate (USD) / Per Carton", "Amount (USD)"]);
     expect(com[head + 1]).toEqual([
       "Container MSKU7654321 / Custom seal CS-1 / Vehicle GJ01AB1234 / Line seal LS-2",
-      "B-2291 / MFG 01/10/2026 / Best before 30/09/2027", "20081100",
+      "B-2291 / 01/10/2026 / 30/09/2027", "20081100",
       "Peanut Butter Creamy 340g / NET Wt. 1.360 Kgs, Gr wt 1.520 Kgs",
       "340 g × 4", "240", "US$ 17.77", "4,264.80"]);
   });
@@ -302,7 +302,7 @@ describe("the printed set — three pages", () => {
     for (const x of ["Manufacturer/Exporter", "Supply Meant for Export with Payment of Integrated Tax (IGST)",
       "Exchange Rate (1 USD = ₹)", "TO THE ORDER", "Rate (INR)", "₹ 1,479.35", "3,55,044.00",
       "Taxable value (₹)", "IGST @ 5%", "18,251.70", "GRAND TOTAL (₹)", "3,83,285.70"]) expect(pages[1], x).toContain(x);
-    for (const x of ["B-2291", "MFG 01/10/2026", "Best before 30/09/2027", "960", "326.400", "364.800",
+    for (const x of ["B-2291", "01/10/2026", "30/09/2027", "960", "326.400", "364.800",
       "TOTAL CARTONS: 240", "Please seal &amp; sign and return to us by Email/Fax."]) expect(pages[2], x).toContain(x);
     expect(pages[2]).not.toMatch(/17\.77|4,264\.80/);
     // this fixture's profile carries no IFSC, so no document shows a line for it

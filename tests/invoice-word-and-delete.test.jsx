@@ -16,7 +16,7 @@ import * as docx from "docx";
 import JSZip from "jszip";
 import { AppCtx, ShipmentsPage, ShipmentDocuments } from "../src/app.jsx";
 import { emptyStore, shipmentFromRow } from "../src/lib/db.js";
-import { shipmentCompany, shipmentWordModel, marksLines, shipmentLines } from "../src/lib/shipment-docs.js";
+import { shipmentCompany, shipmentWordModel, shipmentDocModel, marksLines, shipmentLines } from "../src/lib/shipment-docs.js";
 import { buildShipmentDocx, shipmentWordName } from "../src/lib/word.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -86,6 +86,54 @@ const pageWording = (p) => [
   ...p.notes, p.words, ...p.declaration, ...(p.bank ? [p.bank.title, ...p.bank.rows.flat()] : []),
 ].filter((t) => String(t).trim() !== "");
 
+/* The batch cell says the batch and its two dates and nothing else. The
+   owner, with the column head beside it marked up: "as marked MFG and best
+   before no need to mention in the Invoice and packing list, we have
+   already set header over there". Class prevented: the labels creeping back
+   into every row of every document, and — the other way — a lone date
+   printed with nothing to say which date it is. */
+describe("the batch cell carries no labels of its own", () => {
+  const batchCell = (over) => {
+    const l = line(over);
+    const sh = shipmentFromRow(shipmentRow({ items: [l] }));
+    const mm = shipmentDocModel(sh, { ...pi, items: [l] }, company);
+    return mm.pages[0].lines[0][1];
+  };
+
+  it("prints the batch and both dates, bare, in the head's order", () => {
+    expect(batchCell({})).toEqual(["B-2291", "01/10/2026", "30/09/2027"]);
+  });
+
+  it("names the dates once, in the column head, and never again", () => {
+    const sh = shipmentFromRow(shipmentRow());
+    const mm = shipmentDocModel(sh, pi, company);
+    for (const doc of mm.pages) {
+      const head = doc.columns.find((c) => c.label.startsWith("Batch"));
+      expect(head.lines, doc.title).toEqual(["Batch No.", "MFG /", "Best before"]);
+      const inRows = doc.lines.flat(2).filter((t) => /MFG|Best before/.test(String(t)));
+      expect(inRows, doc.title).toEqual([]);
+    }
+  });
+
+  /* A manufacturing date and no best-before is the ordinary case on this
+     desk — eight of the ten lines on the books. One date, sitting on the
+     MFG line under the head, and nothing missing. */
+  it("leaves the best-before line out when there is no best-before date", () => {
+    expect(batchCell({ expDate: "" })).toEqual(["B-2291", "01/10/2026"]);
+  });
+
+  it("leaves both out when neither date was given", () => {
+    expect(batchCell({ mfgDate: "", expDate: "" })).toEqual(["B-2291"]);
+  });
+
+  /* The one exception. Without the words, this date would sit on the MFG
+     line and be read as the date the goods were made — the wrong date on a
+     document a customs officer reads. */
+  it("still says Best before when that is the only date there is", () => {
+    expect(batchCell({ mfgDate: "" })).toEqual(["B-2291", "Best before 30/09/2027"]);
+  });
+});
+
 describe("what the invoice's Word file holds", () => {
   const m = shipmentWordModel(s, pi, company);
 
@@ -132,7 +180,9 @@ describe("what the invoice's Word file holds", () => {
   it("every line says the marks, the batch with its dates, and what one box weighs", () => {
     for (const p of m.pages) {
       expect(p.lines[0][0]).toEqual(["Container MSKU7654321", "Custom seal CS-1", "Vehicle GJ01AB1234", "Line seal LS-2"]);
-      expect(p.lines[0][1]).toEqual(["B-2291", "MFG 01/10/2026", "Best before 30/09/2027"]);
+      /* No "MFG" and no "Best before" in the cell: the column head says
+         both, and the lines sit under it in that order (2026-12-31). */
+      expect(p.lines[0][1]).toEqual(["B-2291", "01/10/2026", "30/09/2027"]);
       // the description is the product and the weight of a box — nothing else
       // (decisions/054)
       expect(p.lines[0][3]).toEqual(["Peanut Butter Creamy 340g", "NET Wt. 1.360 Kgs, Gr wt 1.520 Kgs"]);
