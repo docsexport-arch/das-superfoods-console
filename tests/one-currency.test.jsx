@@ -302,11 +302,28 @@ describe("the page reads the desk in one money", () => {
       <AnalyticsPage />
     </AppCtx.Provider>);
 
-  it("opens the export desk in dollars and offers the other readings", () => {
+  /* 2026-12-31. The owner: "Remove the Marked USD and INR option from
+     this." The switch offering dollars / rupees / each document in its own
+     money is gone. The DESK decides: export sells abroad and is read in
+     dollars, private-label India sells in India and is read in rupees.
+     Nobody can put the export desk into rupees by accident, and the "each
+     in its own currency" reading — which could only ever show one currency
+     at a time — is the thing the rate list (db/057) was built to replace. */
+  it("reads the export desk in dollars, with no switch to read it otherwise", () => {
     const html = draw(store);
-    expect(html).toContain("All in USD");
-    expect(html).toContain("As invoiced");
-    expect(html).toContain("All in INR");
+    expect(html).toContain("read in USD");
+    expect(html).not.toContain("All in USD");
+    expect(html).not.toContain("As invoiced");
+    expect(html).not.toContain("All in INR");
+    expect(html).not.toContain("Which currency to read in");
+  });
+
+  it("reads private-label India in rupees, by the same rule", () => {
+    const src = readFileSync(new URL("../src/app.jsx", import.meta.url), "utf8");
+    const page = src.slice(src.indexOf("function AnalyticsPage()"), src.indexOf("function CurrencyNote("));
+    expect(page).toContain('const view = desk === "india" ? "INR" : "USD";');
+    // nothing on this page can set it: there is no setter left to call
+    expect(page).not.toContain("setView(");
   });
 
   it("says in writing that the rate comes from the document, not the internet", () => {

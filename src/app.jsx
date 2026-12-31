@@ -8,7 +8,7 @@ import {
   Download, TriangleAlert, Search, Sun, Moon, ArrowLeft, RefreshCw, PanelLeft, Settings, ChevronDown,
   ChevronLeft, ChevronUp, Clock, FileDown, FileSpreadsheet,
   LayoutDashboard, Users as UsersIcon, FileText, ReceiptText, Ship, ChartColumn, Building2,
-  CalendarRange, ArrowLeftRight,
+  CalendarRange,
 } from "lucide-react";
 import { BOOT_TIMEOUT_MS } from "./config.js";
 import { sb, call, fetchStore, adminApi, emptyStore, accessOf, userFromRow, partyNames, otherNames, withTimeout, humanise, logExport } from "./lib/db.js";
@@ -46,7 +46,7 @@ import { findParties, partyFile, daysOpen } from "./lib/party-file.js";
 import { searchKey } from "./lib/list-keys.js";
 import { brandsInUse } from "./lib/brand.js";
 import { mapCountries } from "./lib/world-map.js";
-import { DESKS, BASES, MONEY_VIEWS, rangesFor, financialYear, salesLines, totals, currenciesIn, rankBy, byMonth, billedIn, monthLabel, usdRateOn, rateSources, pintolaSplit, readIn, pipeline, openOrderAges, attention } from "./lib/analytics.js";
+import { DESKS, BASES, rangesFor, financialYear, salesLines, totals, rankBy, byMonth, billedIn, monthLabel, usdRateOn, rateSources, pintolaSplit, readIn, pipeline, openOrderAges, attention } from "./lib/analytics.js";
 import {
   card, panel, input, btn, btnGhost, th, td, tdNum, label, errText,
   Field, Band, Chip, PageHead, PageNote, PanelHead, Figures, MonthBars, BilledKey, RankedBars, SplitBar, Donut, Pipeline, TwoSeriesTrend, AgeBars, WorldMap, MapKey, Picker, Section, ErrorPanel, ExcelButton, Dialog, ToolMenu, ListTools,
@@ -4800,10 +4800,16 @@ function AnalyticsPage() {
   const [rangeKey, setRangeKey] = useState("fy");
   const [cut, setCut] = useState("partyName");
   const [buyerId, setBuyerId] = useState("");
-  /* The export desk reads in dollars by default, because that is the
-     currency the desk's own targets and the buyer's own paperwork are in.
-     India reads in rupees for the same reason. */
-  const [view, setView] = useState("USD");
+  /* THE DESK DECIDES THE CURRENCY. The owner: "in Analytics, I must need
+     all values in USD only in export part."
+
+     There was a switch here offering dollars, rupees or each document in
+     its own money. It is gone (2026-12-31). Export sells abroad and is read
+     in dollars; private-label India sells in India and is read in rupees.
+     Neither desk has a second reading worth offering, and the third —
+     every document in its own currency — could only ever show one currency
+     at a time, which is the thing db/057 was built to stop. */
+  const view = desk === "india" ? "INR" : "USD";
 
   const range = ranges.find((r) => r.key === rangeKey) || ranges[0];
   /* The rate book (db/057): the list the desk types, and the one standing
@@ -4818,12 +4824,8 @@ function AnalyticsPage() {
 
   const deskRows = useMemo(() => found.rows.filter((r) => r.desk === desk), [found, desk]);
   const read = useMemo(() => readIn(deskRows, view, standing), [deskRows, view, standing]);
-  const moneys = useMemo(() => currenciesIn(read.rows), [read]);
-  const [pick, setPick] = useState("");
-  const money = view === "doc" ? (moneys.includes(pick) ? pick : (moneys[0] || "")) : view;
-  const rows = useMemo(
-    () => (view === "doc" ? read.rows.filter((r) => r.currency === money) : read.rows),
-    [read, view, money]);
+  const money = view;
+  const rows = read.rows;
 
   const sum = useMemo(() => totals(rows), [rows]);
   const months = useMemo(() => byMonth(rows, { from: range.from, to: range.to }), [rows, range]);
@@ -4879,18 +4881,18 @@ function AnalyticsPage() {
   return (
     <div>
       <PageHead title="Analytics"
-        blurb={`${deskLabel} · ${basisLabel} · ${range.label}${view === "doc" ? "" : ` · read in ${view}`}. Every figure is the goods value — rate times boxes — with freight, discounts and other charges left out, so what you see is the FOB price.`} />
+        blurb={`${deskLabel} · ${basisLabel} · ${range.label} · read in ${view}. Every figure is the goods value — rate times boxes — with freight, discounts and other charges left out, so what you see is the FOB price.`} />
 
       <PageNote name="How these figures are counted" text={
         "The export desk and private-label India are counted apart and never added together, because one sells abroad and one sells in India. "
         + "Value means the goods value — rate times boxes. Freight, discounts and other charges are left out, which is the FOB price you asked to see. "
-        + "A document never changes currency: reading the desk in dollars converts at the rate typed on each document, which is the rate the bank and customs used. Rates come from the paperwork and never from the internet, so last March reads the same next March and every figure here can be tied back to a shipping bill. "
-        + "Where a document carries no rate the standing rate from Company details is used, and the page says how many figures that touched. "
+        + "A document never changes currency. The export desk is read in dollars and India in rupees, and a document billed in the other money is converted at the customs rate in force on its own date, from the rate list in Company details. Rates are typed by the desk and never from the internet, so last March reads the same next March and every figure here can be tied back to a shipping bill. "
+        + "Where no rate on the list reaches a document's date, the standing rate stands in and the page says how many figures that touched. "
         + "Brand, category and sub-category come from the buyer's product file, not from the wording on the paper, so correcting one party file corrects every chart."} />
 
       <div className="mb-6 flex flex-wrap items-center gap-x-3 gap-y-2">
         <Toggle name="Which desk" options={DESKS} value={desk}
-          onChange={(v) => { setDesk(v); setBuyerId(""); setView(v === "india" ? "INR" : "USD"); }} />
+          onChange={(v) => { setDesk(v); setBuyerId(""); }} />
         <Toggle name="What to count" options={BASES} value={basis} onChange={setBasis} />
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <Picker icon={CalendarRange} label="Over what period"
@@ -4910,19 +4912,10 @@ function AnalyticsPage() {
                 onChange={(e) => setCustom({ ...custom, to: e.target.value })} />
             </span>
           )}
-          <Picker icon={ArrowLeftRight} label="Which currency to read in" tone={view === "doc" ? "quiet" : "loud"}
-            value={view} onChange={(e) => setView(e.target.value)}>
-            {MONEY_VIEWS.map((v) => <option key={v.key} value={v.key}>{v.label}</option>)}
-          </Picker>
-          {view === "doc" && moneys.length > 1 && (
-            <Picker label="Which currency" value={money} onChange={(e) => setPick(e.target.value)}>
-              {moneys.map((c) => <option key={c} value={c}>{c} only</option>)}
-            </Picker>
-          )}
         </div>
       </div>
 
-      <CurrencyNote read={read} view={view} money={money} moneys={moneys} standing={standing}
+      <CurrencyNote read={read} view={view} standing={standing}
         sources={rateSources(deskRows, view, standing)} onGo={navigate} />
       {found.freightInRate > 0 && basis === "invoices" && (
         <p className="mb-5 rounded-lg border border-[var(--accent-line)] bg-[var(--accent-soft)] px-4 py-3 text-sm">
@@ -5111,15 +5104,9 @@ function AnalyticsPage() {
 /* What reading the desk in one currency cost, said plainly. A converted
    figure that does not admit it was converted is the thing that makes a
    person stop trusting a dashboard. */
-function CurrencyNote({ read, view, money, moneys, standing, sources = {}, onGo }) {
-  if (view === "doc") {
-    if (moneys.length <= 1) return null;
-    return (
-      <p className="mb-5 text-sm text-[var(--muted)]">
-        {`This desk holds ${moneys.length} currencies (${moneys.join(", ")}). Only ${money} is counted below — the two are never added. Switch to “All in USD” above to see the whole desk at once.`}
-      </p>
-    );
-  }
+/* Since the currency switch went (2026-12-31) the desk always reads in one
+   money, so there is no "each in its own currency" case left to warn about. */
+function CurrencyNote({ read, view, standing, sources = {}, onGo }) {
   if (read.converted === 0 && read.dropped === 0) return null;
   return (
     <div className="mb-5 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-4 py-3 text-sm">
