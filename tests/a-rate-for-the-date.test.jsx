@@ -13,7 +13,11 @@
 // Every buyer and figure in this file is made up.
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
+import React from "react";
+import { renderToString } from "react-dom/server";
 import { usdRateOn, rateBook, rupeesPerUnit, valueIn, readIn, rateSources, rateSourceFor } from "../src/lib/analytics.js";
+import { AppCtx, CompanyPage } from "../src/app.jsx";
+import { emptyStore } from "../src/lib/db.js";
 
 const RATES = [
   { effectiveFrom: "2026-11-20", usdRate: 92.40, notification: "33/2026" },
@@ -181,6 +185,17 @@ describe("the rules the migration has to keep", () => {
   });
 });
 
+/* The whole class, not just this screen: Dialog shows whenever it is
+   mounted, so a prop meant to hold it shut does nothing at all. */
+describe("no Dialog in the console is given a prop to hold it shut", () => {
+  it("because it shows whenever it is mounted", () => {
+    const ui = readFileSync(new URL("../src/ui.jsx", import.meta.url), "utf8");
+    expect(ui).toMatch(/export function Dialog\(\{ title, onClose, children \}\)/);
+    const app = readFileSync(new URL("../src/app.jsx", import.meta.url), "utf8");
+    expect(app).not.toMatch(/<Dialog[^>]*\bopen=/);
+  });
+});
+
 describe("the screen", () => {
   const src = readFileSync(new URL("../src/app.jsx", import.meta.url), "utf8");
   const page = src.slice(src.indexOf("function RateList()"), src.indexOf("/* ------------------------------------------------------------- users */"));
@@ -202,6 +217,29 @@ describe("the screen", () => {
   it("says what removing one costs before it is removed", () => {
     expect(page).toContain("Remove this rate?");
     expect(page).toContain("fall back to the rate before it");
+  });
+
+  /* 2026-12-31. Shipped with an empty "Remove this rate?" box sitting over
+     the company profile the moment it opened. Dialog takes NO open prop —
+     it shows whenever it is mounted — so open={Boolean(removing)} was read
+     as an unknown prop and ignored. The cure is to mount it conditionally,
+     which is how every other dialog in the console is written. */
+  it("only puts the dialog on screen when something is being removed", () => {
+    expect(page).toContain("{removing && (");
+    expect(page).not.toMatch(/<Dialog[^>]*\bopen=/);
+  });
+
+  it("draws no dialog at all on a quiet company profile", () => {
+    const html = renderToString(
+      <AppCtx.Provider value={{
+        store: { ...emptyStore(), exchangeRates: [] },
+        user: { id: "u1", name: "Desk", role: "admin", active: true, sections: [] },
+        loading: false, refresh: async () => {}, isAdmin: true, can: () => true,
+      }}><CompanyPage /></AppCtx.Provider>);
+    expect(html).not.toContain('role="dialog"');
+    expect(html).not.toContain("Remove this rate?");
+    expect(html).toContain("Exchange rates for reading the sales");
+    expect(html).toContain("cannot be read in dollars and are left out");
   });
 
   it("tells the reader when the list is empty what that costs them", () => {

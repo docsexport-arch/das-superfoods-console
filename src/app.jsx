@@ -5678,22 +5678,20 @@ function RateList() {
         </>
       )}
 
-      <Dialog open={Boolean(removing)} onClose={() => setRemoving(null)} title="Remove this rate?">
-        {removing && (
-          <>
-            <p className="text-sm text-[var(--text)]">
-              {`The rate of ₹${fmtNum(removing.usdRate, 4)} per US dollar, in force from ${fmtDate(removing.effectiveFrom)}.`}
-            </p>
-            <p className="mt-2 text-sm text-[var(--muted)]">
-              Every document on or after that date will fall back to the rate before it, or be left out of the dollar figures if there is none. Nothing is deleted from the record — the change is kept in the audit log.
-            </p>
-            <div className="mt-6 flex justify-end gap-3">
-              <button className={btnGhost} onClick={() => setRemoving(null)} disabled={busy}>Keep it</button>
-              <button className={btn} onClick={() => remove(removing)} disabled={busy}>{busy ? "Removing…" : "Remove it"}</button>
-            </div>
-          </>
-        )}
-      </Dialog>
+      {removing && (
+        <Dialog onClose={() => setRemoving(null)} title="Remove this rate?">
+          <p className="text-sm text-[var(--text)]">
+            {`The rate of ₹${fmtNum(removing.usdRate, 4)} per US dollar, in force from ${fmtDate(removing.effectiveFrom)}.`}
+          </p>
+          <p className="mt-2 text-sm text-[var(--muted)]">
+            Every document on or after that date will fall back to the rate before it, or be left out of the dollar figures if there is none. Nothing is deleted from the record — the change is kept in the audit log.
+          </p>
+          <div className="mt-6 flex justify-end gap-3">
+            <button className={btnGhost} onClick={() => setRemoving(null)} disabled={busy}>Keep it</button>
+            <button className={btn} onClick={() => remove(removing)} disabled={busy}>{busy ? "Removing…" : "Remove it"}</button>
+          </div>
+        </Dialog>
+      )}
     </div>
   );
 }
