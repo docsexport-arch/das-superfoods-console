@@ -4943,8 +4943,21 @@ function AnalyticsPage() {
                their own percentage, rather than one share and a sentence
                saying the rest is the other. The money behind each is under
                it, so the tile answers "how much", not only "how big". */
-            { label: "Pintola · private label", value: `${split.ownShare}% · ${split.otherShare}%`,
-              note: `${show(split.own)} and ${show(split.other)}` },
+            { label: "Pintola · private label", note: `${show(split.own)} and ${show(split.other)}`,
+              value: (
+                <span className="flex items-baseline gap-3">
+                  <span>{`${split.ownShare}%`}</span>
+                  {/* A rule, not a dot: the owner asked for a separation line.
+                      It is a drawn box rather than a character so it keeps the
+                      line colour in both themes and is skipped by a screen
+                      reader, which reads the sentence under it instead. */}
+                  <span aria-hidden="true" className="h-5 w-px shrink-0 self-center bg-[var(--line)]" />
+                  <span>{`${split.otherShare}%`}</span>
+                  <span className="sr-only">
+                    {` — Pintola ${split.ownShare} per cent, private label ${split.otherShare} per cent`}
+                  </span>
+                </span>
+              ) },
           ]} />
 
           <Section title="Orders against invoices" first

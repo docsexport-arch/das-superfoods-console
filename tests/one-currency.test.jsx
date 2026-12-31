@@ -352,8 +352,18 @@ describe("the page reads the desk in one money", () => {
 
   it("shows both sides of the split, each with its own percentage", () => {
     const html = draw(store);
-    expect(html).toMatch(/\d+(\.\d+)?% · \d+(\.\d+)?%/);
+    expect(html).toMatch(/>\d+(\.\d+)?%</);
     expect(html).not.toContain("rest is private label");
+  });
+
+  /* "in this add separation line to look it better" — a drawn rule
+     between the two figures, not a middot. It is hidden from a screen
+     reader, which gets the spelt-out sentence beside it instead. */
+  it("puts a rule between the two figures, and words behind it", () => {
+    const html = draw(store);
+    expect(html).toContain('class="h-5 w-px shrink-0 self-center bg-[var(--line)]"');
+    expect(html).toContain("aria-hidden=\"true\"");
+    expect(html).toMatch(/Pintola \d+(\.\d+)? per cent, private label \d+(\.\d+)? per cent/);
   });
 
   it("carries the panels the owner asked for", () => {
