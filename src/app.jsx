@@ -38,7 +38,7 @@ import {
 import { proformaSheetRows, proformaLineAmount, proformaUnits, fileSafe, PROFORMA_SHEET_WIDTHS, quotationModel, quotationFileName, proformaModel } from "./lib/documents.js";
 import { downloadQuotationWord, downloadProformaWord, downloadShipmentWord } from "./lib/word.js";
 import {
-  pick, PARTY_KEYS, PARTY_PRODUCT_KEYS, QUOTATION_KEYS, PROFORMA_KEYS, SHIPMENT_KEYS, COMPANY_KEYS, DRAFT_KEYS, DOC_FORMAT_KEYS,
+  pick, PARTY_KEYS, PARTY_PRODUCT_KEYS, QUOTATION_KEYS, PROFORMA_KEYS, SHIPMENT_KEYS, COMPANY_KEYS, DRAFT_KEYS, DOC_FORMAT_KEYS, EXCHANGE_RATE_KEYS,
 } from "./lib/payloads.js";
 import { splitLine, unsplitLine, splitAcross, boxesShort } from "./lib/shipment-lines.js";
 import { invoiceBrief, proformaBrief, partyBrief, quotationBrief } from "./lib/briefing.js";
@@ -46,7 +46,7 @@ import { findParties, partyFile, daysOpen } from "./lib/party-file.js";
 import { searchKey } from "./lib/list-keys.js";
 import { brandsInUse } from "./lib/brand.js";
 import { mapCountries } from "./lib/world-map.js";
-import { DESKS, BASES, MONEY_VIEWS, rangesFor, financialYear, salesLines, totals, currenciesIn, rankBy, byMonth, billedIn, monthLabel, pintolaSplit, readIn, pipeline, openOrderAges, attention } from "./lib/analytics.js";
+import { DESKS, BASES, MONEY_VIEWS, rangesFor, financialYear, salesLines, totals, currenciesIn, rankBy, byMonth, billedIn, monthLabel, usdRateOn, rateSources, pintolaSplit, readIn, pipeline, openOrderAges, attention } from "./lib/analytics.js";
 import {
   card, panel, input, btn, btnGhost, th, td, tdNum, label, errText,
   Field, Band, Chip, PageHead, PageNote, PanelHead, Figures, MonthBars, BilledKey, RankedBars, SplitBar, Donut, Pipeline, TwoSeriesTrend, AgeBars, WorldMap, MapKey, Picker, Section, ErrorPanel, ExcelButton, Dialog, ToolMenu, ListTools,
@@ -4786,7 +4786,7 @@ function Toggle({ options, value, onChange, name }) {
 }
 
 function AnalyticsPage() {
-  const { store } = useApp();
+  const { store, navigate } = useApp();
   const today = todayIST();
   /* Two dates typed by hand, opened at this financial year so the boxes are
      never blank when they first appear. */
@@ -4806,7 +4806,12 @@ function AnalyticsPage() {
   const [view, setView] = useState("USD");
 
   const range = ranges.find((r) => r.key === rangeKey) || ranges[0];
-  const standing = toNumber(store.company && store.company.usdRate);
+  /* The rate book (db/057): the list the desk types, and the one standing
+     rate behind it for a date the list does not reach. */
+  const standing = useMemo(() => ({
+    rates: store.exchangeRates || [],
+    standing: toNumber(store.company && store.company.usdRate),
+  }), [store.exchangeRates, store.company]);
   const found = useMemo(
     () => salesLines(store, { basis, from: range.from, to: range.to }),
     [store, basis, range.from, range.to]);
@@ -4917,7 +4922,8 @@ function AnalyticsPage() {
         </div>
       </div>
 
-      <CurrencyNote read={read} view={view} money={money} moneys={moneys} standing={standing} />
+      <CurrencyNote read={read} view={view} money={money} moneys={moneys} standing={standing}
+        sources={rateSources(deskRows, view, standing)} onGo={navigate} />
       {found.freightInRate > 0 && basis === "invoices" && (
         <p className="mb-5 rounded-lg border border-[var(--accent-line)] bg-[var(--accent-soft)] px-4 py-3 text-sm">
           {found.freightInRate === 1 ? "One invoice has" : `${found.freightInRate} invoices have`} the freight folded into the rates,
@@ -5105,7 +5111,7 @@ function AnalyticsPage() {
 /* What reading the desk in one currency cost, said plainly. A converted
    figure that does not admit it was converted is the thing that makes a
    person stop trusting a dashboard. */
-function CurrencyNote({ read, view, money, moneys, standing }) {
+function CurrencyNote({ read, view, money, moneys, standing, sources = {}, onGo }) {
   if (view === "doc") {
     if (moneys.length <= 1) return null;
     return (
@@ -5121,8 +5127,14 @@ function CurrencyNote({ read, view, money, moneys, standing }) {
         {`${read.converted} of ${read.converted + (read.rows.length - read.converted)} product lines were converted into ${view}.`}
       </p>
       <ul className="mt-1.5 space-y-1 text-xs text-[var(--muted)]">
+        {sources.list > 0 && (
+          <li>{`${sources.list} used the customs rate for their own document date, from the rate list in Company details.`}</li>
+        )}
         {read.estimated > 0 && (
-          <li>{`${read.estimated} used the standing rate of ₹${fmtNum(standing)} per USD from Company details, not a rate on their own paper — treat those as an estimate.`}</li>
+          <li>
+            {`${read.estimated} fell back to the standing rate of ₹${fmtNum(standing.standing || 0)} per USD, because the rate list reaches no further back than their date. `}
+            {"Add the notification for that date and they read at the right rate."}
+          </li>
         )}
         {read.dropped > 0 && (
           <li>
@@ -5130,9 +5142,15 @@ function CurrencyNote({ read, view, money, moneys, standing }) {
             {Object.keys(read.droppedBy || {}).length > 0
               ? ` — ${Object.entries(read.droppedBy).map(([c, v]) => fmtMoney(v, c)).join(" and ")} of sales.`
               : "."}
-            {standing > 0
-              ? " Type the exchange rate on those documents and they join the rest."
-              : " Type the standing rate — rupees per US dollar — into Company details and they join the rest, in one graph."}
+            {" Add the customs rate for that date to the rate list in Company details and they join the rest, in one graph."}
+          </li>
+        )}
+        {onGo && (
+          <li>
+            <button type="button" onClick={() => onGo("company")}
+              className="underline decoration-[var(--line)] underline-offset-2 hover:text-[var(--text)]">
+              Open the rate list in Company details
+            </button>
           </li>
         )}
         <li>Rates come from the paperwork, never from the internet, so these figures read the same next year as they do today.</li>
@@ -5530,6 +5548,152 @@ function CompanyPage() {
           <button disabled={!dirty || busy} className={btn} onClick={save}>{busy ? "Saving…" : "Save changes"}</button>
         </div>
       </div>
+
+      <RateList />
+    </div>
+  );
+}
+
+/* THE RATE LIST (db/057). The owner: "we have to rate for the invoice date,
+   when invoice created... it is fixed on invoice date finalized", and then
+   "we will put manualy Exchnage rate there".
+
+   One row per customs notification. A document finds its own rate by its own
+   date, so nothing is typed twice and a figure can always be traced to a
+   notification number someone can hold up.
+
+   It sits under the company profile rather than in a section of its own,
+   because that is where the standing rate already lives and because the
+   grants that govern one should govern the other. */
+function RateList() {
+  const { store, refresh, can } = useApp();
+  const rows = store.exchangeRates || [];
+  const mayEdit = can("company");
+  const blank = { id: "", effectiveFrom: "", usdRate: "", notification: "", note: "" };
+  const [draft, setDraft] = useState(blank);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  const [removing, setRemoving] = useState(null);
+
+  const set = (k, v) => { setDraft((d) => ({ ...d, [k]: v })); setProblem(""); };
+
+  const save = async () => {
+    setBusy(true);
+    const message = await attempt(async () => {
+      await call("save_exchange_rate", { p: pick(draft, EXCHANGE_RATE_KEYS) });
+      await refresh();
+    });
+    setBusy(false);
+    setProblem(message);
+    if (!message) setDraft(blank);
+  };
+
+  const remove = async (row) => {
+    setBusy(true);
+    const message = await attempt(async () => {
+      await call("save_exchange_rate", { p: { id: row.id, remove: true } });
+      await refresh();
+    });
+    setBusy(false);
+    setProblem(message);
+    setRemoving(null);
+  };
+
+  return (
+    <div className={card + " mt-6 max-w-3xl p-6"}>
+      <PanelHead title="Exchange rates for reading the sales"
+        note="The customs EXPORT rate, rupees per US dollar, as each notification gives it. A document is read at the rate in force on its own date — change the date and the rate follows it. Nothing here is printed on any document or changes any total." />
+
+      {rows.length === 0 ? (
+        <p className="rounded-lg border border-[var(--accent-line)] bg-[var(--accent-soft)] px-4 py-3 text-sm">
+          No rates yet, so sales invoiced in rupees cannot be read in dollars and are left out of the dollar figures in Analytics. Add the notification covering each of those dates below.
+        </p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[520px] border-collapse">
+            <thead><tr>
+              <th className={th}>Rate applies from</th>
+              <th className={th + " text-right"}>₹ per US$</th>
+              <th className={th}>Notification</th>
+              <th className={th}>Note</th>
+              {mayEdit && <th className={th + " text-right"}>Actions</th>}
+            </tr></thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.id} className="border-t border-[var(--line)]">
+                  <td className={td}>{fmtDate(r.effectiveFrom)}</td>
+                  <td className={tdNum}>{fmtNum(r.usdRate, 4)}</td>
+                  <td className={td}>{r.notification || "—"}</td>
+                  <td className={td + " text-[var(--muted)]"}>{r.note || ""}</td>
+                  {mayEdit && (
+                    <td className={td + " text-right whitespace-nowrap"}>
+                      <button type="button" className="text-xs text-[var(--accent)] disabled:opacity-40" disabled={busy}
+                        onClick={() => { setDraft({ id: r.id, effectiveFrom: r.effectiveFrom, usdRate: String(r.usdRate), notification: r.notification, note: r.note }); setProblem(""); }}>
+                        Edit
+                      </button>
+                      <button type="button" className="ml-3 text-xs text-[var(--accent)] disabled:opacity-40" disabled={busy}
+                        onClick={() => setRemoving(r)}>Remove</button>
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {mayEdit && (
+        <>
+          <PanelHead title={draft.id ? "Change this rate" : "Add a rate"} className="mb-4 mt-7"
+            note={draft.id
+              ? "Correcting a rate corrects every figure that was read at it — that is what this list is for."
+              : "Take the EXPORT column of the notification, not the import one. They differ, and they look alike."} />
+          <div className="grid gap-4 md:grid-cols-2">
+            <Field label="Rate applies from" hint="The date the notification takes effect — midnight of the day after it is issued.">
+              <input type="date" className={input} value={draft.effectiveFrom}
+                onChange={(e) => set("effectiveFrom", e.target.value)} />
+            </Field>
+            <Field label="₹ per US$ (export rate)" hint="The export column, not the import one.">
+              <input type="number" step="0.0001" min="0" className={input} value={draft.usdRate}
+                placeholder="e.g. 92.40" onChange={(e) => set("usdRate", e.target.value)} />
+            </Field>
+            <Field label="Notification no." hint="So anyone can check this figure against the paper.">
+              <input className={input} value={draft.notification} placeholder="e.g. 33/2026"
+                onChange={(e) => set("notification", e.target.value)} />
+            </Field>
+            <Field label="Note" hint="Optional.">
+              <input className={input} value={draft.note} onChange={(e) => set("note", e.target.value)} />
+            </Field>
+          </div>
+          <div className="mt-5 flex items-center justify-end gap-4" aria-live="polite">
+            {problem && <span className={errText}>{problem}</span>}
+            {draft.id && (
+              <button type="button" className={btnGhost} disabled={busy}
+                onClick={() => { setDraft(blank); setProblem(""); }}>Cancel</button>
+            )}
+            <button className={btn} disabled={busy || !draft.effectiveFrom || !draft.usdRate} onClick={save}>
+              {busy ? "Saving…" : draft.id ? "Save this rate" : "Add this rate"}
+            </button>
+          </div>
+        </>
+      )}
+
+      <Dialog open={Boolean(removing)} onClose={() => setRemoving(null)} title="Remove this rate?">
+        {removing && (
+          <>
+            <p className="text-sm text-[var(--text)]">
+              {`The rate of ₹${fmtNum(removing.usdRate, 4)} per US dollar, in force from ${fmtDate(removing.effectiveFrom)}.`}
+            </p>
+            <p className="mt-2 text-sm text-[var(--muted)]">
+              Every document on or after that date will fall back to the rate before it, or be left out of the dollar figures if there is none. Nothing is deleted from the record — the change is kept in the audit log.
+            </p>
+            <div className="mt-6 flex justify-end gap-3">
+              <button className={btnGhost} onClick={() => setRemoving(null)} disabled={busy}>Keep it</button>
+              <button className={btn} onClick={() => remove(removing)} disabled={busy}>{busy ? "Removing…" : "Remove it"}</button>
+            </div>
+          </>
+        )}
+      </Dialog>
     </div>
   );
 }

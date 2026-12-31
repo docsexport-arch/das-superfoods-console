@@ -19,6 +19,9 @@ export const PARTY_KEYS = [
 ];
 // A named document shape (db/041). "remove" puts one away and asks nothing else.
 export const DOC_FORMAT_KEYS = ["id", "name", "format", "remove"];
+
+// db/057: one row of the customs rate list.
+export const EXCHANGE_RATE_KEYS = ["id", "effectiveFrom", "usdRate", "notification", "note", "remove"];
 // One entry of altBuyers — another name the same party orders under.
 export const ALT_BUYER_KEYS = ["name", "address", "contact"];
 // db/050: one container of a shipment. A line says which one it is packed in
@@ -94,6 +97,7 @@ export const DRAFT_KEYS = ["id", "kind", "title", "refId", "payload", "expectedU
 export const RPC_CONTRACT = {
   save_party: [...PARTY_KEYS, ...PARTY_PRODUCT_KEYS, ...ALT_BUYER_KEYS],
   save_doc_format: DOC_FORMAT_KEYS,
+  save_exchange_rate: EXCHANGE_RATE_KEYS,
   save_quotation: QUOTATION_KEYS,
   save_proforma: PROFORMA_KEYS,
   save_shipment: [...SHIPMENT_KEYS, ...CONTAINER_KEYS],

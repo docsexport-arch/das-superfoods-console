@@ -167,6 +167,9 @@ describe("what the missing rate costs, said in money", () => {
     const note = src.slice(src.indexOf("function CurrencyNote"), src.indexOf("function MonthTable"));
     expect(note).toContain("read.droppedBy");
     expect(note).toContain("fmtMoney(v, c)");
-    expect(note).toContain("rupees per US dollar");
+    /* Since db/057 the cure is a row on the rate list, not a standing rate,
+       so the sentence sends the reader there — and offers the way. */
+    expect(note).toContain("rate list in Company details");
+    expect(note).toContain('onGo("company")');
   });
 });

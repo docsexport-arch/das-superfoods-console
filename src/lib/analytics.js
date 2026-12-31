@@ -233,27 +233,64 @@ export const MONEY_VIEWS = [
 /* exchangeRate everywhere in this console means RUPEES PER ONE UNIT of the
    document's currency — the same meaning the invoice box has carried since
    the beginning. A rupee document is its own rate: 1. */
-export function rupeesPerUnit(doc, standingUsdRate = 0) {
+/* THE RATE LIST (db/057). The owner: "we have to rate for the invoice date,
+   when invoice created... it is fixed on invoice date finalized."
+
+   A rate book is the list the desk types, plus the one standing rate from
+   the company profile as a last resort. Everything below takes a book — or
+   a bare number, which is read as a standing rate and nothing else, because
+   that is how every one of these was called before the list existed.
+
+   A document takes the row whose effective_from is the LATEST date on or
+   before the document's own date. Not the nearest: a rate notified after a
+   shipment sailed was not in force when it sailed. */
+export function rateBook(source) {
+  if (source && typeof source === "object" && !Array.isArray(source)) {
+    const rows = [...(source.rates || [])]
+      .filter((r) => r && r.effectiveFrom && toNumber(r.usdRate) > 0)
+      .sort((a, b) => String(a.effectiveFrom).localeCompare(String(b.effectiveFrom)));
+    return { standing: toNumber(source.standing), rows };
+  }
+  if (Array.isArray(source)) return rateBook({ rates: source, standing: 0 });
+  return { standing: toNumber(source), rows: [] };
+}
+
+/* Rupees per one US dollar on a date: the list first, the standing rate
+   after it, and nothing invented when neither reaches. */
+export function usdRateOn(date, source) {
+  const book = rateBook(source);
+  const on = String(date || "").slice(0, 10);
+  let found = null;
+  if (on) for (const r of book.rows) { if (String(r.effectiveFrom).slice(0, 10) <= on) found = r; else break; }
+  if (found) return { rate: toNumber(found.usdRate), source: "list", notification: found.notification || "", from: found.effectiveFrom };
+  if (book.standing > 0) return { rate: book.standing, source: "standing", notification: "", from: "" };
+  return { rate: 0, source: "none", notification: "", from: "" };
+}
+
+export function rupeesPerUnit(doc, source = 0) {
   const own = toNumber(doc && doc.exchangeRate);
   if (own > 0) return { rate: own, source: "document" };
   if (clean(doc && doc.currency) === "INR") return { rate: 1, source: "document" };
-  const standing = toNumber(standingUsdRate);
-  if (clean(doc && doc.currency) === "USD" && standing > 0) return { rate: standing, source: "standing" };
+  if (clean(doc && doc.currency) === "USD") {
+    const found = usdRateOn(doc && doc.date, source);
+    if (found.rate > 0) return { rate: found.rate, source: found.source };
+  }
   return { rate: 0, source: "none" };
 }
 
 /* One line's value read in the currency asked for. Returns null when it
    cannot be converted honestly — the caller counts those and says so,
    rather than quietly dropping them or pretending a rate. */
-export function valueIn(row, view, standingUsdRate = 0) {
+export function valueIn(row, view, source = 0) {
   if (view === "doc" || view === row.currency) return row.value;
-  const { rate } = rupeesPerUnit({ currency: row.currency, exchangeRate: row.exchangeRate }, standingUsdRate);
+  const { rate } = rupeesPerUnit({ currency: row.currency, exchangeRate: row.exchangeRate, date: row.date }, source);
   if (rate <= 0) return null;
   const inRupees = row.currency === "INR" ? row.value : row.value * rate;
   if (view === "INR") return round2(inRupees);
   if (view === "USD") {
-    const perUsd = row.currency === "USD" ? rate
-      : toNumber(standingUsdRate) > 0 ? toNumber(standingUsdRate) : 0;
+    // Rupees per dollar on THIS line's document date — the rate that was in
+    // force when it was raised, not the one in force today.
+    const perUsd = row.currency === "USD" ? rate : usdRateOn(row.date, source).rate;
     if (perUsd <= 0) return null;
     return round2(inRupees / perUsd);
   }
@@ -269,16 +306,35 @@ export function valueIn(row, view, standingUsdRate = 0) {
    rupees into dollars needs a rupees-per-dollar rate the document never
    carried. Counting that as exact would have let the standing rate pass
    unreported through the figure a reader trusts most. */
-export function usedStandingRate(row, view, standingUsdRate = 0) {
-  if (view === "doc" || view === row.currency) return false;
-  if (rupeesPerUnit({ currency: row.currency, exchangeRate: row.exchangeRate }, standingUsdRate).source === "standing") return true;
-  return view === "USD" && clean(row.currency) !== "USD" && toNumber(standingUsdRate) > 0;
+export function rateSourceFor(row, view, source = 0) {
+  if (view === "doc" || view === row.currency) return "none needed";
+  const first = rupeesPerUnit({ currency: row.currency, exchangeRate: row.exchangeRate, date: row.date }, source);
+  if (view === "USD" && clean(row.currency) !== "USD") {
+    // The rupee-into-dollars leg, which is the one a rupee document's own
+    // paperwork can never answer.
+    return usdRateOn(row.date, source).source;
+  }
+  return first.source;
+}
+
+export function usedStandingRate(row, view, source = 0) {
+  return rateSourceFor(row, view, source) === "standing";
+}
+
+/* How many lines leaned on each kind of rate, for the page to report. */
+export function rateSources(rows = [], view = "doc", source = 0) {
+  const by = { document: 0, list: 0, standing: 0, none: 0 };
+  for (const r of rows) {
+    const k = rateSourceFor(r, view, source);
+    if (k in by) by[k] += 1;
+  }
+  return by;
 }
 
 /* Rewrites a set of lines into one currency, and reports what that cost:
    how many were converted, how many leaned on the standing rate rather
    than their own, and how many could not be converted at all. */
-export function readIn(rows = [], view = "doc", standingUsdRate = 0) {
+export function readIn(rows = [], view = "doc", source = 0) {
   if (view === "doc") return { rows, view, converted: 0, estimated: 0, dropped: 0, droppedValue: 0, droppedBy: {} };
   const out = [];
   let converted = 0, estimated = 0, dropped = 0, droppedValue = 0;
@@ -287,7 +343,7 @@ export function readIn(rows = [], view = "doc", standingUsdRate = 0) {
      would be the very sum this function refuses to make. */
   const droppedBy = new Map();
   for (const r of rows) {
-    const v = valueIn(r, view, standingUsdRate);
+    const v = valueIn(r, view, source);
     if (v === null) {
       dropped += 1; droppedValue += r.value;
       droppedBy.set(r.currency, round2((droppedBy.get(r.currency) || 0) + r.value));
@@ -295,7 +351,7 @@ export function readIn(rows = [], view = "doc", standingUsdRate = 0) {
     }
     if (r.currency !== view) {
       converted += 1;
-      if (usedStandingRate(r, view, standingUsdRate)) estimated += 1;
+      if (usedStandingRate(r, view, source)) estimated += 1;
     }
     out.push({ ...r, value: v, currency: view, asInvoiced: r.value, invoicedIn: r.currency });
   }

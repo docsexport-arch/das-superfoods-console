@@ -309,6 +309,18 @@ export const companyFromRow = (r) => ({
   ifsc: r.ifsc || "",
 });
 
+/* db/057. The rate is held to four decimals in the database; it is read
+   back as a number so the arithmetic is done once, here, and not in four
+   different places that could round it differently. */
+export const exchangeRateFromRow = (r) => ({
+  id: r.id,
+  effectiveFrom: r.effective_from || "",
+  usdRate: num(r.usd_rate),
+  notification: r.notification || "",
+  note: r.note || "",
+  updatedAt: r.updated_at || "",
+});
+
 export const userFromRow = (r) => ({
   id: r.id, name: r.full_name || r.email, email: r.email, role: r.role,
   sections: r.sections || [],
@@ -366,6 +378,8 @@ export const emptyStore = () => ({
   users: [],
   company: { name: "", address: "", bankName: "", accountNo: "", accountName: "", bankBranch: "", swift: "", gstNo: "", iecCode: "", ifsc: "", usdRate: 0 },
   parties: [], quotations: [], pis: [], finalInvoices: [], drafts: [], audit: [], exports: [], migrationIds: [],
+  // db/057: the customs export rate by the date it takes effect, newest first.
+  exchangeRates: [],
   // The named document shapes, oldest first, so the list reads as it was built.
   docShapes: [],
 });
@@ -438,6 +452,14 @@ export async function fetchStore(profile) {
   if (can.shipments) {
     jobs.push(readAll("shipments", { order: NEWEST_FIRST, liveOnly: true })
       .then((rows) => { out.finalInvoices = rows.map(shipmentFromRow); }));
+  }
+
+  /* The rate list (db/057). Analytics has to convert, so it reads them;
+     whoever keeps the company profile keeps them. Row-level security says
+     the same thing, so an account with neither grant simply gets nothing. */
+  if (can.analytics || can.company) {
+    jobs.push(readAll("exchange_rates", { order: [["effective_from", false], ["id", true]], liveOnly: true })
+      .then((rows) => { out.exchangeRates = rows.map(exchangeRateFromRow); }));
   }
 
   if (can.company) {
