@@ -24,6 +24,10 @@
   --card: #211F1C;
   --field: #292521;
   --line: #38342D;
+  /* A divider that has to be SEEN, not merely implied: it separates two
+     figures inside one tile. --line is tuned to sit quietly on --card and
+     disappears on --panel, which is where this one is drawn. */
+  --rule: #4A463E;
   --text: #EFECE8;
   --muted: #A19A92;
   --faint: #6F6862;
@@ -92,6 +96,7 @@
   --card: #FFFFFF;
   --field: #FFFFFF;
   --line: #E4DED5;
+  --rule: #CDC5B8;
   --text: #1A1815;
   --muted: #6B645C;
   --faint: #9A938A;

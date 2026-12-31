@@ -28,7 +28,7 @@ import {
   MONEY_VIEWS, rupeesPerUnit, valueIn, readIn, salesLines, totals, rankBy,
   pipeline, openOrderAges, attention, daysBetween, AGE_BUCKETS, pintolaSplit,
 } from "../src/lib/analytics.js";
-import { Donut, Pipeline, TwoSeriesTrend, AgeBars } from "../src/ui.jsx";
+import { Donut, Pipeline, TwoSeriesTrend, AgeBars, BrandSplit } from "../src/ui.jsx";
 import { fmtMoney } from "../src/lib/format.js";
 
 const sql = readFileSync("db/056_one_currency_to_read_in.sql", "utf8").replace(/\r\n/g, "\n");
@@ -343,7 +343,7 @@ describe("the page reads the desk in one money", () => {
     // that is gone, so look for the tile's own markup.
     const tiles = html.slice(0, html.indexOf("Orders against invoices"));
     expect(tiles).not.toContain(">Boxes<");
-    for (const tile of ["Shipped value", "Buyers", "Open orders", "Pintola · private label"]) {
+    for (const tile of ["Shipped value", "Buyers", "Open orders", ">Pintola<", ">Private label<"]) {
       expect(html).toContain(tile);
     }
     // four tiles sit four across, not three and a gap
@@ -356,14 +356,16 @@ describe("the page reads the desk in one money", () => {
     expect(html).not.toContain("rest is private label");
   });
 
-  /* "in this add separation line to look it better" — a drawn rule
-     between the two figures, not a middot. It is hidden from a screen
-     reader, which gets the spelt-out sentence beside it instead. */
-  it("puts a rule between the two figures, and words behind it", () => {
+  /* The owner drew it on paper: each brand name over its own percentage
+     over its own money, with a rule down the middle. Two columns, not one
+     heading and a pair of bare figures — nobody should have to work out
+     which money belongs to which share. */
+  it("gives each brand its own column, split by a full-height rule", () => {
     const html = draw(store);
-    expect(html).toContain('class="h-5 w-px shrink-0 self-center bg-[var(--line)]"');
-    expect(html).toContain("aria-hidden=\"true\"");
-    expect(html).toMatch(/Pintola \d+(\.\d+)? per cent, private label \d+(\.\d+)? per cent/);
+    expect(html).toContain(">Pintola<");
+    expect(html).toContain(">Private label<");
+    expect(html).toContain("border-l border-[var(--rule)] pl-4");
+    expect(html).toContain("grid grid-cols-2");
   });
 
   it("carries the panels the owner asked for", () => {
@@ -414,5 +416,48 @@ describe("the Pintola split adds up", () => {
     const s = pintolaSplit([line("Pintola", 70000), line("Puregro", 30000)]);
     expect(s.own).toBe(70000);
     expect(s.other).toBe(30000);
+  });
+});
+
+/* The tile the owner drew (2026-12-31): two columns, each a brand over its
+   own percentage over its own money, with a rule down the middle. */
+describe("the brand tile has two halves", () => {
+  const draw = (sides) => renderToString(<BrandSplit sides={sides} />);
+  const both = [
+    { name: "Pintola", share: "82.3%", money: "$71,344.16" },
+    { name: "Private label", share: "17.7%", money: "$15,389.61" },
+  ];
+
+  it("keeps each brand's figure beside its own money", () => {
+    const html = draw(both);
+    const left = html.slice(0, html.indexOf("Private label"));
+    expect(left).toContain("82.3%");
+    expect(left).toContain("$71,344.16");
+    expect(left).not.toContain("17.7%");
+  });
+
+  it("draws the rule on the second column only, so it sits between them", () => {
+    const html = draw(both);
+    expect((html.match(/border-l border-\[var\(--rule\)\]/g) || []).length).toBe(1);
+  });
+
+  it("holds its shape when a share is nothing at all", () => {
+    const html = draw([
+      { name: "Pintola", share: "100%", money: "$46,231.32" },
+      { name: "Private label", share: "0%", money: "$0.00" },
+    ]);
+    expect(html).toContain("100%");
+    expect(html).toContain("0%");
+    expect(html).toContain("$0.00");
+  });
+
+  it("truncates a long name rather than breaking the two columns", () => {
+    const html = draw(both);
+    expect((html.match(/truncate/g) || []).length).toBe(4);
+    expect(html).toContain('title="Pintola"');
+  });
+
+  it("draws nothing when given nothing", () => {
+    expect(draw([])).toBe('<div class="grid grid-cols-2"></div>');
   });
 });

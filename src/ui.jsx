@@ -179,9 +179,36 @@ export function Figures({ items }) {
       + (items.length % 4 === 0 ? "lg:grid-cols-4" : "lg:grid-cols-3")}>
       {items.map((f) => (
         <div key={f.label} className="rounded-xl bg-[var(--panel)] px-4 py-3">
+          {/* A tile may bring its own insides — see BrandSplit, which is two
+              tiles' worth of figure in one box. Everything else keeps the
+              label / figure / note shape. */}
+          {f.body ? f.body : <>
           <p className="text-xs text-[var(--muted)]">{f.label}</p>
           <p className="mt-1 font-num text-xl tracking-tight text-[var(--text)]">{f.value}</p>
           {f.note ? <p className="mt-0.5 text-xs text-[var(--faint)]">{f.note}</p> : null}
+          </>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/* TWO HALVES IN ONE TILE (2026-12-31). The owner drew it: the brand name
+   over its own percentage over its own money, twice, with a rule down the
+   middle — not one heading and a pair of bare figures.
+
+   Each half is read as a column, so nobody has to work out which money
+   belongs to which share. The rule runs the full height of both columns,
+   which is what makes them read as two things rather than one row. */
+export function BrandSplit({ sides = [] }) {
+  return (
+    <div className="grid grid-cols-2">
+      {sides.map((s, i) => (
+        <div key={s.name}
+          className={i === 0 ? "pr-4" : "border-l border-[var(--rule)] pl-4"}>
+          <p className="truncate text-xs text-[var(--muted)]" title={s.name}>{s.name}</p>
+          <p className="mt-1 font-num text-xl tracking-tight text-[var(--text)]">{s.share}</p>
+          <p className="mt-0.5 truncate text-xs text-[var(--faint)]" title={s.money}>{s.money}</p>
         </div>
       ))}
     </div>

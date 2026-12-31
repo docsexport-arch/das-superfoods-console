@@ -49,7 +49,7 @@ import { mapCountries } from "./lib/world-map.js";
 import { DESKS, BASES, rangesFor, financialYear, salesLines, totals, rankBy, byMonth, billedIn, monthLabel, pintolaSplit, readIn, pipeline, openOrderAges, attention } from "./lib/analytics.js";
 import {
   card, panel, input, btn, btnGhost, th, td, tdNum, label, errText,
-  Field, Band, Chip, PageHead, PageNote, PanelHead, Figures, MonthBars, BilledKey, RankedBars, SplitBar, Donut, Pipeline, TwoSeriesTrend, AgeBars, WorldMap, MapKey, Picker, Section, ErrorPanel, ExcelButton, Dialog, ToolMenu, ListTools,
+  Field, Band, Chip, PageHead, PageNote, PanelHead, Figures, BrandSplit, MonthBars, BilledKey, RankedBars, SplitBar, Donut, Pipeline, TwoSeriesTrend, AgeBars, WorldMap, MapKey, Picker, Section, ErrorPanel, ExcelButton, Dialog, ToolMenu, ListTools,
 } from "./ui.jsx";
 
 const THEME_KEY = "das-superfoods-erp/theme";
@@ -4943,21 +4943,14 @@ function AnalyticsPage() {
                their own percentage, rather than one share and a sentence
                saying the rest is the other. The money behind each is under
                it, so the tile answers "how much", not only "how big". */
-            { label: "Pintola · private label", note: `${show(split.own)} and ${show(split.other)}`,
-              value: (
-                <span className="flex items-baseline gap-5">
-                  <span>{`${split.ownShare}%`}</span>
-                  {/* A rule, not a dot: the owner asked for a separation line.
-                      It is a drawn box rather than a character so it keeps the
-                      line colour in both themes and is skipped by a screen
-                      reader, which reads the sentence under it instead. */}
-                  <span aria-hidden="true" className="h-5 w-px shrink-0 self-center bg-[var(--line)]" />
-                  <span>{`${split.otherShare}%`}</span>
-                  <span className="sr-only">
-                    {` — Pintola ${split.ownShare} per cent, private label ${split.otherShare} per cent`}
-                  </span>
-                </span>
-              ) },
+            /* Drawn by the owner: each brand over its own percentage over
+               its own money, with a rule down the middle. */
+            { label: "Pintola · private label", body: (
+              <BrandSplit sides={[
+                { name: "Pintola", share: `${split.ownShare}%`, money: show(split.own) },
+                { name: "Private label", share: `${split.otherShare}%`, money: show(split.other) },
+              ]} />
+            ) },
           ]} />
 
           <Section title="Orders against invoices" first
