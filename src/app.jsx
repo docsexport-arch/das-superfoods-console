@@ -46,7 +46,7 @@ import { findParties, partyFile, daysOpen } from "./lib/party-file.js";
 import { searchKey } from "./lib/list-keys.js";
 import { brandsInUse } from "./lib/brand.js";
 import { mapCountries } from "./lib/world-map.js";
-import { DESKS, BASES, rangesFor, financialYear, salesLines, totals, rankBy, byMonth, billedIn, monthLabel, usdRateOn, rateSources, pintolaSplit, readIn, pipeline, openOrderAges, attention } from "./lib/analytics.js";
+import { DESKS, BASES, rangesFor, financialYear, salesLines, totals, rankBy, byMonth, billedIn, monthLabel, pintolaSplit, readIn, pipeline, openOrderAges, attention } from "./lib/analytics.js";
 import {
   card, panel, input, btn, btnGhost, th, td, tdNum, label, errText,
   Field, Band, Chip, PageHead, PageNote, PanelHead, Figures, MonthBars, BilledKey, RankedBars, SplitBar, Donut, Pipeline, TwoSeriesTrend, AgeBars, WorldMap, MapKey, Picker, Section, ErrorPanel, ExcelButton, Dialog, ToolMenu, ListTools,
@@ -4914,8 +4914,7 @@ function AnalyticsPage() {
         </div>
       </div>
 
-      <CurrencyNote read={read} view={view} standing={standing}
-        sources={rateSources(deskRows, view, standing)} onGo={navigate} />
+      <CurrencyNote read={read} view={view} onGo={navigate} />
       {found.freightInRate > 0 && basis === "invoices" && (
         <p className="mb-5 rounded-lg border border-[var(--accent-line)] bg-[var(--accent-soft)] px-4 py-3 text-sm">
           {found.freightInRate === 1 ? "One invoice has" : `${found.freightInRate} invoices have`} the freight folded into the rates,
@@ -5106,45 +5105,34 @@ function AnalyticsPage() {
 /* What reading the desk in one currency cost, said plainly. A converted
    figure that does not admit it was converted is the thing that makes a
    person stop trusting a dashboard. */
-/* Since the currency switch went (2026-12-31) the desk always reads in one
-   money, so there is no "each in its own currency" case left to warn about. */
-function CurrencyNote({ read, view, standing, sources = {}, onGo }) {
-  if (read.converted === 0 && read.dropped === 0) return null;
+/* WHAT IS LEFT OF THE CURRENCY NOTE (2026-12-31). The owner, pointing at
+   the panel that said "8 of 8 product lines were converted into USD" with
+   three lines explaining how: "remove this also, no need to show there."
+
+   Gone. When every line converted there is nothing to report, and the page
+   head already says the desk is read in dollars.
+
+   One line stays, and only when it is true: lines that could NOT be
+   converted are left out of every figure below them. A total quietly
+   missing a sale is the one thing this page must never do in silence. It
+   disappears by itself the moment the rate list covers those dates. */
+function CurrencyNote({ read, view, onGo }) {
+  if (!read.dropped) return null;
+  const money = Object.entries(read.droppedBy || {})
+    .map(([c, v]) => fmtMoney(v, c)).join(" and ");
+  const one = read.dropped === 1;
   return (
-    <div className="mb-5 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-4 py-3 text-sm">
-      <p className="text-[var(--text)]">
-        {`${read.converted} of ${read.converted + (read.rows.length - read.converted)} product lines were converted into ${view}.`}
-      </p>
-      <ul className="mt-1.5 space-y-1 text-xs text-[var(--muted)]">
-        {sources.list > 0 && (
-          <li>{`${sources.list} used the customs rate for their own document date, from the rate list in Company details.`}</li>
-        )}
-        {read.estimated > 0 && (
-          <li>
-            {`${read.estimated} fell back to the standing rate of ₹${fmtNum(standing.standing || 0)} per USD, because the rate list reaches no further back than their date. `}
-            {"Add the notification for that date and they read at the right rate."}
-          </li>
-        )}
-        {read.dropped > 0 && (
-          <li>
-            {`${read.dropped} lines could not be converted and are left out of every figure above`}
-            {Object.keys(read.droppedBy || {}).length > 0
-              ? ` — ${Object.entries(read.droppedBy).map(([c, v]) => fmtMoney(v, c)).join(" and ")} of sales.`
-              : "."}
-            {" Add the customs rate for that date to the rate list in Company details and they join the rest, in one graph."}
-          </li>
-        )}
-        {onGo && (
-          <li>
-            <button type="button" onClick={() => onGo("company")}
-              className="underline decoration-[var(--line)] underline-offset-2 hover:text-[var(--text)]">
-              Open the rate list in Company details
-            </button>
-          </li>
-        )}
-        <li>Rates come from the paperwork, never from the internet, so these figures read the same next year as they do today.</li>
-      </ul>
-    </div>
+    <p className="mb-5 rounded-lg border border-[var(--accent-line)] bg-[var(--accent-soft)] px-4 py-3 text-sm">
+      {`${read.dropped} ${one ? "line is" : "lines are"} left out of every figure below`}
+      {money ? ` — ${money} of sales` : ""}
+      {`, because no rate on the list reaches ${one ? "its" : "their"} date to read ${one ? "it" : "them"} in ${view}. `}
+      {onGo && (
+        <button type="button" onClick={() => onGo("company")}
+          className="underline decoration-[var(--line)] underline-offset-2 hover:text-[var(--accent)]">
+          Add the rate in Company details
+        </button>
+      )}
+    </p>
   );
 }
 

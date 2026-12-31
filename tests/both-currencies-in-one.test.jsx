@@ -167,9 +167,23 @@ describe("what the missing rate costs, said in money", () => {
     const note = src.slice(src.indexOf("function CurrencyNote"), src.indexOf("function MonthTable"));
     expect(note).toContain("read.droppedBy");
     expect(note).toContain("fmtMoney(v, c)");
-    /* Since db/057 the cure is a row on the rate list, not a standing rate,
-       so the sentence sends the reader there — and offers the way. */
-    expect(note).toContain("rate list in Company details");
+    /* Since db/057 the cure is a row on the rate list, so the line offers
+       the way there rather than only naming the problem. */
     expect(note).toContain('onGo("company")');
+    expect(note).toContain("Company details");
+  });
+
+  /* 2026-12-31. The owner, on the panel that reported a clean conversion:
+     "remove this also, no need to show there." Nothing is said when every
+     line converted — but a figure that is quietly missing a sale still
+     says so, because that is a wrong total, not an explanation. */
+  it("says nothing at all when every line converted", () => {
+    const src = readFileSync(new URL("../src/app.jsx", import.meta.url), "utf8");
+    const note = src.slice(src.indexOf("function CurrencyNote"), src.indexOf("function MonthTable"));
+    expect(note).toContain("if (!read.dropped) return null;");
+    expect(note).not.toContain("were converted into");
+    expect(note).not.toContain("never from the internet");
+    expect(note).not.toContain("customs rate for their own document date");
+    expect(note).not.toContain("standing rate of");
   });
 });
