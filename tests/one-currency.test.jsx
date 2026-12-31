@@ -26,7 +26,7 @@ import { PROFORMA_KEYS, COMPANY_KEYS } from "../src/lib/payloads.js";
 import { EXPECTED_MIGRATION } from "../src/lib/migrations.js";
 import {
   MONEY_VIEWS, rupeesPerUnit, valueIn, readIn, salesLines, totals, rankBy,
-  pipeline, openOrderAges, attention, daysBetween, AGE_BUCKETS,
+  pipeline, openOrderAges, attention, daysBetween, AGE_BUCKETS, pintolaSplit,
 } from "../src/lib/analytics.js";
 import { Donut, Pipeline, TwoSeriesTrend, AgeBars } from "../src/ui.jsx";
 import { fmtMoney } from "../src/lib/format.js";
@@ -330,11 +330,79 @@ describe("the page reads the desk in one money", () => {
     expect(draw(store)).toMatch(/never from the internet/);
   });
 
+  /* 2026-12-31. The owner marked two tiles and said "remove this marked
+     values", then "in pintola share cell, add apportion with private and
+     pintola share and showing %". Average order was the shipped value
+     divided by the invoice count, which says little when one shipment can
+     be ten times another; boxes counted cartons across products of
+     different sizes, so it added nothing the value did not already say. */
+  it("carries four tiles, without average order or boxes", () => {
+    const html = draw(store);
+    expect(html).not.toContain("Average order");
+    // "Boxes" is still a column head in the tables below; it is the TILE
+    // that is gone, so look for the tile's own markup.
+    const tiles = html.slice(0, html.indexOf("Orders against invoices"));
+    expect(tiles).not.toContain(">Boxes<");
+    for (const tile of ["Shipped value", "Buyers", "Open orders", "Pintola · private label"]) {
+      expect(html).toContain(tile);
+    }
+    // four tiles sit four across, not three and a gap
+    expect(html).toContain("lg:grid-cols-4");
+  });
+
+  it("shows both sides of the split, each with its own percentage", () => {
+    const html = draw(store);
+    expect(html).toMatch(/\d+(\.\d+)?% · \d+(\.\d+)?%/);
+    expect(html).not.toContain("rest is private label");
+  });
+
   it("carries the panels the owner asked for", () => {
     const html = draw(store);
     for (const panel of ["The order pipeline", "Orders against invoices", "Where the range sits",
       "Where the goods went", "Orders still waiting", "Worth a look", "Pintola against private label"]) {
       expect(html).toContain(panel);
     }
+  });
+});
+
+/* The two shares are printed side by side now, so they have to add up on
+   screen. Rounding each from the raw total can print 33.3% and 66.8%. */
+describe("the Pintola split adds up", () => {
+  const line = (brand, value) => ({ brand, value });
+
+  it("gives both shares, and they come to a hundred", () => {
+    const s = pintolaSplit([line("Pintola", 2), line("Puregro", 1)]);
+    expect(s.ownShare).toBe(66.7);
+    expect(s.otherShare).toBe(33.3);
+    expect(s.ownShare + s.otherShare).toBe(100);
+  });
+
+  it("holds at a third and two thirds, where naive rounding breaks", () => {
+    const s = pintolaSplit([line("Pintola", 1), line("Bakeroo", 2)]);
+    expect(s.ownShare + s.otherShare).toBe(100);
+  });
+
+  it("is all Pintola when nothing else sold", () => {
+    const s = pintolaSplit([line("Pintola", 500)]);
+    expect(s.ownShare).toBe(100);
+    expect(s.otherShare).toBe(0);
+  });
+
+  it("is all private label when no Pintola sold", () => {
+    const s = pintolaSplit([line("Puregro", 500)]);
+    expect(s.ownShare).toBe(0);
+    expect(s.otherShare).toBe(100);
+  });
+
+  it("says nothing rather than guessing when there are no sales", () => {
+    const s = pintolaSplit([]);
+    expect(s.ownShare).toBe(0);
+    expect(s.otherShare).toBe(0);
+  });
+
+  it("keeps the money behind each share", () => {
+    const s = pintolaSplit([line("Pintola", 70000), line("Puregro", 30000)]);
+    expect(s.own).toBe(70000);
+    expect(s.other).toBe(30000);
   });
 });

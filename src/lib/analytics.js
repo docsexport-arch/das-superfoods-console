@@ -479,7 +479,11 @@ export function pintolaSplit(rows = []) {
   return {
     total: round2(total),
     own: round2(own), other: round2(other),
+    /* Both shares, and the second one is taken FROM the first rather
+       than computed again, so the two always add up to 100 on screen.
+       Rounding each on its own can print 33.3% and 66.8%. */
     ownShare: total ? Math.round((own / total) * 1000) / 10 : 0,
+    otherShare: total ? Math.round((100 - Math.round((own / total) * 1000) / 10) * 10) / 10 : 0,
     otherBrands: [...otherBrands].sort(),
   };
 }

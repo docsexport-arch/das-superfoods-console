@@ -4876,7 +4876,6 @@ function AnalyticsPage() {
   const basisLabel = (BASES.find((b) => b.key === basis) || BASES[0]).label.toLowerCase();
   const cutLabel = (CUTS.find((c) => c.key === cut) || CUTS[0]).label;
   const show = (v) => fmtMoney(v, money);
-  const avgOrder = sum.docs ? sum.value / sum.docs : 0;
 
   return (
     <div>
@@ -4939,11 +4938,14 @@ function AnalyticsPage() {
         <>
           <Figures items={[
             { label: `${basis === "orders" ? "Ordered" : "Shipped"} value`, value: show(sum.value), note: `${money} · ${range.label}` },
-            { label: "Average order", value: show(avgOrder), note: `across ${sum.docs} ${basis === "orders" ? "proformas" : "invoices"}` },
-            { label: "Boxes", value: Math.round(sum.boxes).toLocaleString("en-IN"), note: basis === "invoices" ? "Shipped" : "On order" },
             { label: "Buyers", value: String(sum.buyers), note: `of ${buyers.length} on this desk` },
             { label: "Open orders", value: String(ages.open), note: ages.oldest ? `oldest ${ages.oldest.days} days` : "none waiting" },
-            { label: "Pintola share", value: `${split.ownShare}%`, note: "rest is private label" },
+            /* The owner asked for the split on one tile, both sides with
+               their own percentage, rather than one share and a sentence
+               saying the rest is the other. The money behind each is under
+               it, so the tile answers "how much", not only "how big". */
+            { label: "Pintola · private label", value: `${split.ownShare}% · ${split.otherShare}%`,
+              note: `${show(split.own)} and ${show(split.other)}` },
           ]} />
 
           <Section title="Orders against invoices" first
