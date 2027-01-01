@@ -315,6 +315,15 @@ export const MONEY_VIEWS = [
    A document takes the row whose effective_from is the LATEST date on or
    before the document's own date. Not the nearest: a rate notified after a
    shipment sailed was not in force when it sailed. */
+/* The rate book as the store holds it: the dated list first, the standing
+   rate behind it, for any page that has to read a document in dollars. */
+export function ratesFromStore(store) {
+  return {
+    rates: (store && store.exchangeRates) || [],
+    standing: toNumber(store && store.company && store.company.usdRate),
+  };
+}
+
 export function rateBook(source) {
   if (source && typeof source === "object" && !Array.isArray(source)) {
     const rows = [...(source.rates || [])]

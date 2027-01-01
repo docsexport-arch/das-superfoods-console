@@ -46,7 +46,7 @@ import { findParties, partyFile, daysOpen } from "./lib/party-file.js";
 import { searchKey } from "./lib/list-keys.js";
 import { brandsInUse } from "./lib/brand.js";
 import { mapCountries } from "./lib/world-map.js";
-import { DESKS, BASES, rangesFor, financialYear, salesLines, totals, rankBy, byMonth, billedIn, monthLabel, pintolaSplit, readIn, pipeline, openOrderAges, attention } from "./lib/analytics.js";
+import { DESKS, BASES, ratesFromStore, rangesFor, financialYear, salesLines, totals, rankBy, byMonth, billedIn, monthLabel, pintolaSplit, readIn, pipeline, openOrderAges, attention } from "./lib/analytics.js";
 import {
   card, panel, input, btn, btnGhost, th, td, tdNum, label, errText,
   Field, Band, Chip, PageHead, PageNote, PanelHead, Figures, BrandSplit, MonthBars, BilledKey, RankedBars, SplitBar, Donut, Pipeline, TwoSeriesTrend, AgeBars, WorldMap, MapKey, Picker, Section, ErrorPanel, ExcelButton, Dialog, ToolMenu, ListTools,
@@ -3300,7 +3300,7 @@ function ProformaPage({ initialTab = "open" }) {
     status: (pi) => <td key="status" className={td}>{pi.linkedFinalInvoiceId ? <Chip tone="ok">Invoiced</Chip> : <Chip tone="warn">Open</Chip>}</td>,
   };
 
-  const brief = proformaBrief(list);
+  const brief = proformaBrief(list, ratesFromStore(store));
 
   const exportList = async (close) => {
     setExporting(true);
@@ -4559,7 +4559,7 @@ function ShipmentsPage() {
     exchangeRate: (fi) => <td key="exchangeRate" className={tdNum + " text-[var(--muted)]"}>{fmtNum(fi.exchangeRate)}</td>,
   };
 
-  const brief = invoiceBrief(invoices, openPis);
+  const brief = invoiceBrief(invoices, openPis, ratesFromStore(store));
 
   const exportList = async (close) => {
     setExporting(true);
@@ -4814,10 +4814,7 @@ function AnalyticsPage() {
   const range = ranges.find((r) => r.key === rangeKey) || ranges[0];
   /* The rate book (db/057): the list the desk types, and the one standing
      rate behind it for a date the list does not reach. */
-  const standing = useMemo(() => ({
-    rates: store.exchangeRates || [],
-    standing: toNumber(store.company && store.company.usdRate),
-  }), [store.exchangeRates, store.company]);
+  const standing = useMemo(() => ratesFromStore(store), [store.exchangeRates, store.company]);
   const found = useMemo(
     () => salesLines(store, { basis, from: range.from, to: range.to }),
     [store, basis, range.from, range.to]);

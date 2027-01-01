@@ -18,9 +18,14 @@ import { invoiceBrief, proformaBrief, partyBrief, quotationBrief } from "../src/
 
 const draw = (el) => renderToString(el).replace(/<!-- -->/g, "");
 const inv = (over = {}) => ({
+  date: "2026-12-12", exchangeRate: 0,
+  commercialInvoice: { currency: "USD", total: 1000 },
   taxInvoice: { grandTotal: 1000 }, packingList: { totalBoxes: 100 },
   containers: [], containerNo: "", ...over,
 });
+
+/* One made-up rate, in force from the date it was notified. */
+const rates = { rates: [{ effectiveFrom: "2026-11-20", usdRate: 90 }], standing: 0 };
 
 describe("the sentence under the headline", () => {
   it("counts the invoices raised and the proformas still waiting", () => {
@@ -42,22 +47,59 @@ describe("the sentence under the headline", () => {
     expect(quotationBrief([]).line).toBe("No quotations raised yet.");
   });
 
-  it("adds up the value, the boxes and the containers actually packed", () => {
+  /* What the buyer was billed, read in dollars whatever the document was
+     raised in, and the containers actually packed. The box count is gone:
+     the owner asked for it off this head on 2027-01-01. */
+  it("reads what was billed in dollars, and counts the containers packed", () => {
     const b = invoiceBrief([
-      inv({ taxInvoice: { grandTotal: 118250 }, packingList: { totalBoxes: 900 },
+      inv({ commercialInvoice: { currency: "USD", total: 30084 },
         containers: [{ no: "MSNU2321226" }, { no: "UETU3153540" }] }),
-      inv({ taxInvoice: { grandTotal: 91433 }, packingList: { totalBoxes: 700 }, containerNo: "TGHU1100455" }),
-    ], []);
+      inv({ commercialInvoice: { currency: "INR", total: 450000 }, date: "2026-12-15",
+        containerNo: "TGHU1100455" }),
+    ], [], rates);
     expect(b.figures).toEqual([
-      { label: "Invoiced value", value: "₹2,09,683.00" },
-      { label: "Boxes shipped", value: "1,600" },
+      { label: "Invoiced value", value: "$35,084.00", note: "at the rate on each document date" },
       { label: "Containers", value: "3" },
     ]);
   });
 
+  it("counts no boxes on the invoice head at all", () => {
+    const b = invoiceBrief([inv(), inv()], [], rates);
+    expect(JSON.stringify(b.figures)).not.toContain("Boxes");
+  });
+
+  it("takes the commercial invoice, not the tax invoice with its IGST", () => {
+    const b = invoiceBrief([
+      inv({ commercialInvoice: { currency: "USD", total: 1000 }, taxInvoice: { grandTotal: 94500 } }),
+    ], [], rates);
+    expect(b.figures[0].value).toBe("$1,000.00");
+  });
+
   it("leaves the container figure off when no container was ever typed", () => {
-    const b = invoiceBrief([inv()], []);
-    expect(b.figures.map((f) => f.label)).toEqual(["Invoiced value", "Boxes shipped"]);
+    const b = invoiceBrief([inv()], [], rates);
+    expect(b.figures.map((f) => f.label)).toEqual(["Invoiced value"]);
+  });
+
+  /* The rupee invoice is read at the rate in force on ITS date, not at
+     whatever the list says today. */
+  it("reads a rupee invoice at the rate in force when it was raised", () => {
+    const book = { rates: [
+      { effectiveFrom: "2026-11-20", usdRate: 90 },
+      { effectiveFrom: "2026-12-20", usdRate: 100 },
+    ], standing: 0 };
+    const early = invoiceBrief([inv({ commercialInvoice: { currency: "INR", total: 450000 }, date: "2026-12-01" })], [], book);
+    const later = invoiceBrief([inv({ commercialInvoice: { currency: "INR", total: 450000 }, date: "2026-12-25" })], [], book);
+    expect(early.figures[0].value).toBe("$5,000.00");
+    expect(later.figures[0].value).toBe("$4,500.00");
+  });
+
+  it("leaves out an invoice no rate reaches, and says how many", () => {
+    const b = invoiceBrief([
+      inv({ commercialInvoice: { currency: "USD", total: 30084 } }),
+      inv({ commercialInvoice: { currency: "INR", total: 450000 }, date: "2026-10-01" }),
+    ], [], rates);
+    expect(b.figures[0].value).toBe("$30,084.00");
+    expect(b.figures[0].note).toBe("1 left out — no rate reaches its date");
   });
 
   it("a proforma already invoiced leaves the open count but stays in the record", () => {
@@ -66,23 +108,37 @@ describe("the sentence under the headline", () => {
       { currency: "USD", grandTotal: 34208, totalBoxes: 700, linkedFinalInvoiceId: "" },
       { currency: "USD", grandTotal: 9000, totalBoxes: 200, linkedFinalInvoiceId: "f1" },
     ];
-    const b = proformaBrief(list);
+    const b = proformaBrief(list, rates);
     expect(b.line).toBe("2 proformas still open · 1 already invoiced.");
     expect(b.figures).toEqual([
-      { label: "Open order value", value: "$64,292.00" },
-      { label: "Boxes on order", value: "1,600" },
+      { label: "Open order value", value: "$64,292.00", note: "at the rate on each document date" },
     ]);
   });
 
-  /* The one that matters: dollars and rupees do not add up, so the value is
-     left out rather than quoted wrong. The box count still holds. */
-  it("will not add two currencies together", () => {
+  /* The one that matters: dollars and rupees still do not add up. They are
+     not added — each is read into dollars at the rate its own date carries,
+     and one no rate reaches is left out and counted. */
+  it("reads both currencies into dollars rather than adding them raw", () => {
     const b = proformaBrief([
-      { currency: "USD", grandTotal: 30084, totalBoxes: 900, linkedFinalInvoiceId: "" },
-      { currency: "INR", grandTotal: 250000, totalBoxes: 700, linkedFinalInvoiceId: "" },
-    ]);
-    expect(b.figures.map((f) => f.label)).toEqual(["Boxes on order"]);
-    expect(b.figures[0].value).toBe("1,600");
+      { currency: "USD", grandTotal: 30084, date: "2026-12-01", linkedFinalInvoiceId: "" },
+      { currency: "INR", grandTotal: 450000, date: "2026-12-01", linkedFinalInvoiceId: "" },
+    ], rates);
+    expect(b.figures.map((f) => f.label)).toEqual(["Open order value"]);
+    expect(b.figures[0].value).toBe("$35,084.00");
+  });
+
+  it("counts no boxes on the proforma head at all", () => {
+    const b = proformaBrief([
+      { currency: "USD", grandTotal: 30084, totalBoxes: 900, date: "2026-12-01", linkedFinalInvoiceId: "" },
+    ], rates);
+    expect(JSON.stringify(b.figures)).not.toContain("Boxes");
+  });
+
+  it("says nothing at all when no rate reaches any open proforma", () => {
+    const b = proformaBrief([
+      { currency: "INR", grandTotal: 450000, date: "2026-10-01", linkedFinalInvoiceId: "" },
+    ], rates);
+    expect(b.figures).toEqual([]);
   });
 
   it("splits the parties the way the console does, international and India", () => {

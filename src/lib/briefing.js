@@ -9,6 +9,7 @@
    Nothing is invented. Where a figure cannot honestly be given — a value
    across three currencies, say — it is left out rather than guessed. */
 import { fmtMoney, fmtNum, toNumber } from "./format.js";
+import { valueIn } from "./analytics.js";
 
 const plural = (n, one, many) => `${fmtNum(n, 0)} ${n === 1 ? one : many}`;
 const sum = (list, of) => list.reduce((t, x) => t + toNumber(of(x)), 0);
@@ -21,14 +22,29 @@ const containerCount = (fi) => {
   return fi.containerNo ? 1 : 0;
 };
 
-/* Only quote a total when every row is in the same currency. Three
-   currencies added together is a wrong number, however pretty. */
-const oneCurrency = (list, of) => {
-  const seen = [...new Set(list.map((x) => of(x)).filter(Boolean))];
-  return seen.length === 1 ? seen[0] : "";
+/* Every document read in dollars, each at the rate in force on its own
+   date — the same rate book Analytics reads, so the two can never
+   disagree. A document no rate reaches is left out and counted, never
+   guessed at. Adding a rupee figure to a dollar one, which is what this
+   used to avoid by saying nothing at all, is the one thing it will not
+   do. */
+const inDollars = (docs, rates) => {
+  let usd = 0, counted = 0, missing = 0;
+  for (const d of docs) {
+    const v = valueIn({ currency: d.currency, exchangeRate: d.exchangeRate, date: d.date, value: toNumber(d.value) }, "USD", rates);
+    if (v === null) { missing += 1; continue; }
+    usd += v; counted += 1;
+  }
+  return { usd: Math.round(usd * 100) / 100, counted, missing };
 };
 
-export function invoiceBrief(invoices = [], openPis = []) {
+/* What to print under the figure: the rule it was read by, or what it had
+   to leave out. */
+const rateNote = (read) => (read.missing === 0
+  ? "at the rate on each document date"
+  : `${fmtNum(read.missing, 0)} left out — no rate reaches ${read.missing === 1 ? "its" : "their"} date`);
+
+export function invoiceBrief(invoices = [], openPis = [], rates = 0) {
   const n = invoices.length;
   const waiting = openPis.length;
   const raised = n === 0 ? "Nothing invoiced yet" : `${plural(n, "invoice", "invoices")} raised`;
@@ -36,24 +52,37 @@ export function invoiceBrief(invoices = [], openPis = []) {
     : `${plural(waiting, "proforma", "proformas")} waiting to be invoiced`;
   const figures = [];
   if (n > 0) {
-    figures.push({ label: "Invoiced value", value: fmtMoney(sum(invoices, (fi) => fi.taxInvoice && fi.taxInvoice.grandTotal), "INR") });
-    figures.push({ label: "Boxes shipped", value: fmtNum(sum(invoices, (fi) => fi.packingList && fi.packingList.totalBoxes), 0) });
+    /* The commercial invoice: what the buyer was actually billed, in the
+       currency the document was raised in. Not the tax invoice total,
+       which carries IGST the export desk never collects. */
+    const read = inDollars(invoices.map((fi) => ({
+      currency: (fi.commercialInvoice && fi.commercialInvoice.currency) || "",
+      exchangeRate: fi.exchangeRate,
+      date: fi.date,
+      value: fi.commercialInvoice && fi.commercialInvoice.total,
+    })), rates);
+    if (read.counted > 0) {
+      figures.push({ label: "Invoiced value", value: fmtMoney(read.usd, "USD"), note: rateNote(read) });
+    }
     const cons = sum(invoices, containerCount);
     if (cons > 0) figures.push({ label: "Containers", value: fmtNum(cons, 0) });
   }
   return { line: `${raised} · ${next}.`, figures };
 }
 
-export function proformaBrief(list = []) {
+export function proformaBrief(list = [], rates = 0) {
   const open = list.filter((pi) => !pi.linkedFinalInvoiceId);
   const done = list.length - open.length;
   const line = list.length === 0 ? "No proformas raised yet."
     : `${plural(open.length, "proforma", "proformas")} still open · ${fmtNum(done, 0)} already invoiced.`;
   const figures = [];
   if (open.length > 0) {
-    const cur = oneCurrency(open, (pi) => pi.currency);
-    if (cur) figures.push({ label: "Open order value", value: fmtMoney(sum(open, (pi) => pi.grandTotal), cur) });
-    figures.push({ label: "Boxes on order", value: fmtNum(sum(open, (pi) => pi.totalBoxes), 0) });
+    const read = inDollars(open.map((pi) => ({
+      currency: pi.currency, exchangeRate: pi.exchangeRate, date: pi.date, value: pi.grandTotal,
+    })), rates);
+    if (read.counted > 0) {
+      figures.push({ label: "Open order value", value: fmtMoney(read.usd, "USD"), note: rateNote(read) });
+    }
   }
   return { line, figures };
 }
