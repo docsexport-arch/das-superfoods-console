@@ -4880,11 +4880,11 @@ function AnalyticsPage() {
   return (
     <div>
       <PageHead title="Analytics"
-        blurb={`${deskLabel} · ${basisLabel} · ${range.label} · read in ${view}. Every figure is the goods value — rate times boxes — with freight, discounts and other charges left out, so what you see is the FOB price.`} />
+        blurb={`${deskLabel} · ${basisLabel} · ${range.label} · read in ${view}. Every figure is what the document was billed at — the goods, plus freight and any other charge.`} />
 
       <PageNote name="How these figures are counted" text={
         "The export desk and private-label India are counted apart and never added together, because one sells abroad and one sells in India. "
-        + "Value means the goods value — rate times boxes. Freight, discounts and other charges are left out, which is the FOB price you asked to see. "
+        + "Value means what the document was billed at: the goods at rate times boxes, plus freight and any other charge. Where the freight was folded into the rates it is already inside them and is not added twice. Charges ride on their own row — \"Freight and other charges\" — so every chart still adds up to the figure at the top and no charge is hidden inside a product. "
         + "A document never changes currency. The export desk is read in dollars and India in rupees, and a document billed in the other money is converted at the customs rate in force on its own date, from the rate list in Company details. Rates are typed by the desk and never from the internet, so last March reads the same next March and every figure here can be tied back to a shipping bill. "
         + "Where no rate on the list reaches a document's date, the standing rate stands in and the page says how many figures that touched. "
         + "Brand, category and sub-category come from the buyer's product file, not from the wording on the paper, so correcting one party file corrects every chart."} />
@@ -4915,14 +4915,6 @@ function AnalyticsPage() {
       </div>
 
       <CurrencyNote read={read} view={view} onGo={navigate} />
-      {found.freightInRate > 0 && basis === "invoices" && (
-        <p className="mb-5 rounded-lg border border-[var(--accent-line)] bg-[var(--accent-soft)] px-4 py-3 text-sm">
-          {found.freightInRate === 1 ? "One invoice has" : `${found.freightInRate} invoices have`} the freight folded into the rates,
-          so for {found.freightInRate === 1 ? "that one" : "those"} the figure below is not purely FOB. It cannot be separated out
-          after the fact — the freight is inside the rate on the line.
-        </p>
-      )}
-
       {rows.length === 0 ? (
         <div className={card + " flex flex-col items-center justify-center py-20 text-center"}>
           <ChartColumn className="mb-3 h-6 w-6 text-[var(--muted)]" />

@@ -13,12 +13,26 @@
       at a time and says which currency it is counting. A desk holding two
       currencies gets one set of figures per currency, never a sum.
 
-   2. GOODS VALUE, NOT INVOICE TOTAL. "we take only FOB price not add
-      freight rate." So a line is worth rate x boxes, and freight, discounts
-      and other charges are left out. Where the desk has folded freight
-      INTO the rates (db/033, freightInRate) that cannot be undone from the
-      line — those invoices are counted and reported, so a number that
-      quietly includes freight says so out loud.
+   2. THE FINAL DOCUMENT VALUE (2027-01-01). The owner, shown the warning
+      that one invoice had its freight folded into the rates: "take the
+      final invoice value, after adding freight and without freight one
+      shipment there is no issue."
+
+      So a document is worth what it was billed at. Goods are rate x boxes;
+      freight and every other charge are added on top, EXCEPT where the desk
+      folded the freight into the rates (db/033, freightInRate) — there it is
+      already inside them and adding it again would count it twice. That is
+      the "without freight ... there is no issue" half of the instruction.
+
+      This replaces the earlier FOB-only rule ("we take only FOB price not
+      add freight rate"). Under that rule one invoice quietly included its
+      freight and the rest did not, which the page had to warn about on every
+      view; now every figure is the same thing — what the buyer was billed.
+
+      The charges ride on their own row, named "Freight and other charges",
+      so every chart still adds up to the headline and no charge is ever
+      hidden inside a product. The brand split skips that row, because
+      freight belongs to no brand.
 
    3. THE BRAND AND THE RANGE COME FROM THE PARTY FILE, NOT THE PAPER. A
       document line carries a name and a price; segment, category,
@@ -121,6 +135,21 @@ export function lineValue(line) {
   return toNumber(line && line.rate) * toNumber(line && line.boxQty);
 }
 
+/* What a document carries beside its goods. A proforma keeps a free list
+   of charges (db/037); an invoice keeps a freight box and one other
+   adjustment, which may be negative for a short shipment. */
+export const CHARGES_ROW = "Freight and other charges";
+
+export function docCharges(doc) {
+  if (!doc) return 0;
+  if (Array.isArray(doc.charges)) {
+    return round2(doc.charges.reduce((sum, c) => sum + toNumber(c && c.amount), 0));
+  }
+  // Folded into the rates already — adding it again would count it twice.
+  const freight = doc.freightInRate ? 0 : toNumber(doc.freight);
+  return round2(freight + toNumber(doc.otherAdj));
+}
+
 export function lineBoxes(line) {
   return toNumber(line && line.boxQty);
 }
@@ -191,6 +220,22 @@ export function salesLines(store, { basis = "invoices", from = "", to = "" } = {
         // without going back to the document (db/056).
         exchangeRate: toNumber(doc.exchangeRate),
         boxes: lineBoxes(line), value: lineValue(line),
+      });
+    }
+
+    const extra = docCharges(doc);
+    if (extra !== 0) {
+      rows.push({
+        docId: doc.id, docNo: doc.docNo, date, month: date.slice(0, 7),
+        partyId, partyName: clean(party && party.buyerName) || clean(doc.buyerName) || "Unknown buyer",
+        desk: deskOf(party), currency,
+        country: clean(party && party.country) || "",
+        // Named the same wherever the sales are cut, so it is never mistaken
+        // for a product, a brand or a category of goods.
+        kind: "charges", brand: CHARGES_ROW, segment: CHARGES_ROW,
+        category: CHARGES_ROW, subCategory: CHARGES_ROW, product: CHARGES_ROW,
+        exchangeRate: toNumber(doc.exchangeRate),
+        boxes: 0, value: extra,
       });
     }
   }
@@ -472,6 +517,9 @@ export function pintolaSplit(rows = []) {
   let own = 0, other = 0;
   const otherBrands = new Set();
   for (const r of rows) {
+    // Freight belongs to no brand; counting it as "not Pintola" would read
+    // as private-label sales that were never made.
+    if (r.kind === "charges") continue;
     if (/^pintola$/i.test(r.brand)) own += r.value;
     else { other += r.value; if (r.brand !== UNCLASSIFIED) otherBrands.add(r.brand); }
   }

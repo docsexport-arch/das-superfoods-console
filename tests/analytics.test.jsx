@@ -77,22 +77,67 @@ describe("which desk a sale belongs to", () => {
   });
 });
 
-describe("the FOB rule", () => {
-  /* "we take only FOB price not add freight rate." The invoice total is
-     4,700 — 3,500 of goods plus 900 freight less 200 off. Analytics must
-     report 3,500, never 4,700. */
-  it("value is rate times boxes, with freight and charges left out", () => {
+/* THE FINAL DOCUMENT VALUE (2027-01-01). The owner, shown the warning that
+   one invoice had its freight folded into its rates: "take the final invoice
+   value, after adding freight and without freight one shipment there is no
+   issue." This replaced the FOB-only rule, under which one invoice quietly
+   included its freight and the rest did not.
+
+   The fixture invoice: 3,500 of goods, 900 freight, 200 off. Billed 4,200. */
+describe("the final document value", () => {
+  it("counts the goods plus freight plus every other charge", () => {
     expect(lineValue(line("a", 100, 20))).toBe(2000);
     expect(lineBoxes(line("a", 100, 20))).toBe(100);
     const { rows } = salesLines(store, { basis: "invoices" });
-    expect(totals(rows).value).toBe(3500);
-    expect(totals(rows).value).not.toBe(4700);
+    expect(totals(rows).value).toBe(4200);
   });
 
-  it("an invoice carrying freight inside its rates is counted and reported", () => {
+  /* The half of the instruction that is easy to get wrong. */
+  it("does not add the freight twice when it is already inside the rates", () => {
     const folded = { ...store, finalInvoices: [{ ...store.finalInvoices[0], freightInRate: true }] };
+    const { rows } = salesLines(folded, { basis: "invoices" });
+    // 3,500 of goods with the 900 already in them, less the 200 off
+    expect(totals(rows).value).toBe(3300);
     expect(salesLines(folded, { basis: "invoices" }).freightInRate).toBe(1);
-    expect(salesLines(store, { basis: "invoices" }).freightInRate).toBe(0);
+  });
+
+  it("puts the charges on their own row, never inside a product", () => {
+    const { rows } = salesLines(store, { basis: "invoices" });
+    const charge = rows.filter((r) => r.kind === "charges");
+    expect(charge).toHaveLength(1);
+    expect(charge[0].value).toBe(700);
+    expect(charge[0].boxes).toBe(0);
+    for (const k of ["brand", "segment", "category", "subCategory", "product"]) {
+      expect(charge[0][k]).toBe("Freight and other charges");
+    }
+    // the goods rows are untouched
+    expect(rows.filter((r) => r.kind !== "charges").reduce((t, r) => t + r.value, 0)).toBe(3500);
+  });
+
+  it("adds no row at all when a document carries no charge", () => {
+    const bare = { ...store, finalInvoices: [{ ...store.finalInvoices[0], freight: 0, otherAdj: 0 }] };
+    const { rows } = salesLines(bare, { basis: "invoices" });
+    expect(rows.some((r) => r.kind === "charges")).toBe(false);
+    expect(totals(rows).value).toBe(3500);
+  });
+
+  it("reads a proforma's own list of charges", () => {
+    const pi = { id: "px", docNo: "PI-9", date: "2026-12-18", partyId: "p2", currency: "USD",
+      items: [line("a", 100, 20)],
+      charges: [{ label: "Freight", amount: 4950 }, { label: "Short shipped last time", amount: -1316.25 }] };
+    const { rows } = salesLines({ ...store, pis: [pi] }, { basis: "orders" });
+    const charge = rows.filter((r) => r.kind === "charges");
+    expect(charge).toHaveLength(1);
+    expect(charge[0].value).toBe(3633.75);
+  });
+
+  /* Freight belongs to no brand. Counting it as "not Pintola" would read as
+     private-label sales that were never made. */
+  it("keeps the charges out of the brand split", () => {
+    const { rows } = salesLines(store, { basis: "invoices" });
+    const split = pintolaSplit(rows);
+    expect(split.total).toBe(3500);
+    expect(split.otherBrands).not.toContain("Freight and other charges");
   });
 
   it("a blank rate or box count reads as nothing, never as text", () => {
@@ -158,7 +203,7 @@ describe("an invoice finds its buyer through the proforma", () => {
     const { rows, unknownParty } = salesLines(loose, { basis: "invoices" });
     expect(unknownParty).toBe(1);
     expect(rows[0].partyName).toBe("Harlow Bay Trading Ltd");
-    expect(totals(rows).value).toBe(3500);
+    expect(totals(rows).value).toBe(4200);
   });
 });
 
