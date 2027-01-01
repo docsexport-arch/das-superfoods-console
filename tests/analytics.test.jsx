@@ -17,7 +17,7 @@ import { AppCtx, AnalyticsPage } from "../src/app.jsx";
 import { emptyStore } from "../src/lib/db.js";
 import {
   DESKS, BASES, deskOf, financialYear, rangesFor, monthsBack, lineValue, lineBoxes,
-  salesLines, totals, currenciesIn, rankBy, byMonth, monthLabel, pintolaSplit, NOT_CLASSIFIED,
+  salesLines, totals, currenciesIn, rankBy, byMonth, monthLabel, pintolaSplit, NOT_CLASSIFIED, spreadCharges,
 } from "../src/lib/analytics.js";
 import { RankedBars, SplitBar } from "../src/ui.jsx";
 import { fmtMoney } from "../src/lib/format.js";
@@ -101,17 +101,30 @@ describe("the final document value", () => {
     expect(salesLines(folded, { basis: "invoices" }).freightInRate).toBe(1);
   });
 
-  it("puts the charges on their own row, never inside a product", () => {
+  /* FREIGHT INSIDE THE PRODUCT VALUE (2027-01-01). The owner, on the
+     separate charges row: "do not shows it separate, adjust freight in
+     product value ... for analytics only."
+
+     The fixture's two lines are 2,000 and 1,500 of 3,500, and the charge
+     is 700. So 400 and 300. */
+  it("spreads the charge over the lines, never on a row of its own", () => {
     const { rows } = salesLines(store, { basis: "invoices" });
-    const charge = rows.filter((r) => r.kind === "charges");
-    expect(charge).toHaveLength(1);
-    expect(charge[0].value).toBe(700);
-    expect(charge[0].boxes).toBe(0);
-    for (const k of ["brand", "segment", "category", "subCategory", "product"]) {
-      expect(charge[0][k]).toBe("Freight and other charges");
-    }
-    // the goods rows are untouched
-    expect(rows.filter((r) => r.kind !== "charges").reduce((t, r) => t + r.value, 0)).toBe(3500);
+    expect(rows.some((r) => r.product === "Freight and other charges")).toBe(false);
+    expect(rows).toHaveLength(2);
+    expect(rows.map((r) => r.value)).toEqual([2400, 1800]);
+    // the goods and the charge are kept apart, so a figure can be explained
+    expect(rows.map((r) => r.goodsValue)).toEqual([2000, 1500]);
+    expect(rows.map((r) => r.charge)).toEqual([400, 300]);
+  });
+
+  /* Spread by value, so a product's SHARE of the order does not move —
+     only the money. Spreading by box count would shift every percentage
+     on the page without a single sale having changed. */
+  it("leaves every product's share of the order exactly where it was", () => {
+    const { rows } = salesLines(store, { basis: "invoices" });
+    const total = totals(rows).value;
+    expect(rows[0].value / total).toBeCloseTo(2000 / 3500, 12);
+    expect(rows[1].value / total).toBeCloseTo(1500 / 3500, 12);
   });
 
   it("adds no row at all when a document carries no charge", () => {
@@ -121,22 +134,34 @@ describe("the final document value", () => {
     expect(totals(rows).value).toBe(3500);
   });
 
-  it("reads a proforma's own list of charges", () => {
+  it("reads a proforma's own list of charges, deduction and all", () => {
     const pi = { id: "px", docNo: "PI-9", date: "2026-12-18", partyId: "p2", currency: "USD",
       items: [line("a", 100, 20)],
       charges: [{ label: "Freight", amount: 4950 }, { label: "Short shipped last time", amount: -1316.25 }] };
     const { rows } = salesLines({ ...store, pis: [pi] }, { basis: "orders" });
-    const charge = rows.filter((r) => r.kind === "charges");
-    expect(charge).toHaveLength(1);
-    expect(charge[0].value).toBe(3633.75);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].charge).toBe(3633.75);      // 4,950 less 1,316.25
+    expect(rows[0].value).toBe(5633.75);       // on 2,000 of goods
+  });
+
+  /* A deduction pulls the other way, and must not be lost. */
+  it("spreads a deduction down the lines, not only the charges up", () => {
+    const pi = { id: "py", docNo: "PI-8", date: "2026-12-18", partyId: "p2", currency: "USD",
+      items: [line("a", 100, 20), line("b", 50, 30)],
+      charges: [{ label: "Short shipped last time", amount: -350 }] };
+    const { rows } = salesLines({ ...store, pis: [pi] }, { basis: "orders" });
+    expect(rows.map((r) => r.charge)).toEqual([-200, -150]);
+    expect(totals(rows).value).toBe(3150);
   });
 
   /* Freight belongs to no brand. Counting it as "not Pintola" would read as
      private-label sales that were never made. */
-  it("keeps the charges out of the brand split", () => {
+  /* Nothing is named "Freight" anywhere now, so the brand split cannot
+     read freight as a private-label sale that was never made. */
+  it("never puts a charge into the brand split as a brand of its own", () => {
     const { rows } = salesLines(store, { basis: "invoices" });
     const split = pintolaSplit(rows);
-    expect(split.total).toBe(3500);
+    expect(split.total).toBe(4200);
     expect(split.otherBrands).not.toContain("Freight and other charges");
   });
 
@@ -434,5 +459,73 @@ describe("the page itself", () => {
 
   it("an empty console draws the empty state, not a broken chart", () => {
     expect(draw(emptyStore())).toContain("Nothing to count yet");
+  });
+});
+
+/* SPREADING A CHARGE OVER THE LINES (2027-01-01). The owner: "do not shows
+   it separate, adjust freight in product value ... For seperate freight
+   like in pareli business, adjust the value in product for analytics only."
+
+   Every figure below is made up except the shape of the real invoice in the
+   last test, which is eight lines of goods and one transport charge. */
+describe("spreading a charge over the lines", () => {
+  it("gives each line the share its own value carried", () => {
+    expect(spreadCharges([2000, 1500], 700)).toEqual([400, 300]);
+    expect(spreadCharges([750, 250], 100)).toEqual([75, 25]);
+  });
+
+  /* The part that is easy to get wrong. Rounding each share on its own can
+     miss the total by paise, and a total that is out by paise is a total
+     nobody trusts. The last line takes the remainder. */
+  it("comes to the whole charge exactly, however it divides", () => {
+    for (const [lines, charge] of [
+      [[1, 1, 1], 100],
+      [[1100000, 900000, 700000, 600000, 350000, 230000, 40000, 40000], 160000],
+      [[3, 3, 3, 3, 3, 3, 3], 0.07],
+      [[99999.99, 0.01], 12345.67],
+    ]) {
+      const out = spreadCharges(lines, charge);
+      const sum = Math.round(out.reduce((t, v) => t + v, 0) * 100) / 100;
+      expect(sum, `${lines.length} lines, charge ${charge}`).toBe(charge);
+    }
+  });
+
+  it("leaves every line alone when there is no charge", () => {
+    expect(spreadCharges([2000, 1500], 0)).toEqual([0, 0]);
+    expect(spreadCharges([2000, 1500])).toEqual([0, 0]);
+  });
+
+  it("has nothing to spread over no lines", () => {
+    expect(spreadCharges([], 500)).toEqual([]);
+  });
+
+  /* Goods of nothing leaves no share to divide by. The charge is real and
+     was billed, so it goes on the first line rather than being thrown away
+     or dividing by zero. */
+  it("puts the charge on the first line when the goods come to nothing", () => {
+    expect(spreadCharges([0, 0], 500)).toEqual([500, 0]);
+  });
+
+  it("carries a deduction down, the same way it carries a charge up", () => {
+    expect(spreadCharges([2000, 1500], -350)).toEqual([-200, -150]);
+  });
+
+  it("spreads a single line's charge onto that line, whole", () => {
+    expect(spreadCharges([2000], 700)).toEqual([700]);
+  });
+
+  /* The shape a real invoice takes: eight lines of goods, one transport
+     charge, and the spread has to land on the document total. The figures
+     are invented; only the shape is taken from life. */
+  it("lands on the document total for an eight-line invoice", () => {
+    const lines = [1100000, 900000, 700000, 600000, 350000, 230000, 40000, 40000];
+    const goods = lines.reduce((t, v) => t + v, 0);
+    const out = spreadCharges(lines, 160000);
+    const billed = Math.round(lines.reduce((t, v, i) => t + v + out[i], 0) * 100) / 100;
+    expect(goods).toBe(3960000);
+    expect(billed).toBe(4120000);
+    // the biggest line takes the biggest share, the smallest the smallest
+    expect(Math.max(...out)).toBe(out[0]);
+    expect(Math.min(...out)).toBe(out[6]);
   });
 });

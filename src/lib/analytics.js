@@ -29,10 +29,13 @@
       freight and the rest did not, which the page had to warn about on every
       view; now every figure is the same thing — what the buyer was billed.
 
-      The charges ride on their own row, named "Freight and other charges",
-      so every chart still adds up to the headline and no charge is ever
-      hidden inside a product. The brand split skips that row, because
-      freight belongs to no brand.
+      The charges are SPREAD ACROSS THE PRODUCT LINES, each line taking the
+      share of the freight its own value carried — "adjust freight in product
+      value ... for analytics only" (2027-01-01). Spread by value, not by box
+      count, so every product's SHARE of an order is exactly what it was and
+      only the money grows; spreading by boxes would quietly shift every
+      percentage on the page. The document itself is untouched: an invoice
+      still prints its goods and its freight on separate lines.
 
    3. THE BRAND AND THE RANGE COME FROM THE PARTY FILE, NOT THE PAPER. A
       document line carries a name and a price; segment, category,
@@ -138,8 +141,6 @@ export function lineValue(line) {
 /* What a document carries beside its goods. A proforma keeps a free list
    of charges (db/037); an invoice keeps a freight box and one other
    adjustment, which may be negative for a short shipment. */
-export const CHARGES_ROW = "Freight and other charges";
-
 export function docCharges(doc) {
   if (!doc) return 0;
   if (Array.isArray(doc.charges)) {
@@ -152,6 +153,37 @@ export function docCharges(doc) {
 
 export function lineBoxes(line) {
   return toNumber(line && line.boxQty);
+}
+
+/* FREIGHT INSIDE THE PRODUCT VALUE (2027-01-01). The owner, on the separate
+   "Freight and other charges" row: "do not shows it separate, adjust freight
+   in product value ... For seperate freight like in pareli business, adjust
+   the value in product for analytics only."
+
+   Each line takes the share of the charge that its own value carried, so a
+   line worth a quarter of the order carries a quarter of the freight.
+
+   Two things this gets right that a naive split does not:
+
+   - The LAST line takes whatever the rounding left over, so the spread
+     lands on the document total to the paisa. Rounding eight shares
+     separately can miss by a few paise, and a total that is out by paise
+     is a total nobody trusts.
+   - Goods of nothing means no share to divide by. Rather than divide by
+     zero or throw the charge away, it goes on the first line, which is the
+     only place left for it to be.
+
+   Returns the charge to add to each line, in the document's order. */
+export function spreadCharges(values = [], charge = 0) {
+  const n = values.length;
+  if (n === 0 || !charge) return values.map(() => 0);
+  const goods = values.reduce((t, v) => t + toNumber(v), 0);
+  if (goods === 0) return values.map((_, i) => (i === 0 ? round2(charge) : 0));
+  const out = values.map((v) => round2((toNumber(v) / goods) * charge));
+  // the remainder, so the parts come to the whole exactly
+  const spread = round2(out.slice(0, -1).reduce((t, v) => t + v, 0));
+  out[n - 1] = round2(charge - spread);
+  return out;
 }
 
 const UNCLASSIFIED = "Not classified";
@@ -204,7 +236,12 @@ export function salesLines(store, { basis = "invoices", from = "", to = "" } = {
       || clean(doc.commercialInvoice && doc.commercialInvoice.currency)
       || clean(party && party.currency) || "USD";
 
-    for (const line of doc.items || []) {
+    /* The charge is spread over the lines before any of them is written,
+       because a line's share depends on every other line. */
+    const items = doc.items || [];
+    const share = spreadCharges(items.map(lineValue), docCharges(doc));
+
+    items.forEach((line, at) => {
       const product = index.get(line && line.productId) || null;
       rows.push({
         docId: doc.id, docNo: doc.docNo, date, month: date.slice(0, 7),
@@ -219,25 +256,14 @@ export function salesLines(store, { basis = "invoices", from = "", to = "" } = {
         // Carried onto the line so it can be read in another currency later
         // without going back to the document (db/056).
         exchangeRate: toNumber(doc.exchangeRate),
-        boxes: lineBoxes(line), value: lineValue(line),
+        boxes: lineBoxes(line),
+        // The goods, plus this line's share of the freight and any other
+        // charge. The two are kept apart so a figure can always be explained.
+        goodsValue: lineValue(line),
+        charge: share[at] || 0,
+        value: round2(lineValue(line) + (share[at] || 0)),
       });
-    }
-
-    const extra = docCharges(doc);
-    if (extra !== 0) {
-      rows.push({
-        docId: doc.id, docNo: doc.docNo, date, month: date.slice(0, 7),
-        partyId, partyName: clean(party && party.buyerName) || clean(doc.buyerName) || "Unknown buyer",
-        desk: deskOf(party), currency,
-        country: clean(party && party.country) || "",
-        // Named the same wherever the sales are cut, so it is never mistaken
-        // for a product, a brand or a category of goods.
-        kind: "charges", brand: CHARGES_ROW, segment: CHARGES_ROW,
-        category: CHARGES_ROW, subCategory: CHARGES_ROW, product: CHARGES_ROW,
-        exchangeRate: toNumber(doc.exchangeRate),
-        boxes: 0, value: extra,
-      });
-    }
+    });
   }
   return { rows, freightInRate, unknownParty, docs: docs.length };
 }
@@ -517,9 +543,6 @@ export function pintolaSplit(rows = []) {
   let own = 0, other = 0;
   const otherBrands = new Set();
   for (const r of rows) {
-    // Freight belongs to no brand; counting it as "not Pintola" would read
-    // as private-label sales that were never made.
-    if (r.kind === "charges") continue;
     if (/^pintola$/i.test(r.brand)) own += r.value;
     else { other += r.value; if (r.brand !== UNCLASSIFIED) otherBrands.add(r.brand); }
   }
